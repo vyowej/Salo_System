@@ -144,6 +144,8 @@ export default function OwnerReservationsPage() {
   const [viewMode, setViewMode] = useState('day'); // 'day' | 'week' | 'list'
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [calendarMonth, setCalendarMonth] = useState(() => monthKeyFromDateKey(todayKey));
+  const [showMonthGrid, setShowMonthGrid] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('all');
@@ -427,12 +429,6 @@ export default function OwnerReservationsPage() {
       setCalendarMonth(monthKeyFromDateKey(next));
     }
     setPage(1);
-  }
-
-  function shiftCalendarMonth(step) {
-    const [y, m] = calendarMonth.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1 + step, 1));
-    setCalendarMonth(`${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`);
   }
 
   function jumpToToday() {
@@ -776,6 +772,11 @@ export default function OwnerReservationsPage() {
     areaFilter !== 'all' ||
     debouncedSearch !== '';
 
+  const activeFilterCount =
+    (statusFilter !== 'all' ? 1 : 0) +
+    (areaFilter !== 'all' ? 1 : 0) +
+    (tableFilter !== 'all' ? 1 : 0);
+
   return (
     <OwnerLayout>
       <div className="owner-reservations-page">
@@ -979,7 +980,7 @@ export default function OwnerReservationsPage() {
           </div>
         </section>
 
-        {/* Calendar & View Navigation */}
+        {/* Unified Calendar Header & View Navigation */}
         <section className="owner-cal-nav" aria-label="Calendar navigation">
           <div className="owner-cal-nav__left">
             <h2 className="owner-cal-nav__period-title">
@@ -997,7 +998,7 @@ export default function OwnerReservationsPage() {
                 type="button"
                 className="owner-cal-nav__arrow-btn"
                 onClick={() => shiftDateOrPeriod(-1)}
-                aria-label="Previous"
+                aria-label={viewMode === 'week' ? 'Previous week' : 'Previous day'}
               >
                 ‹
               </button>
@@ -1008,13 +1009,14 @@ export default function OwnerReservationsPage() {
                 type="button"
                 className="owner-cal-nav__arrow-btn"
                 onClick={() => shiftDateOrPeriod(1)}
-                aria-label="Next"
+                aria-label={viewMode === 'week' ? 'Next week' : 'Next day'}
               >
                 ›
               </button>
               <input
                 type="date"
                 aria-label="Select date"
+                className="owner-cal-nav__date-input"
                 value={selectedDate}
                 onChange={(e) => {
                   const next = e.target.value || todayKey;
@@ -1022,28 +1024,18 @@ export default function OwnerReservationsPage() {
                   setCalendarMonth(monthKeyFromDateKey(next));
                   setPage(1);
                 }}
-                style={{
-                  height: 34,
-                  padding: '0 8px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border-primary)',
-                  fontSize: 12,
-                  background: 'var(--surface-primary)',
-                  color: 'var(--text-primary)',
-                }}
               />
+              {viewMode === 'day' && (
+                <button
+                  type="button"
+                  className={`owner-cal-nav__today-btn${showMonthGrid ? ' is-active' : ''}`}
+                  aria-expanded={showMonthGrid}
+                  onClick={() => setShowMonthGrid((prev) => !prev)}
+                >
+                  {showMonthGrid ? 'Hide Month' : 'Month Grid'}
+                </button>
+              )}
             </div>
-          </div>
-
-          <div className="owner-cal-nav__search-box">
-            <input
-              type="search"
-              className="input"
-              placeholder="Search ref, guest, phone, email..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              style={{ width: '100%', height: 34, fontSize: 12 }}
-            />
           </div>
 
           <div className="owner-cal-nav__view-switcher" role="group" aria-label="View modes">
@@ -1071,17 +1063,36 @@ export default function OwnerReservationsPage() {
           </div>
         </section>
 
-        {/* Filter Bar */}
-        <section className="owner-mgmt-toolbar" aria-label="Reservation filters">
-          <div className="owner-mgmt-filters">
+        {/* Unified Search & Filter Toolbar */}
+        <section className="owner-mgmt-toolbar" aria-label="Search and reservation filters">
+          <div className="owner-mgmt-toolbar__top">
+            <input
+              type="search"
+              className="input owner-mgmt-toolbar__search"
+              aria-label="Search reservations"
+              placeholder="Search ref, guest, phone, email..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className={`owner-mgmt-filters-toggle${mobileFiltersOpen ? ' is-open' : ''}`}
+              aria-expanded={mobileFiltersOpen}
+              onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            >
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </button>
+          </div>
+
+          <div className={`owner-mgmt-filters${mobileFiltersOpen ? ' is-open' : ''}`}>
             <select
               aria-label="Filter by status"
+              className="owner-mgmt-filter-select"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              style={{ height: 34, borderRadius: 8, border: '1px solid var(--border-primary)', padding: '0 10px', fontSize: 12 }}
             >
               <option value="all">All Statuses</option>
               <option value="pending">Pending</option>
@@ -1098,12 +1109,12 @@ export default function OwnerReservationsPage() {
 
             <select
               aria-label="Filter by dining area"
+              className="owner-mgmt-filter-select"
               value={areaFilter}
               onChange={(e) => {
                 setAreaFilter(e.target.value);
                 setPage(1);
               }}
-              style={{ height: 34, borderRadius: 8, border: '1px solid var(--border-primary)', padding: '0 10px', fontSize: 12 }}
             >
               <option value="all">All Dining Areas</option>
               {diningAreas.map((area) => (
@@ -1115,12 +1126,12 @@ export default function OwnerReservationsPage() {
 
             <select
               aria-label="Filter by table"
+              className="owner-mgmt-filter-select"
               value={tableFilter}
               onChange={(e) => {
                 setTableFilter(e.target.value);
                 setPage(1);
               }}
-              style={{ height: 34, borderRadius: 8, border: '1px solid var(--border-primary)', padding: '0 10px', fontSize: 12 }}
             >
               <option value="all">All Tables</option>
               {tablesCatalog.map((t) => (
@@ -1145,7 +1156,7 @@ export default function OwnerReservationsPage() {
                   setPage(1);
                 }}
               >
-                Reset Filters
+                Reset
               </Button>
             )}
           </div>
@@ -1167,42 +1178,9 @@ export default function OwnerReservationsPage() {
           />
         ) : viewMode === 'day' ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-            {/* Month Overview Card */}
+            {/* Month Overview Card (no duplicate date navigation header) */}
+            {showMonthGrid && (
             <div className="owner-month-grid-card">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '10px 16px',
-                  borderBottom: '1px solid var(--border-primary)',
-                }}
-              >
-                <strong style={{ fontSize: 13 }}>
-                  {new Date(`${calendarMonth}-01T00:00:00`).toLocaleDateString('en-US', {
-                    month: 'long',
-                    year: 'numeric',
-                  })}
-                </strong>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="owner-cal-nav__arrow-btn"
-                    onClick={() => shiftCalendarMonth(-1)}
-                    aria-label="Previous month"
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
-                    className="owner-cal-nav__arrow-btn"
-                    onClick={() => shiftCalendarMonth(1)}
-                    aria-label="Next month"
-                  >
-                    ›
-                  </button>
-                </div>
-              </div>
 
               <div className="owner-month-grid__days-header">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
@@ -1260,6 +1238,7 @@ export default function OwnerReservationsPage() {
                 })}
               </div>
             </div>
+            )}
 
             {/* Daily Schedule Card */}
             <section className="owner-daily-schedule-card" aria-label="Daily schedule">

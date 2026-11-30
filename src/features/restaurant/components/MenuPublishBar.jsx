@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Modal from '../../../components/common/Modal';
@@ -37,6 +37,28 @@ export default function MenuPublishBar({
   const [previewData, setPreviewData] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!moreMenuOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setMoreMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreMenuOpen]);
 
   if (!publishStatus) return null;
 
@@ -142,27 +164,89 @@ export default function MenuPublishBar({
         <div className="salo-menu-publish-bar__actions">
           {canPublish ? (
             <>
-              <Button variant="secondary" size="sm" onClick={onOpenCustomerPreview || handleOpenPreview} disabled={busy}>
-                Preview
-              </Button>
-              {pending.total > 0 ? (
-                <Button variant="secondary" size="sm" onClick={() => { setActionError(''); setDiscardModalOpen(true); }} disabled={busy}>
-                  Discard changes
+              {(!publishStatus.is_published || pending.total > 0) ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => { setActionError(''); setPublishModalOpen(true); }}
+                  disabled={busy}
+                >
+                  {publishStatus.is_published ? 'Publish changes' : 'Publish restaurant'}
                 </Button>
-              ) : null}
-              {publishStatus.is_published ? (
-                <Button variant="secondary" size="sm" onClick={() => { setActionError(''); setUnpublishModalOpen(true); }} disabled={busy}>
-                  Unpublish
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onOpenCustomerPreview || handleOpenPreview}
+                  disabled={busy}
+                >
+                  Preview
                 </Button>
-              ) : null}
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => { setActionError(''); setPublishModalOpen(true); }}
-                disabled={busy}
-              >
-                {publishStatus.is_published ? 'Publish changes' : 'Publish restaurant'}
-              </Button>
+              )}
+
+              <div className="salo-publish-more" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  className="salo-publish-more__btn"
+                  aria-label="More publishing actions"
+                  aria-expanded={moreMenuOpen}
+                  aria-haspopup="menu"
+                  disabled={busy}
+                  onClick={() => setMoreMenuOpen((prev) => !prev)}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <circle cx="5" cy="12" r="2" />
+                    <circle cx="12" cy="12" r="2" />
+                    <circle cx="19" cy="12" r="2" />
+                  </svg>
+                </button>
+
+                {moreMenuOpen && (
+                  <div className="salo-publish-more__menu" role="menu">
+                    {(!publishStatus.is_published || pending.total > 0) && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="salo-publish-more__item"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          (onOpenCustomerPreview || handleOpenPreview)();
+                        }}
+                      >
+                        Preview customer menu
+                      </button>
+                    )}
+                    {pending.total > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="salo-publish-more__item"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setActionError('');
+                          setDiscardModalOpen(true);
+                        }}
+                      >
+                        Discard draft changes
+                      </button>
+                    )}
+                    {publishStatus.is_published && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="salo-publish-more__item is-danger"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          setActionError('');
+                          setUnpublishModalOpen(true);
+                        }}
+                      >
+                        Unpublish restaurant
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </>
           ) : null}
         </div>

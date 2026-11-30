@@ -1,0 +1,464 @@
+/* ==========================================================================
+   SALO — Owner Menu Management Page
+   Shares .mic-card visual design from customer MenuItemCard.css
+   while providing compact owner/staff management controls.
+   ========================================================================== */
+
+.owner-menu-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+.owner-menu-top-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* ── Category Management Section ────────────────────────────── */
+.owner-cat-card {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+}
+
+.owner-cat-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.owner-cat-card__title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.owner-cat-card__sub {
+  margin: 4px 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+
+.owner-cat-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-lg);
+  overflow: visible;
+}
+
+.owner-cat-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border-bottom: 1px solid var(--border-secondary);
+  background: var(--surface-primary);
+  transition: background var(--transition-fast);
+}
+
+.owner-cat-row:first-child {
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.owner-cat-row:last-child {
+  border-bottom: 0;
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.owner-cat-row.is-dragging {
+  opacity: 0.5;
+  background: var(--surface-secondary);
+}
+
+.owner-cat-row.is-drag-over {
+  border-top: 2px solid var(--accent);
+}
+
+.owner-cat-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.owner-cat-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  color: var(--text-muted);
+  cursor: grab;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.owner-cat-drag-handle:active {
+  cursor: grabbing;
+}
+
+.owner-cat-name {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-cat-name.is-hidden {
+  color: var(--text-muted);
+}
+
+.owner-cat-form {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.owner-cat-form__input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+/* ── Shared Contextual Kebab Menu ───────────────────────────── */
+.owner-kebab-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.owner-kebab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.owner-kebab-btn:hover,
+.owner-kebab-btn[aria-expanded='true'] {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.owner-kebab-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 176px;
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-primary);
+  background: var(--surface-primary);
+  box-shadow: var(--shadow-lg);
+  z-index: var(--z-dropdown);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.owner-kebab-menu--up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.owner-kebab-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.owner-kebab-item:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.owner-kebab-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.owner-kebab-item.is-danger {
+  color: var(--status-error-text);
+}
+
+.owner-kebab-item.is-danger:hover:not(:disabled) {
+  background: var(--status-error-bg);
+}
+
+/* ── Filters & Category Pills ───────────────────────────────── */
+.owner-menu-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.owner-menu-toolbar__controls {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.owner-menu-toolbar__search {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 360px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.owner-menu-toolbar__select {
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.owner-menu-cat-pills {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  max-width: 100%;
+  padding-bottom: 2px;
+}
+
+.owner-menu-cat-pill {
+  padding: 7px 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-primary);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.owner-menu-cat-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+}
+
+/* ── Owner Menu Grid & Cards (Customer MenuItemCard parity) ──── */
+.owner-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.owner-menu-card.mic-card {
+  cursor: default;
+  height: 100%;
+}
+
+.owner-menu-card.mic-card:hover {
+  transform: translateY(-2px);
+}
+
+.owner-menu-card--hidden {
+  opacity: 0.72;
+}
+
+.owner-menu-card__photo-badges {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  right: var(--space-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-1);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.owner-menu-card__badge-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.owner-menu-card__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.owner-menu-card__stock {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.owner-menu-card__price-diff {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.owner-menu-card__dietary {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-menu-card__footer {
+  margin-top: auto;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--border-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  background: var(--surface-primary);
+}
+
+.owner-menu-card__avail-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.owner-menu-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.owner-menu-card__delete-confirm {
+  margin-top: auto;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid var(--border-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 767px) {
+  .owner-cat-card {
+    padding: var(--space-4);
+  }
+
+  .owner-menu-toolbar__controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .owner-menu-toolbar__search {
+    grid-column: 1 / -1;
+    max-width: 100%;
+    min-height: 44px;
+  }
+
+  .owner-menu-toolbar__select {
+    min-height: 44px;
+  }
+
+  .owner-menu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .owner-menu-card__footer,
+  .owner-menu-card__delete-confirm {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    flex-wrap: wrap;
+  }
+
+  .owner-menu-card__avail-select {
+    width: 100%;
+    min-height: 38px;
+  }
+
+  .owner-menu-card__actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .owner-menu-card__actions .btn {
+    flex: 1;
+  }
+}
+
+@media (max-width: 399px) {
+  .owner-menu-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
