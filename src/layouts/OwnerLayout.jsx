@@ -270,6 +270,7 @@ export default function OwnerLayout({ children }) {
           roleLabel={ROLE_META.restaurant.label}
           roleTone={ROLE_META.restaurant.tone}
           showThemeToggle
+          showMobileBrand={false}
           headingExtras={restaurantControl}
           profileButton={(
             <ProfileMenu

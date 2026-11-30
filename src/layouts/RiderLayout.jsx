@@ -169,6 +169,7 @@ export default function RiderLayout({ children }) {
           roleLabel={ROLE_META.rider.label}
           roleTone={ROLE_META.rider.tone}
           showThemeToggle
+          showMobileBrand={false}
           headingExtras={(
             <Link
               to="/rider#driver-mode"

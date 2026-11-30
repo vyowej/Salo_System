@@ -312,6 +312,7 @@ export default function AdminTopbar({
         actions={actionsNode}
         notificationsSlot={notificationsSlot}
         showThemeToggle
+        showMobileBrand={false}
         profileButton={(
           <ProfileMenu
             profileName={currentAdmin.name}

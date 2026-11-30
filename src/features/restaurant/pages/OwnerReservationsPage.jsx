@@ -144,7 +144,7 @@ export default function OwnerReservationsPage() {
   const [viewMode, setViewMode] = useState('day'); // 'day' | 'week' | 'list'
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [calendarMonth, setCalendarMonth] = useState(() => monthKeyFromDateKey(todayKey));
-  const [showMonthGrid, setShowMonthGrid] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true));
+  const [showMonthGrid, setShowMonthGrid] = useState(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Filters
