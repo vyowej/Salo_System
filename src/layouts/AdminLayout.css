@@ -1,86 +1,16 @@
 /* ============================================================
    SALO — Administrator Layout & Topbar Styles
-   Compact density, theme-token driven
+   Uses unified SideBar, TopBar, and NavigationShell tokens
    ============================================================ */
-
-.admin-shell {
-  --sidebar-collapsed-width: 68px;
-}
-
-.admin-sidebar .sidebar-section-label {
-  font-size: 11px;
-  color: var(--shell-section-text);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
 
 .admin-content {
   flex: 1;
-  padding: var(--space-5) var(--space-6);
+  padding: var(--space-8);
+  padding-bottom: calc(var(--space-8) + env(safe-area-inset-bottom));
   max-width: var(--content-max-width);
   width: 100%;
   min-width: 0;
   margin: 0 auto;
-}
-
-/* ── Admin Topbar ─────────────────────────────────────────── */
-.admin-topbar {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
-  height: 58px;
-  min-height: 58px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: 0 var(--space-6);
-  background: var(--shell-bg);
-  color: var(--shell-text);
-  border-bottom: 1px solid var(--border-primary);
-}
-
-.admin-topbar__left {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-.admin-topbar__hamburger {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-md);
-  background: var(--surface-primary);
-  color: var(--text-primary);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.admin-topbar__hamburger:hover {
-  background: var(--surface-hover);
-}
-
-.admin-topbar__hamburger:focus-visible {
-  outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-.admin-topbar__title {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: 20px;
-  font-weight: var(--font-weight-semibold);
-  line-height: 1.25;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ── Global Page-Aware Search ─────────────────────────────── */
@@ -533,46 +463,18 @@
 /* ── Responsive Breakpoints (1024 / 768 / 480) ─────────────── */
 @media (max-width: 1023px) {
   .admin-content {
-    padding: var(--space-4);
-  }
-
-  .admin-topbar {
-    height: auto;
-    min-height: 56px;
-    flex-wrap: wrap;
-    padding: var(--space-2) var(--space-4);
-    gap: var(--space-2);
-  }
-
-  .admin-topbar__left {
-    flex: 1 1 auto;
+    padding: var(--space-6) var(--space-4);
   }
 
   .admin-topbar__search {
-    order: 3;
-    flex: 1 0 100%;
+    width: 100%;
     max-width: 100%;
-  }
-
-  .admin-topbar__icon-btn,
-  .admin-topbar__avatar-btn,
-  .admin-topbar__apps-btn {
-    min-width: 44px;
-    min-height: 44px;
   }
 }
 
 @media (max-width: 767px) {
-  .admin-topbar__hamburger {
-    display: inline-flex;
-  }
-
-  .admin-topbar__apps-btn span:first-child {
-    display: none;
-  }
-
-  .admin-topbar__apps-btn {
-    padding: 0 var(--space-2);
+  .admin-content {
+    padding: var(--space-4) var(--space-3) calc(var(--space-6) + env(safe-area-inset-bottom));
   }
 
   .admin-search-box__scope {
@@ -593,19 +495,5 @@
 
   .admin-profile-popover__item {
     min-height: 44px;
-  }
-}
-
-@media (max-width: 479px) {
-  .admin-content {
-    padding: var(--space-3);
-  }
-
-  .admin-topbar {
-    padding: var(--space-2) var(--space-3);
-  }
-
-  .admin-topbar__title {
-    font-size: 17px;
   }
 }

@@ -215,7 +215,9 @@ export default function RiderLayout({ children }) {
                 aria-current={current === item.id ? 'page' : undefined}
                 onClick={() => setMoreOpen(false)}
               >
-                {item.icon}
+                <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                  {item.icon}
+                </span>
                 <span>{item.id === 'map' ? 'Map' : item.label === 'Delivery History' ? 'History' : item.label}</span>
               </Link>
             ))}
@@ -227,7 +229,9 @@ export default function RiderLayout({ children }) {
                 aria-controls="rider-mobile-more-menu"
                 onClick={() => setMoreOpen((open) => !open)}
               >
-                {mkIcon('M5 12h.01M12 12h.01M19 12h.01')}
+                <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                  {mkIcon('M5 12h.01M12 12h.01M19 12h.01')}
+                </span>
                 <span>More</span>
               </button>
             )}

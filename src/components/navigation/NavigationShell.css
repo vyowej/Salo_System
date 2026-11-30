@@ -43,8 +43,9 @@
   min-height: calc(72px + env(safe-area-inset-bottom));
   height: auto;
   padding: 8px max(12px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-right));
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--shell-bg) 96%, transparent);
   backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid var(--border-primary);
   box-shadow: 0 -8px 24px rgba(17, 24, 39, 0.08);
 }
