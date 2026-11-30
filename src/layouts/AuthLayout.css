@@ -275,20 +275,47 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .auth-page-shell {
-    padding: var(--space-2);
+    flex-direction: column;
+    justify-content: center;
+    padding: max(64px, env(safe-area-inset-top)) var(--space-4) max(var(--space-5), env(safe-area-inset-bottom));
+    background: #22140D url('/images/auth/login-food.png') center / cover no-repeat fixed;
+  }
+
+  .auth-page-shell::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      rgba(24, 14, 9, 0.72) 0%,
+      rgba(34, 20, 13, 0.58) 45%,
+      rgba(24, 14, 9, 0.82) 100%
+    );
+    z-index: 0;
+    pointer-events: none;
   }
 
   .auth-topbar {
     left: var(--space-3);
     right: var(--space-3);
-    top: var(--space-2);
+    top: max(var(--space-3), env(safe-area-inset-top));
+    z-index: 3;
   }
 
+  .auth-compact-card,
   .auth-split-wrapper {
-    margin-top: 56px;
-    border-radius: var(--radius-lg);
+    position: relative;
+    z-index: 2;
+    max-width: 420px;
+    margin: 0 auto;
+    border-radius: var(--radius-2xl);
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.36);
+  }
+
+  .auth-compact-card {
+    padding: var(--space-5) var(--space-4);
   }
 
   .auth-brand-pane,

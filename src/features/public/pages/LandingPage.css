@@ -1278,19 +1278,104 @@
   }
 }
 
-/* ── Small Mobile (down to 360px width) ──────────────────── */
-@media (max-width: 520px) {
-  .salo-intro-content {
-    padding: var(--space-3) var(--space-4);
-    gap: var(--space-2);
+/* ── Mobile Full-Screen Food Photo + Centered Card (< 768px) ── */
+@media (max-width: 767px) {
+  .salo-split-page {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: auto;
+    padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-4) max(var(--space-5), env(safe-area-inset-bottom));
+    background: #22140D;
+    overflow-y: auto;
   }
 
+  .salo-intro-panel {
+    position: static;
+    order: 0;
+    width: 100%;
+    max-width: 420px;
+    background: transparent;
+    overflow: visible;
+    flex-shrink: 0;
+  }
+
+  /* Crossfading food photo background behind brand header + centered card */
+  .salo-intro-slideshow {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .salo-intro-shade {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(24, 14, 9, 0.72) 0%,
+        rgba(34, 20, 13, 0.56) 45%,
+        rgba(24, 14, 9, 0.82) 100%
+      );
+  }
+
+  .salo-intro-bottom,
+  .salo-intro-controls,
   .salo-intro-compact-banner {
-    padding: var(--space-3);
+    display: none;
+  }
+
+  .salo-intro-content {
+    position: relative;
+    z-index: 2;
+    padding: 0 0 var(--space-4);
+    align-items: center;
+    text-align: center;
+  }
+
+  .salo-intro-top {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .salo-intro-tagline {
+    font-size: 11px;
+    color: rgba(255, 248, 240, 0.92);
   }
 
   .salo-auth-panel {
-    padding: var(--space-4) var(--space-4) var(--space-5);
+    position: relative;
+    z-index: 2;
+    order: 1;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 420px;
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-2xl);
+    background: var(--surface-primary);
+    box-shadow: 0 24px 56px rgba(15, 23, 42, 0.36);
+    border: 1px solid rgba(255, 248, 240, 0.14);
+  }
+
+  .salo-auth-content {
+    max-width: 100%;
+  }
+
+  .salo-auth-legal {
+    color: var(--text-muted);
+  }
+}
+
+/* ── Small Mobile (down to 320px width) ──────────────────── */
+@media (max-width: 520px) {
+  .salo-auth-panel {
+    padding: var(--space-4);
   }
 
   .salo-auth-switch {
@@ -1302,7 +1387,7 @@
   }
 
   .salo-auth-content .grid-cols-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3) !important;
   }
 
