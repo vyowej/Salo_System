@@ -240,3 +240,117 @@
 .salo-checkout-hint:hover {
   background: var(--bg-tertiary);
 }
+
+/* ── Multi-Cart Responsive Layout ──────────────────────── */
+.salo-cart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+
+.salo-cart-suborders {
+  min-width: 0;
+}
+
+.salo-cart-summary-card {
+  min-width: 0;
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-4));
+  box-shadow: var(--shadow-sm);
+}
+
+.salo-suborder-title,
+.salo-cart-item-name {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.salo-cart-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.salo-cart-mobile-checkout-bar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .salo-cart-layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .salo-cart-suborders {
+    width: 100%;
+  }
+
+  .salo-suborder-card {
+    padding: var(--space-4) !important;
+  }
+
+  .salo-cart-summary-card {
+    position: static;
+    width: 100%;
+    padding: var(--space-4);
+  }
+
+  .salo-cart-item-controls {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: var(--space-2);
+  }
+
+  .salo-cart-stepper-btn,
+  .salo-cart-remove-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .salo-cart-mobile-checkout-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: calc(var(--z-sticky) - 1);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-primary);
+    border-top: 1px solid var(--border-primary);
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
+  }
+
+  .salo-cart-mobile-total {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .salo-cart-mobile-total span {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  .salo-cart-mobile-total strong {
+    font-size: var(--font-size-lg);
+    color: var(--accent);
+    line-height: 1.2;
+  }
+
+  body:has(.modal-overlay, .salo-cart-modal-backdrop, .confirm-dialog-backdrop) .salo-cart-mobile-checkout-bar {
+    display: none;
+  }
+}

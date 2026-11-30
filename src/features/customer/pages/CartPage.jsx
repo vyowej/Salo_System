@@ -212,6 +212,7 @@ export default function CartPage() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        flexWrap: 'wrap',
         gap: 'var(--space-3)',
         padding: 'var(--space-2) 0',
       }}
@@ -233,8 +234,8 @@ export default function CartPage() {
             color: 'var(--text-secondary)',
           }}
         />
-        <div>
-          <p style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-primary)' }}>
+        <div className="salo-cart-item-info">
+          <p className="salo-cart-item-name" style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-primary)' }}>
             {item.name}
           </p>
           {item.selectedAddOns && item.selectedAddOns.length > 0 && (
@@ -272,10 +273,11 @@ export default function CartPage() {
       </div>
 
       {/* Quantity Stepper & Price */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-sm)', padding: '2px 4px' }}>
+      <div className="salo-cart-item-controls" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+        <div className="salo-cart-stepper" style={{ display: 'flex', alignItems: 'center', gap: 6, border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-sm)', padding: '2px 4px' }}>
           <button
             type="button"
+            className="salo-cart-stepper-btn"
             onClick={() => updateQuantity(item.cartItemId, item.quantity - 1)}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', padding: '0 4px', fontWeight: 700 }}
             aria-label={`Decrease quantity of ${item.name}`}
@@ -287,6 +289,7 @@ export default function CartPage() {
           </span>
           <button
             type="button"
+            className="salo-cart-stepper-btn"
             onClick={() => updateQuantity(item.cartItemId, item.quantity + 1)}
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-secondary)', padding: '0 4px', fontWeight: 700 }}
             aria-label={`Increase quantity of ${item.name}`}
@@ -301,6 +304,7 @@ export default function CartPage() {
 
         <button
           type="button"
+          className="salo-cart-remove-btn"
           onClick={() => removeItem(item.cartItemId)}
           style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: 4 }}
           title="Remove item"
@@ -354,14 +358,9 @@ export default function CartPage() {
         </div>
       )}
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1.25fr 0.75fr',
-        gap: 'var(--space-8)',
-        alignItems: 'start',
-      }}>
+      <div className="salo-cart-layout">
         {/* ── Left Column: Restaurant Sub-Groups ──────────── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+        <div className="salo-cart-suborders" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
           {restaurantGroups.map((group, gIdx) => {
             const isHighlighted = highlightedSuborderId === group.restaurantId;
 
@@ -379,19 +378,21 @@ export default function CartPage() {
                 }}
               >
                 {/* Sub-order Header */}
-                <div style={{
+                <div className="salo-suborder-header" style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 'var(--space-2)',
                   paddingBottom: 'var(--space-4)',
                   borderBottom: '1px solid var(--border-secondary)',
                   marginBottom: 'var(--space-4)',
                 }}>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                       SUB-ORDER {String.fromCharCode(65 + gIdx)}
                     </span>
-                    <h2 style={{ fontSize: 'var(--font-size-md)', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    <h2 className="salo-suborder-title" style={{ fontSize: 'var(--font-size-md)', fontWeight: 700, color: 'var(--text-primary)' }}>
                       {group.restaurantName}
                     </h2>
                   </div>
@@ -586,15 +587,7 @@ export default function CartPage() {
         </div>
 
         {/* ── Right Column: Order Summary ────────────────── */}
-        <div style={{
-          background: 'var(--surface-primary)',
-          border: '1px solid var(--border-primary)',
-          borderRadius: 'var(--radius-xl)',
-          padding: 'var(--space-6)',
-          position: 'sticky',
-          top: 'calc(var(--topbar-height) + var(--space-4))',
-          boxShadow: 'var(--shadow-sm)',
-        }}>
+        <div className="salo-cart-summary-card">
           <div style={{ marginBottom: 'var(--space-5)' }}>
             <ItemizedPaymentSummary
               subOrders={enrichedSubOrders}
@@ -652,6 +645,32 @@ export default function CartPage() {
             COD, GCash, Maya, and Card payment supported.
           </p>
         </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Checkout Bar */}
+      <div className="salo-cart-mobile-checkout-bar">
+        <div className="salo-cart-mobile-total">
+          <span>Total</span>
+          <strong>
+            ₱{enrichedSubOrders
+              .reduce((sum, s) => sum + Number(s.subtotal || 0) + Number(s.deliveryFee || 0), 0)
+              .toLocaleString()}
+          </strong>
+        </div>
+        <Button
+          variant="primary"
+          size="md"
+          disabled={isCheckoutBlocked}
+          onClick={() => {
+            if (isCheckoutBlocked) {
+              scrollToProblem();
+              return;
+            }
+            navigate('/customer/checkout');
+          }}
+        >
+          {isCheckoutBlocked ? 'Select Addresses' : 'Checkout →'}
+        </Button>
       </div>
 
       {/* Confirmation Modal: Switch back to Single Address Mode */}

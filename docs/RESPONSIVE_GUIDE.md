@@ -26,14 +26,19 @@ Defined in `src/styles/variables.css` and `src/styles/responsive.css` (mobile-fi
 
 ## 3. Navigation Shells (Navbar, Sidebar, ProfileMenu)
 
-- **TopBar (`TopBar.css`, `AdminLayout.css`)**:
+- **TopBar (`TopBar.css`, `AdminLayout.css`, `CustomerLayout.css`)**:
   - Logo (`BrandMark`) uses `flex-shrink: 0` so it never distorts.
   - Secondary controls (search, address selector, branch switcher) wrap cleanly on `<= 1023px` with `min-width: 0`.
   - Hamburger menu button appears below `768px` (on `768px–1023px`, the sidebar remains visible as a collapsible icon rail).
+  - **Customer mobile topbar (`< 768px`)**: streamlined to hamburger, small SALO icon, `"Deliver to / Set address"` selector, and search trigger; Favorites, Cart, Alerts, Profile avatar, and Theme toggle move to the bottom navbar and mobile sidebar profile card.
+- **Customer & Rider Mobile Bottom Navbar (`NavigationShell.css`, `CustomerLayout.jsx`, `RiderLayout.jsx`)**:
+  - Fixed `72px` + `env(safe-area-inset-bottom)` bar shown only `< 768px`, hidden when the mobile sidebar drawer or a modal/sheet is open.
+  - Customer bottom bar provides 4 `44px+` items: Explore, Favorites, Cart (with count badge), and Alerts (with unread badge).
 - **SideBar (`SideBar.jsx`, `SideBar.css`, `NavigationShell.css`)**:
   - Desktop (`>= 1024px`): persistent expanded or collapsed rail.
   - Tablet (`768px – 1023px`): persistent collapsible icon rail (`72px`).
-  - Mobile (`< 768px`): off-canvas drawer (`min(240px, 85vw)`) with backdrop overlay, `100dvh` internal scroll, Escape-key close, route-change auto-close, background scroll lock (`acquireBodyScrollLock()`), and keyboard focus trapping.
+  - Mobile (`< 768px`): off-canvas drawer (`min(85vw, 320px)`) with `100dvh` internal scroll, Escape-key close, route-change auto-close, resize auto-close at `>= 768px`, background scroll lock (`acquireBodyScrollLock()`), and keyboard focus trapping.
+  - **Drawer stacking rule**: `.sidebar-backdrop` is rendered via `createPortal(..., document.body)` at `z-index: calc(var(--z-overlay) - 1)` so it never gets trapped inside `.navigation-sidebar`'s `transform` stacking context or paints over the drawer (`z-index: var(--z-overlay)`).
 - **ProfileMenu & Popovers (`ProfileMenu.css`, `AdminLayout.css`, `CustomerLayout.css`, `OwnerLayout.css`)**:
   - Desktop/tablet: positioned floating popover clamped within viewport bounds.
   - Mobile (`< 768px`): renders as a full-width bottom sheet or viewport-inset panel with `44px` menu items.
@@ -53,11 +58,17 @@ Defined in `src/styles/variables.css` and `src/styles/responsive.css` (mobile-fi
 - Public/auth legal footers (`.salo-auth-legal`) and modal/drawer footers (`.modal-footer`, `.admin-app-table-footer`) wrap items cleanly on mobile, enforce `44×44px` minimum tap targets on buttons/links, and respect `env(safe-area-inset-bottom)`.
 - Fixed mobile bottom navigation bars (`.navigation-mobile-bottom-nav` for Customer and Rider) sit at `72px` + `env(safe-area-inset-bottom)` with matching bottom padding on `.customer-content`, `.owner-content`, and `.rider-content` so page footers and final cards are never overlapped.
 
-## 5. Modals, Drawers & Forms
+## 5. Modals, Drawers, Menus, Cart & Auth
 
-- `Modal.css`, `modal.css`, and `AdminComponents.css` (`.admin-detail-drawer`) convert to bottom sheets or full-height (`96dvh` / `92dvh`) sheets below `768px` with sticky headers/footers and `44×44px` close buttons.
-- Two-column form grids (`.admin-modal-form--two-col`, `.branding-upload-grid`, `.grid-cols-2`) collapse to `minmax(0, 1fr)` on mobile.
-- Tab bars (`.admin-tabs`) scroll horizontally (`overflow-x: auto; flex-wrap: nowrap;`) on mobile without awkward wrapping.
+- **Modals & Drawers**: `Modal.css`, `modal.css`, and `AdminComponents.css` (`.admin-detail-drawer`) convert to bottom sheets or full-height (`96dvh` / `92dvh`) sheets below `768px` with sticky headers/footers and `44×44px` close buttons.
+- **Forms & Tabs**: Two-column form grids (`.admin-modal-form--two-col`, `.branding-upload-grid`, `.grid-cols-2`) collapse to `minmax(0, 1fr)` on mobile. Tab bars (`.admin-tabs`) scroll horizontally (`overflow-x: auto; flex-wrap: nowrap;`) on mobile without awkward wrapping.
+- **Restaurant Detail & Menu Grid (`RestaurantDetailPage.css`, `MenuItemCard.css`)**:
+  - Restaurant header description clamps to 3 lines below `768px` with a `44px`-tall `"See more"` / `"See less"` toggle rendered only when truncated.
+  - Menu cards render in a 2-column grid (`repeat(2, minmax(0, 1fr))`) below `768px` (3 columns at `>= 768px`) with `1:1` photos, prominent name (2-line clamp) + orange price, hidden description on the card, `44×44px` quick-add `+` button (`stopPropagation`), and tap-to-open bottom-sheet detail modal (`ItemModal`).
+- **Multi-Cart (`CartPage.jsx`, `CartPage.css`)**:
+  - Below `768px`, `.salo-cart-layout` collapses from 2 columns (`1.25fr 0.75fr`) to a single vertical column with clear card separation, `overflow-wrap: anywhere` on restaurant/item names, `44px` stepper/remove targets, and a sticky mobile bottom checkout bar (`.salo-cart-mobile-checkout-bar`) positioned above the `72px` bottom navbar.
+- **Mobile Auth (`LandingPage.css`, `AuthLayout.css`)**:
+  - Below `768px`, Sign in, Create account, Forgot password, and Reset password render over a full-screen food-photo background with dark gradient overlay, centered `BrandMark` + tagline above, and a centered rounded card (`max-width: 420px`) inside a `100dvh` scrollable container.
 
 ## 6. How to Avoid Reintroducing Horizontal Overflow
 
