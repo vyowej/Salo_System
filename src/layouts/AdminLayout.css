@@ -530,8 +530,8 @@
   color: var(--status-error-text);
 }
 
-/* ── Responsive Breakpoints (1024 / 768 / 360) ─────────────── */
-@media (max-width: 1024px) {
+/* ── Responsive Breakpoints (1024 / 768 / 480) ─────────────── */
+@media (max-width: 1023px) {
   .admin-content {
     padding: var(--space-4);
   }
@@ -542,10 +542,6 @@
     flex-wrap: wrap;
     padding: var(--space-2) var(--space-4);
     gap: var(--space-2);
-  }
-
-  .admin-topbar__hamburger {
-    display: inline-flex;
   }
 
   .admin-topbar__left {
@@ -566,7 +562,11 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
+  .admin-topbar__hamburger {
+    display: inline-flex;
+  }
+
   .admin-topbar__apps-btn span:first-child {
     display: none;
   }
@@ -579,12 +579,20 @@
     display: none;
   }
 
-  .admin-notif-popover {
+  .admin-notif-popover,
+  .admin-profile-popover {
     position: fixed;
-    top: calc(var(--topbar-height, 64px) + 4px);
+    top: auto;
+    bottom: max(12px, env(safe-area-inset-bottom));
     left: 12px;
     right: 12px;
     width: auto;
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  .admin-profile-popover__item {
+    min-height: 44px;
   }
 }
 

@@ -261,7 +261,22 @@
 }
 
 @media (max-width: 767px) {
+  .profile-menu-popover {
+    position: fixed;
+    left: 12px !important;
+    right: 12px !important;
+    top: auto !important;
+    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    width: auto !important;
+    max-width: none;
+    max-height: 80dvh;
+    overflow-y: auto;
+    border-radius: var(--radius-xl);
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.24);
+  }
+
   .profile-menu-item {
     min-height: 44px;
+    white-space: normal;
   }
 }

@@ -226,7 +226,7 @@
   cursor: pointer;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .topbar {
     height: auto;
     min-height: var(--topbar-height);
@@ -239,14 +239,6 @@
   .topbar-heading {
     flex: 1 1 auto;
     min-width: 0;
-  }
-
-  .topbar-hamburger {
-    display: flex;
-  }
-
-  .topbar-mobile-brand {
-    display: block;
   }
 
   .topbar-search {
@@ -265,6 +257,14 @@
 @media (max-width: 767px) {
   .topbar {
     padding: var(--space-2) var(--space-3);
+  }
+
+  .topbar-hamburger {
+    display: flex;
+  }
+
+  .topbar-mobile-brand {
+    display: block;
   }
 
   .topbar-heading {

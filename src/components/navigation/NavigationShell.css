@@ -112,11 +112,13 @@
   line-height: 1;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 767px) {
   .navigation-sidebar {
     transform: translateX(-100%);
-    width: var(--sidebar-width) !important;
+    width: min(var(--sidebar-width), 85vw) !important;
     z-index: var(--z-overlay);
+    height: 100vh;
+    height: 100dvh;
   }
 
   .navigation-sidebar.mobile-open {
@@ -128,9 +130,7 @@
     margin-left: 0 !important;
     transition: none;
   }
-}
 
-@media (max-width: 767px) {
   .navigation-mobile-bottom-nav {
     display: flex;
   }

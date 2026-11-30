@@ -276,7 +276,7 @@
   font-weight: var(--font-weight-semibold);
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1023px) {
   .owner-content {
     padding: var(--space-6) var(--space-4);
   }
@@ -286,7 +286,45 @@
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 767px) {
+  .owner-content {
+    padding: var(--space-4) var(--space-3) calc(104px + env(safe-area-inset-bottom));
+  }
+
+  .owner-topbar-controls {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .owner-branch-switcher {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .owner-branch-trigger {
+    min-height: 44px;
+    max-width: 100%;
+  }
+
+  .owner-branch-brand,
+  .owner-branch-current {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .owner-branch-popover {
+    position: fixed;
+    top: calc(var(--topbar-height, 64px) + 8px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+
+  .owner-status-toggle {
+    min-height: 36px;
+  }
+
   .owner-restaurant-selector {
     gap: 4px;
     padding-inline: 0;
@@ -297,15 +335,10 @@
   }
 
   .owner-restaurant-selector select {
-    max-width: 50vw;
+    max-width: 100%;
+    min-height: 44px;
     padding-inline: 6px;
     font-size: var(--font-size-xs);
-  }
-}
-
-@media (max-width: 767px) {
-  .owner-content {
-    padding: var(--space-4) var(--space-3) calc(104px + env(safe-area-inset-bottom));
   }
 }
 

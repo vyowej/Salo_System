@@ -16,6 +16,7 @@ const MODAL_OVERLAY_SELECTOR = [
   '.app-review-drawer-backdrop',
   '.confirm-dialog-backdrop',
   '.warning-dialog-backdrop',
+  '.sidebar-backdrop',
 ].join(', ');
 
 function syncBodyOverflow() {

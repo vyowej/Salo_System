@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { acquireBodyScrollLock } from '../../utils/bodyScrollLock';
 import './SideBar.css';
 
 /**
@@ -24,10 +25,83 @@ export default function SideBar({
 }) {
   const { pathname } = useLocation();
   const [tooltip, setTooltip] = useState(null);
+  const navRef = useRef(null);
+  const previousFocusRef = useRef(null);
+  const lastPathnameRef = useRef(pathname);
   const mainItems = items.filter((item) => !item.pinnedBottom);
   const pinnedItems = items.filter((item) => item.pinnedBottom);
   const hasSections = mainItems.some((item) => Boolean(item.section));
   const sections = hasSections ? groupBySection(mainItems) : [{ section: '', items: mainItems }];
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    if (lastPathnameRef.current !== pathname) {
+      lastPathnameRef.current = pathname;
+      if (mobileOpen) {
+        onMobileClose?.();
+      }
+    }
+  }, [pathname, mobileOpen, onMobileClose]);
+
+  // Lock background scroll, handle Escape, and trap focus when mobile drawer is open
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+
+    previousFocusRef.current = document.activeElement;
+    const releaseScrollLock = acquireBodyScrollLock();
+
+    const getFocusable = () => {
+      if (!navRef.current) return [];
+      return Array.from(
+        navRef.current.querySelectorAll(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((el) => el.offsetParent !== null);
+    };
+
+    const focusTimer = window.requestAnimationFrame(() => {
+      const focusable = getFocusable();
+      if (focusable.length > 0) {
+        focusable[0].focus();
+      } else {
+        navRef.current?.focus();
+      }
+    });
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onMobileClose?.();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const focusable = getFocusable();
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey) {
+          if (document.activeElement === first || !navRef.current?.contains(document.activeElement)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !navRef.current?.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusTimer);
+      document.removeEventListener('keydown', handleKeyDown);
+      releaseScrollLock();
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
+    };
+  }, [mobileOpen, onMobileClose]);
 
   const handleItemClick = (item) => {
     setTooltip(null);
@@ -58,8 +132,11 @@ export default function SideBar({
       )}
 
       <nav
+        ref={navRef}
+        tabIndex={-1}
         className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}
         aria-label="Main navigation"
+        aria-modal={mobileOpen ? 'true' : undefined}
       >
         {/* ── Brand logo ──────────────────────────────── */}
         <div className="sidebar-header">
@@ -82,6 +159,18 @@ export default function SideBar({
             />
             <span className="sidebar-logo-wordmark font-display">SALO</span>
           </NavLink>
+          {mobileOpen && onMobileClose && (
+            <button
+              type="button"
+              className="sidebar-mobile-close"
+              onClick={onMobileClose}
+              aria-label="Close navigation menu"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M18 6L6 18M6 6l12 12" />
+              </svg>
+            </button>
+          )}
         </div>
 
         {/* ── Navigation items ────────────────────────── */}

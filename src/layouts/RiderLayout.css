@@ -260,8 +260,10 @@ html.rider-map-route-active::-webkit-scrollbar {
 
 @media (max-width: 767px) {
   .rider-main .topbar-profile-slot { padding-left: var(--space-2); }
-  .rider-main .topbar-actions { gap: var(--space-2); }
+  .rider-main .topbar-actions { gap: var(--space-1); }
   .rider-main .topbar-title { font-size: var(--font-size-base); }
+  .rider-main .topbar-btn,
+  .rider-main .theme-toggle { width: 44px; height: 44px; }
 }
 
 @media (max-width: 479px) {
