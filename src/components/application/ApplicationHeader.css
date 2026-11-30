@@ -140,6 +140,11 @@
   gap: 8px;
 }
 
+.salo-app-buttons-group button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .salo-app-saved-time {
   font-size: 11px;
   color: var(--text-muted, #737373);

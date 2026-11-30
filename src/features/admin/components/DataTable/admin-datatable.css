@@ -13,6 +13,8 @@
   padding: var(--space-4) var(--space-5);
   box-shadow: var(--shadow-sm);
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .admin-dt-toolbar {

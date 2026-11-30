@@ -654,6 +654,18 @@
   }
 }
 
+@media (max-height: 500px) {
+  .rider-map-empty-shell {
+    min-height: 260px;
+    padding: var(--space-3);
+  }
+
+  .rider-map-empty-copy {
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2);
+  }
+}
+
 /* SALO Connect Calling & Arrival Panel */
 .rider-connect-toast {
   padding: 0.6rem 0.75rem;

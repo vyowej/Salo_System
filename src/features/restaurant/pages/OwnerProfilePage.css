@@ -438,7 +438,7 @@
   .owner-profile-fields,
   .owner-profile-media-fields,
   .owner-profile-aside {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .owner-profile-card {

@@ -1154,9 +1154,6 @@
 
   .admin-app-drawer__decision-slot {
     order: 4;
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
     background: var(--bg-primary);
     padding-top: 8px;
   }

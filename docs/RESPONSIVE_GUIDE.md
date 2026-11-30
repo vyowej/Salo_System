@@ -45,8 +45,13 @@ Defined in `src/styles/variables.css` and `src/styles/responsive.css` (mobile-fi
 - First column (`th:first-child`, `td:first-child`) is sticky on mobile with a subtle right-edge shadow (`box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08)`).
 - Filter bars in `DataTable.jsx` collapse behind a `Filters (N)` toggle button below `768px` while search inputs span `100%`.
 
-### B) Record-Style Tables (`AdminApplications.css`, `OwnerReservationsPage.css`, `TeamAndStaffPage.css`)
-- Below `768px` (or `640px` for Team & Staff), desktop `<table>` wrappers hide and render stacked mobile cards (`admin-app-mobile-list`, `owner-mgmt-mobile-cards`, `team-mobile-cards`) with primary info at the top, key-value pairs in the body, and accessible action buttons at the bottom.
+### B) Record-Style Tables (`OwnerDashboard`, `AdminApplications.css`, `OwnerReservationsPage.css`, `TeamAndStaffPage.css`)
+- Below `768px` (or `640px` for Team & Staff), desktop `<table>` / multi-column grid wrappers hide headers and render stacked cards (`r7-live-row` on Owner Dashboard, `admin-app-mobile-list`, `owner-mgmt-mobile-cards`, `team-mobile-cards`) with primary info and status at the top, key-value pairs in the middle, and accessible action buttons at the bottom.
+- At `768px–1023px` (tablet), record grids that exceed the container width wrap in an `overflow-x: auto` container (`.r7-live-table-scroll`) so only the table scrolls, never the page.
+
+### C) Footers & Bottom Bars (`LandingPage.css`, `NavigationShell.css`, `Modal.css`)
+- Public/auth legal footers (`.salo-auth-legal`) and modal/drawer footers (`.modal-footer`, `.admin-app-table-footer`) wrap items cleanly on mobile, enforce `44×44px` minimum tap targets on buttons/links, and respect `env(safe-area-inset-bottom)`.
+- Fixed mobile bottom navigation bars (`.navigation-mobile-bottom-nav` for Customer and Rider) sit at `72px` + `env(safe-area-inset-bottom)` with matching bottom padding on `.customer-content`, `.owner-content`, and `.rider-content` so page footers and final cards are never overlapped.
 
 ## 5. Modals, Drawers & Forms
 

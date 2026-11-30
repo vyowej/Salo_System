@@ -458,7 +458,7 @@ export default function AdminContentPage() {
             </div>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 16 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 16, minWidth: 0, maxWidth: '100%' }}>
             <div className="admin-rf-panel">
               <div className="admin-rf-toolbar">
                 <div>

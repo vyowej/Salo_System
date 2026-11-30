@@ -1226,8 +1226,13 @@
   }
 
   .customer-feature-strip__item {
-    flex: 0 0 260px;
+    flex: 0 0 min(260px, calc(100% - 16px));
+    min-width: 0;
     scroll-snap-align: start;
+  }
+
+  .customer-feature-strip__subtitle {
+    white-space: normal;
   }
 
   .customer-spotlight-card {

@@ -18,7 +18,85 @@
 .r7-dashboard-activity-list time { white-space: nowrap; }
 @media (max-width: 540px) { .r7-dashboard-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .r7-dashboard-summary-grid > a > div { padding: 13px !important; } .r7-dashboard-summary-grid > a > div > div:nth-child(2) > span { font-size: var(--font-size-2xl) !important; } .r7-dashboard-activity { padding: 14px; } .r7-dashboard-activity-list article { align-items: flex-start; flex-wrap: wrap; } .r7-dashboard-activity-list time { margin-left: 46px; } }
 
-/* ── Quick Health Check Interactive Deck ───────────────── */
+.r7-live-table-card {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.r7-live-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.r7-live-grid {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  align-items: center;
+  min-width: 640px;
+}
+
+.r7-live-grid--orders {
+  grid-template-columns: 90px minmax(120px, 1fr) 80px 90px 130px 140px;
+}
+
+.r7-live-grid--reservations {
+  grid-template-columns: minmax(120px, 1fr) 90px 80px 70px 110px 140px;
+}
+
+.r7-live-header {
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-primary);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.r7-live-row {
+  border-bottom: 1px solid var(--border-secondary);
+  font-size: var(--font-size-sm);
+  transition: background var(--transition-fast);
+}
+
+.r7-live-row:last-child {
+  border-bottom: none;
+}
+
+.r7-live-row:hover {
+  background: var(--surface-hover);
+}
+
+@media (max-width: 767px) {
+  .r7-live-header {
+    display: none;
+  }
+
+  .r7-live-grid {
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-4);
+  }
+
+  .r7-live-row > *:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .r7-live-row > *:last-child {
+    grid-column: 1 / -1;
+    padding-top: var(--space-2);
+    border-top: 1px dashed var(--border-secondary);
+  }
+}
 .r7-health-controls {
   display: flex;
   align-items: center;

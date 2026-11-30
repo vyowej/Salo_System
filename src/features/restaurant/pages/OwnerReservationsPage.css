@@ -241,7 +241,9 @@
 .owner-cal-nav__buttons {
   display: flex;
   align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .owner-cal-nav__arrow-btn {

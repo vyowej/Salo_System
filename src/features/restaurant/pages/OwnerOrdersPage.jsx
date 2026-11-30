@@ -283,8 +283,8 @@ export default function OwnerOrdersPage() {
             return (
               <article key={order.id} style={{ background: 'var(--surface-primary)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
                 <button type="button" aria-expanded={expanded} onClick={() => toggleExpand(order)} style={{
-                  width: '100%', display: 'grid', gridTemplateColumns: 'minmax(130px, 1fr) minmax(160px, 2fr) minmax(90px, 1fr) auto',
-                  alignItems: 'center', gap: 14, padding: '16px 18px', background: 'transparent', border: 0,
+                  width: '100%', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 135px), 1fr))',
+                  alignItems: 'center', gap: 12, padding: '16px 18px', background: 'transparent', border: 0,
                   color: 'inherit', textAlign: 'left', cursor: 'pointer',
                 }}>
                   <span>

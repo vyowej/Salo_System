@@ -356,60 +356,28 @@ export default function OwnerDashboard() {
           </Link>
         </div>
 
-        <div
-          style={{
-            background: 'var(--surface-primary)',
-            border: '1px solid var(--border-primary)',
-            borderRadius: 'var(--radius-lg)',
-            overflow: 'hidden',
-            boxShadow: 'var(--shadow-sm)',
-          }}
-        >
-          {/* Table Header */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '90px 1fr 80px 90px 130px 160px',
-              gap: 'var(--space-3)',
-              padding: 'var(--space-3) var(--space-5)',
-              background: 'var(--bg-secondary)',
-              borderBottom: '1px solid var(--border-primary)',
-              fontSize: 'var(--font-size-xs)',
-              fontWeight: 700,
-              color: 'var(--text-muted)',
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}
-          >
-            <span>Order #</span>
-            <span>Customer</span>
-            <span>Items</span>
-            <span>Total</span>
-            <span>Status</span>
-            <span>Actions</span>
-          </div>
-
-          {recentOrders.length === 0 ? (
-            <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--text-muted)' }}>
-              No orders yet today.
+        <div className="r7-live-table-card">
+          <div className="r7-live-table-scroll">
+            {/* Table Header */}
+            <div className="r7-live-grid r7-live-grid--orders r7-live-header">
+              <span>Order #</span>
+              <span>Customer</span>
+              <span>Items</span>
+              <span>Total</span>
+              <span>Status</span>
+              <span>Actions</span>
             </div>
-          ) : (
-            recentOrders.map((order, idx) => (
-              <div
-                key={order.id}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '90px 1fr 80px 90px 130px 160px',
-                  gap: 'var(--space-3)',
-                  padding: 'var(--space-3) var(--space-5)',
-                  borderBottom: idx < recentOrders.length - 1 ? '1px solid var(--border-secondary)' : 'none',
-                  alignItems: 'center',
-                  fontSize: 'var(--font-size-sm)',
-                  transition: 'background var(--transition-fast)',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-hover)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-              >
+
+            {recentOrders.length === 0 ? (
+              <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--text-muted)' }}>
+                No orders yet today.
+              </div>
+            ) : (
+              recentOrders.map((order) => (
+                <div
+                  key={order.id}
+                  className="r7-live-grid r7-live-grid--orders r7-live-row"
+                >
                 <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
                   {order.orderReference || `#${order.id}`}
                 </span>
@@ -509,6 +477,7 @@ export default function OwnerDashboard() {
               </div>
             ))
           )}
+          </div>
         </div>
       </section>
 
