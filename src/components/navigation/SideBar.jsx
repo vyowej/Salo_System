@@ -142,7 +142,7 @@ export default function SideBar({
           onClick={() => onMobileCloseRef.current?.()}
           aria-hidden="true"
         />,
-        document.body
+        document.getElementById('root') || document.body
       )}
 
       <nav
