@@ -89,6 +89,28 @@
   background: var(--surface-hover);
 }
 
+.admin-dt-mobile-filters-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.admin-dt-filters-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .admin-dt-scroll {
   width: 100%;
   max-width: 100%;
@@ -331,11 +353,80 @@
     padding: var(--space-3);
   }
 
+  .admin-dt-toolbar__left,
+  .admin-dt-toolbar__right {
+    width: 100%;
+  }
+
+  .admin-dt-local-search {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-dt-mobile-filters-btn {
+    display: inline-flex;
+  }
+
+  .admin-dt-filters-group {
+    display: none;
+    width: 100%;
+    padding: var(--space-3);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    background: var(--surface-secondary);
+  }
+
+  .admin-dt-filters-group.is-open {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+
+  .admin-dt-filter-chip {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .admin-dt-filter-chip select {
+    flex: 1;
+    max-width: 65%;
+  }
+
   .admin-dt-local-search,
   .admin-dt-filter-chip select,
   .admin-dt-reset-btn,
+  .admin-dt-action-btn,
   .admin-dt-scroll .dt-container .dt-buttons .dt-button,
   .admin-dt-scroll .dt-container .dt-paging .dt-paging-button {
     min-height: 44px;
+  }
+
+  .admin-dt-scroll .dt-container .dt-paging .dt-paging-button {
+    min-width: 44px;
+  }
+
+  .admin-dt-scroll .dt-container .dt-paging {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  /* Sticky first column with subtle edge shadow when scrolling horizontally */
+  .admin-dt-scroll table.dataTable thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08);
+  }
+
+  .admin-dt-scroll table.dataTable tbody td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface-primary);
+    box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08);
+  }
+
+  .admin-dt-scroll table.dataTable tbody tr:nth-child(even) td:first-child {
+    background: var(--surface-secondary);
   }
 }

@@ -373,6 +373,12 @@
 }
 
 @media (max-width: 767px) {
+  .admin-app-page-btn,
+  .admin-app-per-page select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
   .admin-app-table-wrap {
     display: none;
   }
@@ -1119,7 +1125,7 @@
 /* ── Responsive Drawer (< 1024px) ────────────────────────── */
 @media (max-width: 1023px) {
   .admin-app-drawer {
-    width: 100vw;
+    width: 100%;
   }
 
   .admin-app-drawer__body {

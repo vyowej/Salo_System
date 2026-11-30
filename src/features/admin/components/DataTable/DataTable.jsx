@@ -80,6 +80,7 @@ export default function DataTable({
 }) {
   const dtRef = useRef(null);
   const [localSearch, setLocalSearch] = useState('');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const tableRows = useMemo(() => (Array.isArray(data) ? data : (Array.isArray(rows) ? rows : [])), [data, rows]);
 
   const hasActionsCol = typeof rowActions === 'function';
@@ -352,6 +353,8 @@ export default function DataTable({
     if (rowData) onRowClick(rowData);
   };
 
+  const activeFilterCount = filters.filter((f) => Boolean(f.value)).length;
+
   return (
     <div className="admin-dt-card">
       {showToolbar && (
@@ -367,34 +370,46 @@ export default function DataTable({
                 aria-label={localSearchPlaceholder}
               />
             )}
-            {filters.map((filter) => (
-              <label key={filter.key} className="admin-dt-filter-chip">
-                <span>{filter.label}</span>
-                <select
-                  value={filter.value || ''}
-                  onChange={(event) => filter.onChange?.(event.target.value)}
-                >
-                  <option value="">All</option>
-                  {(filter.options || []).map((opt) => {
-                    const val = typeof opt === 'string' ? opt : opt.value;
-                    const lbl = typeof opt === 'string' ? opt : opt.label;
-                    return <option key={val} value={val}>{lbl}</option>;
-                  })}
-                </select>
-              </label>
-            ))}
-            {hasActiveFilters && (
+            {filters.length > 0 && (
               <button
                 type="button"
-                className="admin-dt-reset-btn"
-                onClick={() => {
-                  setLocalSearch('');
-                  onResetFilters?.();
-                }}
+                className="admin-dt-mobile-filters-btn"
+                aria-expanded={mobileFiltersOpen}
+                onClick={() => setMobileFiltersOpen((v) => !v)}
               >
-                Reset
+                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
               </button>
             )}
+            <div className={`admin-dt-filters-group ${mobileFiltersOpen ? 'is-open' : ''}`}>
+              {filters.map((filter) => (
+                <label key={filter.key} className="admin-dt-filter-chip">
+                  <span>{filter.label}</span>
+                  <select
+                    value={filter.value || ''}
+                    onChange={(event) => filter.onChange?.(event.target.value)}
+                  >
+                    <option value="">All</option>
+                    {(filter.options || []).map((opt) => {
+                      const val = typeof opt === 'string' ? opt : opt.value;
+                      const lbl = typeof opt === 'string' ? opt : opt.label;
+                      return <option key={val} value={val}>{lbl}</option>;
+                    })}
+                  </select>
+                </label>
+              ))}
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="admin-dt-reset-btn"
+                  onClick={() => {
+                    setLocalSearch('');
+                    onResetFilters?.();
+                  }}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
           {toolbar && <div className="admin-dt-toolbar__right">{toolbar}</div>}
         </div>
