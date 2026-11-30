@@ -91,6 +91,36 @@ class CustomerReservationController extends Controller
         );
     }
 
+    public function checkoutSummary(Request $request, int $id): JsonResponse
+    {
+        return ApiResponse::success(
+            data: ['checkout' => $this->paymentService->getReservationCheckoutSummary($request->user(), $id)],
+            message: 'Reservation checkout summary retrieved.',
+        );
+    }
+
+    public function initiateCheckout(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'payment_method' => ['required', 'string', 'max:40'],
+            'idempotency_key' => ['required', 'string', 'min:8', 'max:64'],
+        ]);
+
+        $payment = $this->paymentService->initiateReservationCheckoutPayment(
+            user: $request->user(),
+            reservationId: $id,
+            channel: (string) $validated['payment_method'],
+            idempotencyKey: (string) $validated['idempotency_key'],
+            request: $request,
+        );
+
+        return ApiResponse::success(
+            data: ['payment' => $payment],
+            message: 'Reservation checkout payment initiated.',
+            status: 201,
+        );
+    }
+
     public function updatePreOrder(UpdateCustomerPreOrderRequest $request, int $id): JsonResponse
     {
         $validated = $request->validated();

@@ -104,6 +104,18 @@ class ReservationFormatter
             ? max(0, (int) $startCarbon->diffInMinutes($endCarbon, false))
             : null;
 
+        $assignedTables = [];
+        if (isset($data->assigned_tables) && is_array($data->assigned_tables) && $data->assigned_tables !== []) {
+            $assignedTables = array_values($data->assigned_tables);
+        } elseif ($table !== null) {
+            $assignedTables = [$table];
+        }
+
+        if (count($assignedTables) > 1 && $table !== null) {
+            $table['table_name'] = implode(' + ', array_map(static fn (array $t): string => (string) $t['table_name'], $assignedTables));
+            $table['seating_capacity'] = array_sum(array_map(static fn (array $t): int => (int) $t['seating_capacity'], $assignedTables));
+        }
+
         $formatted = [
             'reservation_id' => (int) ($data->reservation_id ?? 0),
             'reservation_reference' => isset($data->reservation_reference) && $data->reservation_reference !== null
@@ -124,6 +136,11 @@ class ReservationFormatter
                 'email' => $customerEmail,
             ],
             'table_id' => $tableId,
+            'table_combination_id' => isset($data->table_combination_id) && $data->table_combination_id !== null
+                ? (int) $data->table_combination_id
+                : null,
+            'table_ids' => array_map(static fn (array $t): int => (int) $t['table_id'], $assignedTables),
+            'assigned_tables' => $assignedTables,
             'table' => $table,
             'reservation_start' => OrderTimestampFormatter::toManilaIso($data->reservation_start ?? null),
             'reservation_end' => OrderTimestampFormatter::toManilaIso($data->reservation_end ?? null),
@@ -139,6 +156,28 @@ class ReservationFormatter
             'deposit_status' => (string) ($data->deposit_status ?? 'none'),
             'deposit_display_status' => self::depositDisplayStatus((string) ($data->deposit_status ?? 'none'), $status),
             'service_fee' => number_format((float) ($data->service_fee ?? 0), 2, '.', ''),
+            'booking_fee_amount' => number_format((float) ($data->booking_fee_amount ?? 0), 2, '.', ''),
+            'preorder_amount' => number_format((float) ($data->preorder_amount ?? 0), 2, '.', ''),
+            'checkout_total_amount' => number_format((float) ($data->checkout_total_amount ?? 0), 2, '.', ''),
+            'checkout_id' => isset($data->checkout_id) && $data->checkout_id !== null ? (int) $data->checkout_id : null,
+            'hold_expires_at' => OrderTimestampFormatter::toManilaIso($data->hold_expires_at ?? null),
+            'duration_minutes' => isset($data->duration_minutes) && $data->duration_minutes !== null
+                ? (int) $data->duration_minutes
+                : (isset($data->reservation_start, $data->reservation_end)
+                    ? max(15, (int) CarbonImmutable::parse((string) $data->reservation_start, 'Asia/Manila')
+                        ->diffInMinutes(CarbonImmutable::parse((string) $data->reservation_end, 'Asia/Manila')))
+                    : 90),
+            'turnover_buffer_minutes' => isset($data->turnover_buffer_minutes) ? (int) $data->turnover_buffer_minutes : 0,
+            'no_show_grace_minutes' => max(0, (int) config('salo.reservations.no_show_grace_minutes', 15)),
+            'grace_expires_at' => isset($data->reservation_start)
+                ? OrderTimestampFormatter::toManilaIso(
+                    CarbonImmutable::parse((string) $data->reservation_start, 'Asia/Manila')
+                        ->addMinutes(max(0, (int) config('salo.reservations.no_show_grace_minutes', 15)))
+                )
+                : null,
+            'pricing_snapshot' => isset($data->pricing_snapshot) && is_string($data->pricing_snapshot)
+                ? json_decode($data->pricing_snapshot, true)
+                : (is_array($data->pricing_snapshot ?? null) ? $data->pricing_snapshot : null),
             'is_fee_refundable' => (bool) ($data->is_fee_refundable ?? true),
             'cancellation_fee' => number_format((float) ($data->cancellation_fee ?? 0), 2, '.', ''),
             'cancelled_by' => isset($data->cancelled_by) && $data->cancelled_by !== null
@@ -385,5 +424,69 @@ class ReservationFormatter
         }
 
         return CarbonImmutable::parse((string) $value, 'Asia/Manila')->setTimezone('Asia/Manila');
+    }
+
+    /**
+     * Batch-attach `assigned_tables` from `reservation_tables` to reservation row objects.
+     *
+     * @param  iterable<int, object>  $rows
+     */
+    public static function attachAssignedTables(iterable $rows): void
+    {
+        $rowList = [];
+        $ids = [];
+        $hasCombination = false;
+        foreach ($rows as $row) {
+            $rowList[] = $row;
+            if (! empty($row->reservation_id) && ! isset($row->assigned_tables)) {
+                $ids[] = (int) $row->reservation_id;
+                if (! empty($row->table_combination_id)) {
+                    $hasCombination = true;
+                }
+            }
+        }
+        $ids = array_values(array_unique($ids));
+        if ($ids === [] || ! $hasCombination) {
+            foreach ($rowList as $row) {
+                if (! isset($row->assigned_tables)) {
+                    $row->assigned_tables = [];
+                }
+            }
+
+            return;
+        }
+
+        $grouped = \Illuminate\Support\Facades\DB::table('reservation_tables as rt')
+            ->join('restaurant_tables as t', 't.table_id', '=', 'rt.table_id')
+            ->whereIn('rt.reservation_id', $ids)
+            ->orderBy('t.table_name')
+            ->orderBy('t.table_id')
+            ->get([
+                'rt.reservation_id',
+                't.table_id',
+                't.table_name',
+                't.dining_area',
+                't.description',
+                't.seating_capacity',
+                't.min_party_size',
+            ])
+            ->groupBy('reservation_id');
+
+        foreach ($rowList as $row) {
+            if (isset($row->assigned_tables)) {
+                continue;
+            }
+            $rid = (int) ($row->reservation_id ?? 0);
+            $row->assigned_tables = ($rid > 0 && isset($grouped[$rid]))
+                ? $grouped[$rid]->map(static fn (object $t): array => [
+                    'table_id' => (int) $t->table_id,
+                    'table_name' => (string) $t->table_name,
+                    'dining_area' => $t->dining_area !== null ? (string) $t->dining_area : null,
+                    'description' => $t->description !== null ? (string) $t->description : null,
+                    'seating_capacity' => (int) $t->seating_capacity,
+                    'min_party_size' => (int) ($t->min_party_size ?? 1),
+                ])->values()->all()
+                : [];
+        }
     }
 }

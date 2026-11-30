@@ -219,6 +219,7 @@ class ReservationAvailabilityTest extends TestCase
 
         $restaurantId = $this->createRestaurant([
             'reservation_pending_expiry_minutes' => 120,
+            'reservation_turnover_buffer_minutes' => 0,
         ]);
         $customer = $this->createUser('overlap-cust@salo.local');
 
@@ -294,6 +295,8 @@ class ReservationAvailabilityTest extends TestCase
 
         // 6. Turnover buffer config respected when set (15 minutes)
         config(['salo.reservations.turnover_buffer_minutes' => 15]);
+        DB::table('restaurants')->where('restaurant_id', $restaurantId)->update(['reservation_turnover_buffer_minutes' => 15]);
+        DB::table('reservations')->where('reservation_id', $existingId)->update(['turnover_buffer_minutes' => 15]);
         $blockedByBuffer = $service->getAvailableTables(
             $restaurantId,
             CarbonImmutable::parse('2026-11-24 19:30:00', 'Asia/Manila'),
@@ -310,6 +313,8 @@ class ReservationAvailabilityTest extends TestCase
         );
         $this->assertContains($t1, $allowedAfterBuffer->pluck('table_id')->all());
         config(['salo.reservations.turnover_buffer_minutes' => 0]);
+        DB::table('restaurants')->where('restaurant_id', $restaurantId)->update(['reservation_turnover_buffer_minutes' => 0]);
+        DB::table('reservations')->where('reservation_id', $existingId)->update(['turnover_buffer_minutes' => 0]);
 
         // 7. Every BLOCKING status blocks; every TERMINAL status does not block
         foreach (ReservationStatus::BLOCKING as $status) {

@@ -177,6 +177,8 @@ class OwnerProfileController extends Controller
                     }
                 },
             ],
+            'reservation_duration_tiers' => ['sometimes', 'nullable', 'array', 'min:1', 'max:10'],
+            'reservation_turnover_buffer_minutes' => ['sometimes', 'integer', 'min:0', 'max:60'],
             'reservation_max_advance_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
             'reservation_cancellation_cutoff_minutes' => ['sometimes', 'integer', 'min:0', 'max:1440'],
             'reservation_pending_expiry_minutes' => ['sometimes', 'integer', 'min:15', 'max:1440'],

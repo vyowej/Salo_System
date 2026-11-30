@@ -201,6 +201,23 @@ export function normalizeReservation(raw) {
     depositDisplayStatus,
     paymentStatus: DEPOSIT_STATUS_LABELS[depositDisplayStatus] || DEPOSIT_STATUS_LABELS[depositStatus] || 'No Deposit Required',
     serviceFee,
+    bookingFeeAmount: Number(raw.booking_fee_amount ?? raw.bookingFeeAmount ?? 0),
+    preorderAmount: Number(raw.preorder_amount ?? raw.preorderAmount ?? 0),
+    checkoutTotalAmount: Number(raw.checkout_total_amount ?? raw.checkoutTotalAmount ?? 0),
+    checkoutId: raw.checkout_id ?? raw.checkoutId ?? null,
+    tableCombinationId: raw.table_combination_id ?? raw.tableCombinationId ?? null,
+    tableIds: Array.isArray(raw.table_ids ?? raw.tableIds)
+      ? (raw.table_ids ?? raw.tableIds).map(Number)
+      : (raw.table_id ? [Number(raw.table_id)] : []),
+    assignedTables: Array.isArray(raw.assigned_tables ?? raw.assignedTables)
+      ? (raw.assigned_tables ?? raw.assignedTables)
+      : [],
+    holdExpiresAt: raw.hold_expires_at ?? raw.holdExpiresAt ?? null,
+    durationMinutes: Number(raw.duration_minutes ?? raw.durationMinutes ?? 90),
+    turnoverBufferMinutes: Number(raw.turnover_buffer_minutes ?? raw.turnoverBufferMinutes ?? 0),
+    noShowGraceMinutes: Number(raw.no_show_grace_minutes ?? raw.noShowGraceMinutes ?? 15),
+    graceExpiresAt: raw.grace_expires_at ?? raw.graceExpiresAt ?? null,
+    pricingSnapshot: raw.pricing_snapshot ?? raw.pricingSnapshot ?? null,
     fee: depositAmount > 0 ? depositAmount : serviceFee,
     isFeeRefundable: Boolean(raw.is_fee_refundable ?? raw.isFeeRefundable ?? true),
     cancellationFee: Number(raw.cancellation_fee ?? raw.cancellationFee ?? 0),
@@ -437,6 +454,9 @@ export const customerService = {
     if (payload.special_requests !== undefined || payload.specialRequests !== undefined) {
       body.special_requests = payload.special_requests ?? payload.specialRequests ?? null;
     }
+    if (payload.checkout_now !== undefined || payload.checkoutNow !== undefined) {
+      body.checkout_now = Boolean(payload.checkout_now ?? payload.checkoutNow);
+    }
 
     const preOrderRaw = payload.pre_order ?? payload.preOrder;
     if (preOrderRaw && Array.isArray(preOrderRaw.items) && preOrderRaw.items.length > 0) {
@@ -524,6 +544,19 @@ export const customerService = {
       idempotency_key: idempotencyKey,
     });
     return res?.data?.payment ?? null;
+  },
+
+  async getReservationCheckoutSummary(id) {
+    const res = await apiClient.get(`/customer/reservations/${encodeURIComponent(id)}/checkout`);
+    return res?.data?.checkout ?? res?.data ?? null;
+  },
+
+  async initiateReservationCheckout(id, { paymentMethod, idempotencyKey }) {
+    const res = await apiClient.post(`/customer/reservations/${encodeURIComponent(id)}/checkout/initiate`, {
+      payment_method: paymentMethod,
+      idempotency_key: idempotencyKey,
+    });
+    return res?.data ?? null;
   },
 
   async updateReservationPreOrder(id, { items = [], notes = null } = {}) {

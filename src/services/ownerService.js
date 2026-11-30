@@ -887,6 +887,40 @@ export const ownerService = {
     return normalizeTable(res?.data?.table ?? null);
   },
 
+  async getTableCombinations(restaurantId) {
+    const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : '';
+    const res = await apiClient.get(`/restaurant/table-combinations${qs}`);
+    return Array.isArray(res?.data?.combinations) ? res.data.combinations : [];
+  },
+
+  async createTableCombination(restaurantId, { combinationName = '', tableIds = [], isActive = true } = {}) {
+    const body = {
+      ...(restaurantId ? { restaurant_id: restaurantId } : {}),
+      combination_name: combinationName ? String(combinationName).trim() : null,
+      table_ids: tableIds.map(Number),
+      is_active: Boolean(isActive),
+    };
+    const res = await apiClient.post('/restaurant/table-combinations', body);
+    return res?.data?.combination ?? null;
+  },
+
+  async updateTableCombination(restaurantId, combinationId, payload = {}) {
+    const body = {
+      ...(restaurantId ? { restaurant_id: restaurantId } : {}),
+      ...(payload.combinationName !== undefined ? { combination_name: payload.combinationName ? String(payload.combinationName).trim() : null } : {}),
+      ...(Array.isArray(payload.tableIds) ? { table_ids: payload.tableIds.map(Number) } : {}),
+      ...(payload.isActive !== undefined ? { is_active: Boolean(payload.isActive) } : {}),
+    };
+    const res = await apiClient.patch(`/restaurant/table-combinations/${encodeURIComponent(combinationId)}`, body);
+    return res?.data?.combination ?? null;
+  },
+
+  async deleteTableCombination(restaurantId, combinationId) {
+    const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : '';
+    await apiClient.delete(`/restaurant/table-combinations/${encodeURIComponent(combinationId)}${qs}`);
+    return true;
+  },
+
   async approveReservation(restaurantId, id, note = null) {
     const body = {
       ...(restaurantId ? { restaurant_id: restaurantId } : {}),
@@ -961,10 +995,17 @@ export const ownerService = {
     return normalizeOwnerReservation(res?.data?.reservation ?? null);
   },
 
-  async assignReservationTable(restaurantId, id, tableId) {
+  async assignReservationTable(restaurantId, id, tableOrPayload) {
+    const isObj = tableOrPayload && typeof tableOrPayload === 'object';
     const body = {
       ...(restaurantId ? { restaurant_id: restaurantId } : {}),
-      table_id: Number(tableId),
+      ...(isObj
+        ? {
+            ...(tableOrPayload.tableId ? { table_id: Number(tableOrPayload.tableId) } : {}),
+            ...(tableOrPayload.combinationId ? { combination_id: Number(tableOrPayload.combinationId) } : {}),
+            ...(Array.isArray(tableOrPayload.tableIds) ? { table_ids: tableOrPayload.tableIds.map(Number) } : {}),
+          }
+        : { table_id: Number(tableOrPayload) }),
     };
     const res = await apiClient.patch(`/restaurant/reservations/${encodeURIComponent(id)}/table`, body);
     return normalizeOwnerReservation(res?.data?.reservation ?? null);

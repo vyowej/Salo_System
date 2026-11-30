@@ -108,7 +108,16 @@ class OwnerReservationService
         }
 
         if (isset($filters['table_id']) && (int) $filters['table_id'] > 0) {
-            $query->where('res.table_id', (int) $filters['table_id']);
+            $filterTableId = (int) $filters['table_id'];
+            $query->where(static function ($q) use ($filterTableId): void {
+                $q->where('res.table_id', $filterTableId)
+                    ->orWhereExists(static function ($sub) use ($filterTableId): void {
+                        $sub->select(DB::raw(1))
+                            ->from('reservation_tables as rtbl')
+                            ->whereColumn('rtbl.reservation_id', 'res.reservation_id')
+                            ->where('rtbl.table_id', $filterTableId);
+                    });
+            });
         }
 
         if (isset($filters['dining_area']) && is_string($filters['dining_area']) && trim($filters['dining_area']) !== '') {
@@ -153,6 +162,7 @@ class OwnerReservationService
         $permissions = $this->resolveUserPermissionsForRestaurant($user, $targetRestaurantId);
         $reservationIds = $rows->pluck('reservation_id')->map(static fn ($id): int => (int) $id)->all();
         $preOrdersByResId = $this->preOrderService->loadByReservationIds($reservationIds, $rows->keyBy('reservation_id')->all(), $manilaNow);
+        ReservationFormatter::attachAssignedTables($rows);
 
         $items = $rows->map(function (object $row) use ($restaurant, $guestHistories, $permissions, $manilaNow, $preOrdersByResId): array {
             $custId = (int) $row->customer_id;
@@ -352,8 +362,17 @@ class OwnerReservationService
                 );
             }
 
-            $assignedTableId = $row->table_id !== null ? (int) $row->table_id : null;
-            if ($assignedTableId === null) {
+            $targetTableIds = DB::table('reservation_tables')
+                ->where('reservation_id', $reservationId)
+                ->orderBy('table_id', 'asc')
+                ->pluck('table_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            if ($targetTableIds === [] && $row->table_id !== null) {
+                $targetTableIds = [(int) $row->table_id];
+            }
+
+            if ($targetTableIds === []) {
                 throw new ReservationBookingException(
                     errorCode: 'TABLE_UNAVAILABLE',
                     message: 'No table is assigned to this reservation. Please assign an active table before approving.',
@@ -361,46 +380,52 @@ class OwnerReservationService
                 );
             }
 
-            $tableRow = DB::table('restaurant_tables')
-                ->where('table_id', $assignedTableId)
+            $tableRows = DB::table('restaurant_tables')
+                ->whereIn('table_id', $targetTableIds)
                 ->where('restaurant_id', $targetRestaurantId)
+                ->orderBy('table_id', 'asc')
                 ->lockForUpdate()
-                ->first();
+                ->get();
 
             $partySize = (int) $row->number_of_guests;
-            if (
-                ! $tableRow
-                || (int) $tableRow->is_active !== 1
-                || $partySize < max(1, (int) ($tableRow->min_party_size ?? 1))
-                || $partySize > (int) $tableRow->seating_capacity
-            ) {
+            $totalCap = (int) $tableRows->sum('seating_capacity');
+            $allActive = $tableRows->count() === count($targetTableIds)
+                && $tableRows->every(static fn (object $t): bool => (int) $t->is_active === 1);
+            $fits = $tableRows->count() === 1
+                ? ($partySize >= max(1, (int) ($tableRows->first()->min_party_size ?? 1)) && $partySize <= $totalCap)
+                : ($partySize <= $totalCap);
+
+            if (! $allActive || ! $fits) {
                 throw new ReservationBookingException(
                     errorCode: 'TABLE_UNAVAILABLE',
-                    message: 'The assigned table is archived or no longer fits this party size. Please reassign a table first.',
+                    message: 'The assigned table or combination is archived or no longer fits this party size. Please reassign a table first.',
                     statusCode: 409,
                 );
             }
 
             // Re-check availability excluding this reservation (a stale pending may have freed/lost its hold)
-            $available = $this->availabilityService->getAvailableTables(
+            $freeTables = $this->availabilityService->getAvailableTables(
                 restaurantId: $targetRestaurantId,
                 start: $startCarbon,
                 end: $endCarbon,
-                partySize: $partySize,
+                partySize: 0,
                 diningArea: null,
                 excludeReservationId: $reservationId,
                 lockForUpdate: true,
-                onlyTableId: $assignedTableId,
+                onlyTableId: null,
                 now: $manilaNow,
                 pendingExpiryMinutes: $pendingExpiryMinutes,
             );
-
-            if ($available->isEmpty()) {
-                throw new ReservationBookingException(
-                    errorCode: 'SLOT_TAKEN',
-                    message: "Table {$tableRow->table_name} was booked by another reservation for this time slot. Please reassign a different table first.",
-                    statusCode: 409,
-                );
+            $freeSet = $freeTables->pluck('table_id')->map(static fn ($id): int => (int) $id)->flip()->all();
+            foreach ($targetTableIds as $tid) {
+                if (! isset($freeSet[$tid])) {
+                    $names = $tableRows->pluck('table_name')->implode(' + ');
+                    throw new ReservationBookingException(
+                        errorCode: 'SLOT_TAKEN',
+                        message: "Table {$names} was booked by another reservation for this time slot. Please reassign a different table first.",
+                        statusCode: 409,
+                    );
+                }
             }
 
             $nowStr = $manilaNow->format('Y-m-d H:i:s');
@@ -736,6 +761,24 @@ class OwnerReservationService
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
                 $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+
+                if (! empty($row->checkout_id)) {
+                    DB::table('checkouts')
+                        ->where('checkout_id', (int) $row->checkout_id)
+                        ->where('checkout_status', 'pending')
+                        ->update([
+                            'checkout_status' => 'cancelled',
+                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                        ]);
+                }
+
+                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
+                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
+                        reservationId: $reservationId,
+                        reason: 'Reservation marked as no-show after 15-minute grace period.',
+                        actorUserId: (int) $actor->user_id,
+                    );
+                }
             },
         );
     }
@@ -789,8 +832,24 @@ class OwnerReservationService
             checks: function (object $row, CarbonImmutable $manilaNow) use ($targetRestaurantId, $tableId, &$resolvedTableName): void {
                 $this->assertWithinArrivalSeatingWindow($row, $manilaNow);
 
-                $effectiveTableId = $tableId ?? ($row->table_id !== null ? (int) $row->table_id : null);
-                if ($effectiveTableId === null) {
+                $targetTableIds = [];
+                if ($tableId !== null) {
+                    $targetTableIds = [$tableId];
+                } else {
+                    $pivotIds = DB::table('reservation_tables')
+                        ->where('reservation_id', (int) $row->reservation_id)
+                        ->orderBy('table_id', 'asc')
+                        ->pluck('table_id')
+                        ->map(static fn ($id): int => (int) $id)
+                        ->all();
+                    if ($pivotIds !== []) {
+                        $targetTableIds = $pivotIds;
+                    } elseif ($row->table_id !== null) {
+                        $targetTableIds = [(int) $row->table_id];
+                    }
+                }
+
+                if ($targetTableIds === []) {
                     throw new ReservationBookingException(
                         errorCode: 'TABLE_UNAVAILABLE',
                         message: 'An active table must be assigned before seating the guest.',
@@ -798,32 +857,36 @@ class OwnerReservationService
                     );
                 }
 
-                $tableRow = DB::table('restaurant_tables')
-                    ->where('table_id', $effectiveTableId)
+                $tableRows = DB::table('restaurant_tables')
+                    ->whereIn('table_id', $targetTableIds)
                     ->where('restaurant_id', $targetRestaurantId)
+                    ->orderBy('table_id', 'asc')
                     ->lockForUpdate()
-                    ->first();
+                    ->get();
 
-                if (! $tableRow) {
+                if ($tableRows->count() !== count($targetTableIds)) {
                     if ($tableId !== null) {
                         throw new NotFoundHttpException('Table not found.');
                     }
                     throw new ReservationBookingException(
                         errorCode: 'TABLE_UNAVAILABLE',
-                        message: 'The assigned table no longer exists. Please select an active table.',
+                        message: 'One or more assigned tables no longer exist. Please select an active table.',
                         statusCode: 409,
                     );
                 }
 
                 $partySize = (int) $row->number_of_guests;
-                if (
-                    (int) $tableRow->is_active !== 1
-                    || $partySize < max(1, (int) ($tableRow->min_party_size ?? 1))
-                    || $partySize > (int) $tableRow->seating_capacity
-                ) {
+                $totalCapacity = (int) $tableRows->sum('seating_capacity');
+                $allActive = $tableRows->every(static fn (object $t): bool => (int) $t->is_active === 1);
+                $singleFit = $tableRows->count() === 1
+                    ? $partySize >= max(1, (int) ($tableRows->first()->min_party_size ?? 1)) && $partySize <= $totalCapacity
+                    : $partySize <= $totalCapacity;
+
+                if (! $allActive || ! $singleFit) {
+                    $names = $tableRows->pluck('table_name')->implode(' + ');
                     throw new ReservationBookingException(
                         errorCode: 'TABLE_UNAVAILABLE',
-                        message: "Table {$tableRow->table_name} is archived or cannot accommodate {$partySize} guest(s).",
+                        message: "Table {$names} is archived or cannot accommodate {$partySize} guest(s).",
                         statusCode: 409,
                     );
                 }
@@ -831,32 +894,52 @@ class OwnerReservationService
                 $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
                 $endCarbon = CarbonImmutable::parse((string) $row->reservation_end, self::TIMEZONE);
 
-                $available = $this->availabilityService->getAvailableTables(
+                $freeTables = $this->availabilityService->getAvailableTables(
                     restaurantId: $targetRestaurantId,
                     start: $startCarbon,
                     end: $endCarbon,
-                    partySize: $partySize,
+                    partySize: 0,
                     diningArea: null,
                     excludeReservationId: (int) $row->reservation_id,
                     lockForUpdate: true,
-                    onlyTableId: $effectiveTableId,
+                    onlyTableId: null,
                     now: $manilaNow,
                 );
-
-                if ($available->isEmpty()) {
-                    throw new ReservationBookingException(
-                        errorCode: 'SLOT_TAKEN',
-                        message: "Table {$tableRow->table_name} is currently occupied or reserved by another booking.",
-                        statusCode: 409,
-                    );
+                $freeSet = $freeTables->pluck('table_id')->map(static fn ($id): int => (int) $id)->flip()->all();
+                foreach ($targetTableIds as $tid) {
+                    if (! isset($freeSet[$tid])) {
+                        throw new ReservationBookingException(
+                            errorCode: 'TABLE_UNAVAILABLE',
+                            message: 'One or more assigned tables are occupied by another overlapping reservation.',
+                            statusCode: 409,
+                        );
+                    }
                 }
 
-                $resolvedTableName = (string) $tableRow->table_name;
+                $resolvedTableName = $tableRows->pluck('table_name')->implode(' + ');
             },
             notificationFactory: null,
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
                 $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+
+                if (! empty($row->checkout_id)) {
+                    DB::table('checkouts')
+                        ->where('checkout_id', (int) $row->checkout_id)
+                        ->where('checkout_status', 'pending')
+                        ->update([
+                            'checkout_status' => 'cancelled',
+                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                        ]);
+                }
+
+                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
+                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
+                        reservationId: $reservationId,
+                        reason: 'Reservation marked as no-show after 15-minute grace period.',
+                        actorUserId: (int) $actor->user_id,
+                    );
+                }
             },
         );
     }
@@ -899,6 +982,24 @@ class OwnerReservationService
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
                 $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+
+                if (! empty($row->checkout_id)) {
+                    DB::table('checkouts')
+                        ->where('checkout_id', (int) $row->checkout_id)
+                        ->where('checkout_status', 'pending')
+                        ->update([
+                            'checkout_status' => 'cancelled',
+                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                        ]);
+                }
+
+                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
+                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
+                        reservationId: $reservationId,
+                        reason: 'Reservation marked as no-show after 15-minute grace period.',
+                        actorUserId: (int) $actor->user_id,
+                    );
+                }
             },
         );
     }
@@ -955,6 +1056,24 @@ class OwnerReservationService
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
                 $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+
+                if (! empty($row->checkout_id)) {
+                    DB::table('checkouts')
+                        ->where('checkout_id', (int) $row->checkout_id)
+                        ->where('checkout_status', 'pending')
+                        ->update([
+                            'checkout_status' => 'cancelled',
+                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                        ]);
+                }
+
+                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
+                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
+                        reservationId: $reservationId,
+                        reason: 'Reservation marked as no-show after 15-minute grace period.',
+                        actorUserId: (int) $actor->user_id,
+                    );
+                }
             },
         );
     }
@@ -1036,10 +1155,12 @@ class OwnerReservationService
     public function assignTable(
         User $user,
         int $reservationId,
-        int $tableId,
+        ?int $tableId,
         ?int $restaurantId,
         Request $request,
         ?CarbonInterface $now = null,
+        ?int $combinationId = null,
+        ?array $tableIds = null,
     ): array {
         $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
             $user,
@@ -1063,17 +1184,75 @@ class OwnerReservationService
             $targetRestaurantId,
             $reservationId,
             $tableId,
+            $combinationId,
+            $tableIds,
             $request,
             $manilaNow,
             $pendingExpiryMinutes,
         ): array {
-            // Lock protocol step 1: lock target restaurant_table BEFORE reservation row
-            $newTable = DB::table('restaurant_tables')
-                ->where('table_id', $tableId)
+            $resolvedCombinationId = $combinationId;
+            $targetTableIds = [];
+
+            if ($combinationId !== null) {
+                $combRow = DB::table('table_combinations')
+                    ->where('combination_id', $combinationId)
+                    ->where('restaurant_id', $targetRestaurantId)
+                    ->where('is_active', 1)
+                    ->first();
+                if (! $combRow) {
+                    throw new ReservationBookingException(
+                        errorCode: 'TABLE_UNAVAILABLE',
+                        message: 'Selected table combination is inactive or does not belong to this restaurant.',
+                        statusCode: 409,
+                    );
+                }
+                $targetTableIds = DB::table('table_combination_items')
+                    ->where('combination_id', $combinationId)
+                    ->orderBy('table_id', 'asc')
+                    ->pluck('table_id')
+                    ->map(static fn ($id): int => (int) $id)
+                    ->all();
+            } elseif ($tableIds !== null && $tableIds !== []) {
+                $targetTableIds = array_values(array_unique(array_map('intval', $tableIds)));
+                sort($targetTableIds);
+                if (count($targetTableIds) > 1) {
+                    $matched = $this->availabilityService->loadActiveCombinations($targetRestaurantId)
+                        ->first(static function (object $c) use ($targetTableIds): bool {
+                            $set = $c->table_ids;
+                            sort($set);
+
+                            return $set === $targetTableIds;
+                        });
+                    if (! $matched) {
+                        throw new ReservationBookingException(
+                            errorCode: 'TABLE_UNAVAILABLE',
+                            message: 'Selected tables do not form an active compatible table combination.',
+                            statusCode: 409,
+                        );
+                    }
+                    $resolvedCombinationId = (int) $matched->combination_id;
+                }
+            } elseif ($tableId !== null) {
+                $targetTableIds = [$tableId];
+            }
+
+            if ($targetTableIds === []) {
+                throw new ReservationBookingException(
+                    errorCode: 'TABLE_UNAVAILABLE',
+                    message: 'At least one table must be specified for assignment.',
+                    statusCode: 422,
+                );
+            }
+
+            sort($targetTableIds);
+
+            // Lock protocol step 1: lock target restaurant_tables in ascending table_id order BEFORE reservation row
+            $newTables = DB::table('restaurant_tables')
+                ->whereIn('table_id', $targetTableIds)
                 ->where('restaurant_id', $targetRestaurantId)
                 ->orderBy('table_id', 'asc')
                 ->lockForUpdate()
-                ->first();
+                ->get();
 
             // Lock protocol step 2: lock the reservation row scoped to restaurant
             $row = DB::table('reservations')
@@ -1111,21 +1290,33 @@ class OwnerReservationService
                 );
             }
 
-            $oldTableId = $row->table_id !== null ? (int) $row->table_id : null;
-            if ($oldTableId === $tableId) {
+            $oldTableIds = DB::table('reservation_tables')
+                ->where('reservation_id', $reservationId)
+                ->orderBy('table_id', 'asc')
+                ->pluck('table_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            if ($oldTableIds === [] && $row->table_id !== null) {
+                $oldTableIds = [(int) $row->table_id];
+            }
+            sort($oldTableIds);
+
+            if ($oldTableIds === $targetTableIds) {
                 return $this->loadOwnerFormattedDetail($user, $restaurant, $reservationId, $manilaNow);
             }
 
             $partySize = (int) $row->number_of_guests;
-            if (
-                ! $newTable
-                || (int) $newTable->is_active !== 1
-                || $partySize < max(1, (int) ($newTable->min_party_size ?? 1))
-                || $partySize > (int) $newTable->seating_capacity
-            ) {
+            $allActive = $newTables->count() === count($targetTableIds)
+                && $newTables->every(static fn (object $t): bool => (int) $t->is_active === 1);
+            $combinedCap = (int) $newTables->sum('seating_capacity');
+            $fitsParty = $newTables->count() === 1
+                ? ($partySize >= max(1, (int) ($newTables->first()->min_party_size ?? 1)) && $partySize <= $combinedCap)
+                : ($partySize <= $combinedCap);
+
+            if (! $allActive || ! $fitsParty) {
                 throw new ReservationBookingException(
                     errorCode: 'TABLE_UNAVAILABLE',
-                    message: 'The selected table is unavailable, archived, or cannot accommodate this party size.',
+                    message: 'The selected table or combination is unavailable, archived, or cannot accommodate this party size.',
                     statusCode: 409,
                 );
             }
@@ -1133,46 +1324,59 @@ class OwnerReservationService
             $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
             $endCarbon = CarbonImmutable::parse((string) $row->reservation_end, self::TIMEZONE);
 
-            $available = $this->availabilityService->getAvailableTables(
+            $freeTables = $this->availabilityService->getAvailableTables(
                 restaurantId: $targetRestaurantId,
                 start: $startCarbon,
                 end: $endCarbon,
-                partySize: $partySize,
+                partySize: 0,
                 diningArea: null,
                 excludeReservationId: $reservationId,
                 lockForUpdate: true,
-                onlyTableId: $tableId,
+                onlyTableId: null,
                 now: $manilaNow,
                 pendingExpiryMinutes: $pendingExpiryMinutes,
             );
-
-            if ($available->isEmpty()) {
-                throw new ReservationBookingException(
-                    errorCode: 'SLOT_TAKEN',
-                    message: "Table {$newTable->table_name} already has an overlapping reservation for this time slot.",
-                    statusCode: 409,
-                );
+            $freeSet = $freeTables->pluck('table_id')->map(static fn ($id): int => (int) $id)->flip()->all();
+            foreach ($targetTableIds as $tid) {
+                if (! isset($freeSet[$tid])) {
+                    throw new ReservationBookingException(
+                        errorCode: 'SLOT_TAKEN',
+                        message: 'One or more selected tables already have an overlapping reservation for this time slot.',
+                        statusCode: 409,
+                    );
+                }
             }
 
-            $oldTable = $oldTableId !== null
+            $oldLabel = $oldTableIds !== []
                 ? DB::table('restaurant_tables')
-                    ->where('table_id', $oldTableId)
+                    ->whereIn('table_id', $oldTableIds)
                     ->where('restaurant_id', $targetRestaurantId)
-                    ->first(['table_name', 'dining_area'])
-                : null;
-
-            $oldLabel = $oldTable?->table_name ?? 'Unassigned';
+                    ->orderBy('table_name')
+                    ->pluck('table_name')
+                    ->implode(' + ')
+                : 'Unassigned';
+            $newLabel = $newTables->pluck('table_name')->implode(' + ');
             $nowStr = $manilaNow->format('Y-m-d H:i:s');
 
+            $primaryTableId = (int) $targetTableIds[0];
             DB::table('reservations')
                 ->where('reservation_id', $reservationId)
                 ->where('restaurant_id', $targetRestaurantId)
                 ->update([
-                    'table_id' => $tableId,
+                    'table_id' => $primaryTableId,
+                    'table_combination_id' => $resolvedCombinationId,
                     'updated_at' => $nowStr,
                 ]);
 
-            $historyNote = "Table changed from {$oldLabel} to {$newTable->table_name}.";
+            DB::table('reservation_tables')->where('reservation_id', $reservationId)->delete();
+            DB::table('reservation_tables')->insert(array_map(static fn (int $tid): array => [
+                'reservation_id' => $reservationId,
+                'table_id' => $tid,
+                'created_at' => $nowStr,
+                'updated_at' => $nowStr,
+            ], $targetTableIds));
+
+            $historyNote = "Table changed from {$oldLabel} to {$newLabel}.";
 
             $this->historyRecorder->record(
                 reservationId: $reservationId,
@@ -1189,25 +1393,32 @@ class OwnerReservationService
                 action: 'restaurant_reservation_table_changed',
                 entityType: 'reservations',
                 entityId: $reservationId,
-                oldValues: ['table_id' => $oldTableId],
-                newValues: ['table_id' => $tableId],
+                oldValues: ['table_ids' => $oldTableIds],
+                newValues: ['table_ids' => $targetTableIds, 'table_combination_id' => $resolvedCombinationId],
                 reason: $historyNote,
                 request: $request,
             );
 
             // Notify customer ONLY when dining_area differs
+            $oldTable = $oldTableIds !== []
+                ? DB::table('restaurant_tables')
+                    ->where('table_id', $oldTableIds[0])
+                    ->where('restaurant_id', $targetRestaurantId)
+                    ->first(['dining_area'])
+                : null;
+            $newTable = $newTables->first();
             $oldArea = mb_strtolower(trim((string) ($oldTable?->dining_area ?? '')));
-            $newArea = mb_strtolower(trim((string) ($newTable->dining_area ?? '')));
+            $newArea = mb_strtolower(trim((string) ($newTable?->dining_area ?? '')));
             if ($oldArea !== $newArea) {
                 $ref = $row->reservation_reference ?: ('#' . $reservationId);
-                $areaLabel = $newTable->dining_area ?: 'General Dining';
+                $areaLabel = $newTable?->dining_area ?: 'General Dining';
 
                 $this->notificationService->notifyUser(
                     userId: (int) $row->customer_id,
                     workspace: 'customer',
                     type: 'reservation_table_changed',
                     title: "Seating Area Updated ({$ref})",
-                    body: "Your reservation at {$restaurant->restaurant_name} on {$startCarbon->format('M j, Y \a\t g:i A')} has been moved to Table {$newTable->table_name} ({$areaLabel}).",
+                    body: "Your reservation at {$restaurant->restaurant_name} on {$startCarbon->format('M j, Y \a\t g:i A')} has been moved to Table {$newLabel} ({$areaLabel}).",
                     relatedEntityType: 'reservation',
                     relatedEntityId: $reservationId,
                 );
@@ -1578,6 +1789,7 @@ class OwnerReservationService
         ?array $preOrder = null,
         bool $preOrderLoaded = false,
     ): array {
+        ReservationFormatter::attachAssignedTables([$row]);
         $row->reservation_pending_expiry_minutes = (int) ($restaurant->reservation_pending_expiry_minutes ?? 120);
         $allowedActions = $this->computeAllowedActions($row, $permissions, $manilaNow);
         $allowedDepositActions = $this->computeAllowedDepositActions($row, $permissions);

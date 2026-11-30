@@ -491,9 +491,17 @@ class OwnerTableService
             $nowStr = $manilaNow->format('Y-m-d H:i:s');
             $futureBlockingCount = DB::table('reservations')
                 ->where('restaurant_id', $targetRestaurantId)
-                ->where('table_id', $tableId)
                 ->whereIn('reservation_status', ReservationStatus::BLOCKING)
                 ->where('reservation_start', '>=', $nowStr)
+                ->where(function ($q) use ($tableId): void {
+                    $q->where('table_id', $tableId)
+                        ->orWhereExists(function ($sub) use ($tableId): void {
+                            $sub->select(DB::raw(1))
+                                ->from('reservation_tables as rt')
+                                ->whereColumn('rt.reservation_id', 'reservations.reservation_id')
+                                ->where('rt.table_id', $tableId);
+                        });
+                })
                 ->count();
 
             if ($futureBlockingCount > 0) {
@@ -590,6 +598,317 @@ class OwnerTableService
         });
 
         return $this->showTable($user, $tableId, $targetRestaurantId, null, $manilaNow);
+    }
+
+    /**
+     * List all configured table combinations for the restaurant.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function listCombinations(User $user, ?int $restaurantId = null): array
+    {
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+            $user,
+            $restaurantId,
+            'tables.view',
+        );
+        $targetRestaurantId = (int) $restaurant->restaurant_id;
+
+        $combinations = DB::table('table_combinations')
+            ->where('restaurant_id', $targetRestaurantId)
+            ->orderBy('combination_id')
+            ->get();
+
+        if ($combinations->isEmpty()) {
+            return [];
+        }
+
+        $combIds = $combinations->pluck('combination_id')->map(static fn ($id): int => (int) $id)->all();
+        $items = DB::table('table_combination_items as tci')
+            ->join('restaurant_tables as rt', 'rt.table_id', '=', 'tci.table_id')
+            ->whereIn('tci.combination_id', $combIds)
+            ->orderBy('rt.table_name')
+            ->orderBy('rt.table_id')
+            ->get([
+                'tci.combination_id',
+                'rt.table_id',
+                'rt.table_name',
+                'rt.dining_area',
+                'rt.seating_capacity',
+                'rt.is_active',
+            ])
+            ->groupBy('combination_id');
+
+        return $combinations->map(function (object $comb) use ($items): array {
+            $memberRows = ($items[(int) $comb->combination_id] ?? collect())->values();
+            $combinedCapacity = (int) $memberRows->sum('seating_capacity');
+            $allActive = $memberRows->count() >= 2 && $memberRows->every(static fn (object $t): bool => (int) $t->is_active === 1);
+            $autoName = $memberRows->pluck('table_name')->implode(' + ');
+
+            return [
+                'combination_id' => (int) $comb->combination_id,
+                'restaurant_id' => (int) $comb->restaurant_id,
+                'combination_name' => $comb->combination_name ?: $autoName,
+                'is_active' => (bool) $comb->is_active && $allActive,
+                'configured_active' => (bool) $comb->is_active,
+                'combined_capacity' => $combinedCapacity,
+                'table_ids' => $memberRows->pluck('table_id')->map(static fn ($id): int => (int) $id)->all(),
+                'tables' => $memberRows->map(static fn (object $t): array => [
+                    'table_id' => (int) $t->table_id,
+                    'table_name' => (string) $t->table_name,
+                    'dining_area' => $t->dining_area,
+                    'seating_capacity' => (int) $t->seating_capacity,
+                    'is_active' => (bool) $t->is_active,
+                ])->all(),
+            ];
+        })->values()->all();
+    }
+
+    /**
+     * Create a compatible physical table combination.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public function createCombination(User $user, array $validated, ?int $restaurantId, Request $request): array
+    {
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+            $user,
+            $restaurantId,
+            'tables.edit',
+        );
+        $targetRestaurantId = (int) $restaurant->restaurant_id;
+
+        $tableIds = array_values(array_unique(array_map('intval', (array) ($validated['table_ids'] ?? []))));
+        sort($tableIds);
+        $name = isset($validated['combination_name']) && is_string($validated['combination_name']) && trim($validated['combination_name']) !== ''
+            ? mb_substr(trim($validated['combination_name']), 0, 120)
+            : null;
+        $isActive = array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : true;
+
+        $combinationId = DB::transaction(function () use ($targetRestaurantId, $tableIds, $name, $isActive, $user, $request): int {
+            $this->assertValidCombinationTables($targetRestaurantId, $tableIds);
+            $this->assertNoDuplicateCombinationSet($targetRestaurantId, $tableIds, null);
+
+            $now = now();
+            $combId = (int) DB::table('table_combinations')->insertGetId([
+                'restaurant_id' => $targetRestaurantId,
+                'combination_name' => $name,
+                'is_active' => $isActive ? 1 : 0,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $rows = array_map(static fn (int $tid): array => [
+                'combination_id' => $combId,
+                'table_id' => $tid,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ], $tableIds);
+            DB::table('table_combination_items')->insert($rows);
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'owner_table_combination_created',
+                entityType: 'table_combinations',
+                entityId: $combId,
+                oldValues: null,
+                newValues: ['table_ids' => $tableIds, 'combination_name' => $name, 'is_active' => $isActive],
+                request: $request,
+            );
+
+            return $combId;
+        });
+
+        $all = $this->listCombinations($user, $targetRestaurantId);
+        foreach ($all as $item) {
+            if ($item['combination_id'] === $combinationId) {
+                return $item;
+            }
+        }
+
+        return ['combination_id' => $combinationId];
+    }
+
+    /**
+     * Update an existing table combination.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    public function updateCombination(User $user, int $combinationId, array $validated, ?int $restaurantId, Request $request): array
+    {
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+            $user,
+            $restaurantId,
+            'tables.edit',
+        );
+        $targetRestaurantId = (int) $restaurant->restaurant_id;
+
+        DB::transaction(function () use ($targetRestaurantId, $combinationId, $validated, $user, $request): void {
+            $existing = DB::table('table_combinations')
+                ->where('combination_id', $combinationId)
+                ->where('restaurant_id', $targetRestaurantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $existing) {
+                throw new NotFoundHttpException('Table combination not found.');
+            }
+
+            $existingTableIds = DB::table('table_combination_items')
+                ->where('combination_id', $combinationId)
+                ->pluck('table_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+            sort($existingTableIds);
+
+            $tableIds = array_key_exists('table_ids', $validated)
+                ? array_values(array_unique(array_map('intval', (array) $validated['table_ids'])))
+                : $existingTableIds;
+            sort($tableIds);
+
+            $this->assertValidCombinationTables($targetRestaurantId, $tableIds);
+            $this->assertNoDuplicateCombinationSet($targetRestaurantId, $tableIds, $combinationId);
+
+            $name = array_key_exists('combination_name', $validated)
+                ? (is_string($validated['combination_name']) && trim($validated['combination_name']) !== ''
+                    ? mb_substr(trim($validated['combination_name']), 0, 120)
+                    : null)
+                : $existing->combination_name;
+            $isActive = array_key_exists('is_active', $validated)
+                ? (bool) $validated['is_active']
+                : (bool) $existing->is_active;
+
+            $now = now();
+            DB::table('table_combinations')
+                ->where('combination_id', $combinationId)
+                ->update([
+                    'combination_name' => $name,
+                    'is_active' => $isActive ? 1 : 0,
+                    'updated_at' => $now,
+                ]);
+
+            if ($tableIds !== $existingTableIds) {
+                DB::table('table_combination_items')->where('combination_id', $combinationId)->delete();
+                DB::table('table_combination_items')->insert(array_map(static fn (int $tid): array => [
+                    'combination_id' => $combinationId,
+                    'table_id' => $tid,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ], $tableIds));
+            }
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'owner_table_combination_updated',
+                entityType: 'table_combinations',
+                entityId: $combinationId,
+                oldValues: ['table_ids' => $existingTableIds, 'is_active' => (bool) $existing->is_active],
+                newValues: ['table_ids' => $tableIds, 'is_active' => $isActive],
+                request: $request,
+            );
+        });
+
+        $all = $this->listCombinations($user, $targetRestaurantId);
+        foreach ($all as $item) {
+            if ($item['combination_id'] === $combinationId) {
+                return $item;
+            }
+        }
+
+        return ['combination_id' => $combinationId];
+    }
+
+    public function deleteCombination(User $user, int $combinationId, ?int $restaurantId, Request $request): void
+    {
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+            $user,
+            $restaurantId,
+            'tables.edit',
+        );
+        $targetRestaurantId = (int) $restaurant->restaurant_id;
+
+        DB::transaction(function () use ($targetRestaurantId, $combinationId, $user, $request): void {
+            $existing = DB::table('table_combinations')
+                ->where('combination_id', $combinationId)
+                ->where('restaurant_id', $targetRestaurantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $existing) {
+                throw new NotFoundHttpException('Table combination not found.');
+            }
+
+            DB::table('table_combinations')->where('combination_id', $combinationId)->delete();
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'owner_table_combination_deleted',
+                entityType: 'table_combinations',
+                entityId: $combinationId,
+                oldValues: ['combination_name' => $existing->combination_name],
+                newValues: null,
+                request: $request,
+            );
+        });
+    }
+
+    /**
+     * @param  array<int, int>  $tableIds
+     */
+    private function assertValidCombinationTables(int $restaurantId, array $tableIds): void
+    {
+        if (count($tableIds) < 2) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'table_ids' => ['A table combination must include at least 2 distinct active tables.'],
+            ]);
+        }
+
+        $tables = DB::table('restaurant_tables')
+            ->where('restaurant_id', $restaurantId)
+            ->whereIn('table_id', $tableIds)
+            ->where('is_active', 1)
+            ->orderBy('table_id', 'asc')
+            ->lockForUpdate()
+            ->get(['table_id', 'seating_capacity']);
+
+        if ($tables->count() !== count($tableIds)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'table_ids' => ['All selected tables must be active and belong to this restaurant.'],
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<int, int>  $sortedTableIds
+     */
+    private function assertNoDuplicateCombinationSet(int $restaurantId, array $sortedTableIds, ?int $excludeCombinationId): void
+    {
+        $existingIds = DB::table('table_combinations')
+            ->where('restaurant_id', $restaurantId)
+            ->when($excludeCombinationId !== null, static fn ($q) => $q->where('combination_id', '!=', $excludeCombinationId))
+            ->pluck('combination_id')
+            ->all();
+
+        if ($existingIds === []) {
+            return;
+        }
+
+        $itemsByComb = DB::table('table_combination_items')
+            ->whereIn('combination_id', $existingIds)
+            ->get(['combination_id', 'table_id'])
+            ->groupBy('combination_id');
+
+        foreach ($itemsByComb as $rows) {
+            $set = $rows->pluck('table_id')->map(static fn ($id): int => (int) $id)->all();
+            sort($set);
+            if ($set === $sortedTableIds) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'table_ids' => ['A combination with these exact physical tables already exists.'],
+                ]);
+            }
+        }
     }
 
     /**

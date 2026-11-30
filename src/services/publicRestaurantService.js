@@ -304,6 +304,26 @@ export function normalizeReservationInfo(raw) {
     smallestMinPartySize: Number(raw.smallest_min_party_size ?? raw.smallestMinPartySize ?? 1),
     reservationNotes: raw.reservation_notes ?? raw.reservationNotes ?? null,
     reservationDurationMinutes: Number(raw.reservation_duration_minutes ?? raw.reservationDurationMinutes ?? 90),
+    reservationDurationTiers: Array.isArray(raw.reservation_duration_tiers ?? raw.reservationDurationTiers)
+      ? (raw.reservation_duration_tiers ?? raw.reservationDurationTiers).map((tier) => ({
+          min_guests: Number(tier.min_guests ?? tier.minGuests ?? 1),
+          max_guests:
+            tier.max_guests !== null && tier.max_guests !== undefined
+              ? Number(tier.max_guests)
+              : tier.maxGuests !== null && tier.maxGuests !== undefined
+                ? Number(tier.maxGuests)
+                : null,
+          duration_minutes: Number(tier.duration_minutes ?? tier.durationMinutes ?? 90),
+        }))
+      : [
+          { min_guests: 1, max_guests: 4, duration_minutes: 90 },
+          { min_guests: 5, max_guests: 8, duration_minutes: 120 },
+          { min_guests: 9, max_guests: 12, duration_minutes: 150 },
+          { min_guests: 13, max_guests: null, duration_minutes: 180 },
+        ],
+    reservationTurnoverBufferMinutes: Number(
+      raw.reservation_turnover_buffer_minutes ?? raw.reservationTurnoverBufferMinutes ?? 15,
+    ),
     reservationMaxAdvanceDays: Number(raw.reservation_max_advance_days ?? raw.reservationMaxAdvanceDays ?? 30),
     reservationCancellationCutoffMinutes: Number(
       raw.reservation_cancellation_cutoff_minutes ?? raw.reservationCancellationCutoffMinutes ?? 120,
@@ -312,12 +332,23 @@ export function normalizeReservationInfo(raw) {
     reservationDepositRequired: Boolean(raw.reservation_deposit_required ?? raw.reservationDepositRequired ?? false),
     reservationDepositAmount: Number(raw.reservation_deposit_amount ?? raw.reservationDepositAmount ?? 0),
     reservationServiceFee: Number(raw.reservation_service_fee ?? raw.reservationServiceFee ?? 0),
+    reservationBookingFee: Number(raw.reservation_booking_fee ?? raw.reservationBookingFee ?? 0),
+    reservationPaymentHoldMinutes: Number(
+      raw.reservation_payment_hold_minutes ?? raw.reservationPaymentHoldMinutes ?? 15,
+    ),
+    allowedPaymentChannels: Array.isArray(raw.allowed_payment_channels ?? raw.allowedPaymentChannels)
+      ? (raw.allowed_payment_channels ?? raw.allowedPaymentChannels).filter(Boolean)
+      : [],
+    onlineBankSupported: Boolean(raw.online_bank_supported ?? raw.onlineBankSupported ?? false),
     slotIntervalMinutes: Number(raw.slot_interval_minutes ?? raw.slotIntervalMinutes ?? 30),
     diningAreas: Array.isArray(raw.dining_areas ?? raw.diningAreas)
       ? (raw.dining_areas ?? raw.diningAreas).filter(Boolean)
       : [],
     activeTableCount: Number(raw.active_table_count ?? raw.activeTableCount ?? 0),
     largestTableCapacity: Number(raw.largest_table_capacity ?? raw.largestTableCapacity ?? 0),
+    largestCombinedCapacity: Number(
+      raw.largest_combined_capacity ?? raw.largestCombinedCapacity ?? raw.largest_table_capacity ?? 0,
+    ),
   };
 }
 

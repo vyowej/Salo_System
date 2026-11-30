@@ -71,6 +71,10 @@ export default function ReservationsPage() {
 
   const [detailsRes, setDetailsRes] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [checkoutSummary, setCheckoutSummary] = useState(null);
+  const [checkoutChannel, setCheckoutChannel] = useState('');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
   const [depositChannel, setDepositChannel] = useState('gcash');
   const [depositBusy, setDepositBusy] = useState(false);
   const [depositError, setDepositError] = useState('');
@@ -257,14 +261,24 @@ export default function ReservationsPage() {
   const handleOpenDetails = async (res) => {
     setDetailsRes(res);
     setDepositError('');
+    setCheckoutError('');
+    setCheckoutSummary(null);
     const numericId = res.reservationId || res.id;
     if (!numericId) return;
 
     setDetailsLoading(true);
     try {
-      const full = await customerService.getReservation(numericId);
+      const [full, summary] = await Promise.all([
+        customerService.getReservation(numericId),
+        customerService.getReservationCheckoutSummary(numericId).catch(() => null),
+      ]);
       if (full) {
         setDetailsRes(full);
+      }
+      if (summary) {
+        setCheckoutSummary(summary);
+        const channels = Array.isArray(summary.allowed_payment_channels) ? summary.allowed_payment_channels : [];
+        setCheckoutChannel((prev) => (prev && channels.includes(prev) ? prev : channels[0] || ''));
       }
     } catch {
       // Keep list item details if detail fetch fails
@@ -274,11 +288,36 @@ export default function ReservationsPage() {
   };
 
   const refreshDetailsFromServer = async (numericId) => {
-    const [full] = await Promise.all([
+    const [full, summary] = await Promise.all([
       customerService.getReservation(numericId),
+      customerService.getReservationCheckoutSummary(numericId).catch(() => null),
       loadReservations(),
     ]);
     if (full) setDetailsRes(full);
+    if (summary) {
+      setCheckoutSummary(summary);
+      const channels = Array.isArray(summary.allowed_payment_channels) ? summary.allowed_payment_channels : [];
+      setCheckoutChannel((prev) => (prev && channels.includes(prev) ? prev : channels[0] || ''));
+    }
+  };
+
+  const handleInitiateUnifiedCheckout = async () => {
+    if (!detailsRes || checkoutBusy || !checkoutChannel) return;
+    const numericId = detailsRes.reservationId || detailsRes.id;
+    setCheckoutBusy(true);
+    setCheckoutError('');
+    try {
+      const idemKey = `reschk-${numericId}-${Date.now()}`;
+      await customerService.initiateReservationCheckout(numericId, {
+        paymentMethod: checkoutChannel,
+        idempotencyKey: idemKey,
+      });
+      await refreshDetailsFromServer(numericId);
+    } catch (err) {
+      setCheckoutError(err?.message || 'Unable to initiate unified reservation checkout.');
+    } finally {
+      setCheckoutBusy(false);
+    }
   };
 
   const handleInitiateDeposit = async () => {
@@ -1199,8 +1238,103 @@ export default function ReservationsPage() {
                 )}
               </div>
 
-              {/* Deposit Payment & Refund Status */}
-              {Number(detailsRes.depositAmount || 0) > 0 && (
+              {/* Unified Reservation Checkout Summary */}
+              {((Number(checkoutSummary?.checkout_total_amount ?? 0)) > 0 || Number(detailsRes.checkoutTotalAmount || 0) > 0) && (
+                <div style={{ padding: 12, border: '1px solid var(--border-primary)', borderRadius: 10, fontSize: 13, background: 'var(--surface-secondary)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                      Unified Reservation Checkout
+                    </span>
+                    <Badge
+                      variant={
+                        detailsRes.rawStatus === 'confirmed' || detailsRes.depositStatus === 'paid'
+                          ? 'success'
+                          : detailsRes.rawStatus === 'cancelled' || detailsRes.rawStatus === 'expired'
+                            ? 'danger'
+                            : 'warning'
+                      }
+                      size="sm"
+                    >
+                      {detailsRes.rawStatus === 'confirmed' || detailsRes.depositStatus === 'paid'
+                        ? 'Paid'
+                        : detailsRes.rawStatus === 'cancelled' || detailsRes.rawStatus === 'expired'
+                          ? 'Cancelled'
+                          : 'Online Payment Required'}
+                    </Badge>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>SALO Booking Fee:</span>
+                      <strong>₱{Number(checkoutSummary?.booking_fee_amount ?? detailsRes.bookingFeeAmount ?? 0).toFixed(2)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Restaurant Table Deposit:</span>
+                      <strong>₱{Number(checkoutSummary?.deposit_amount ?? detailsRes.depositAmount ?? 0).toFixed(2)}</strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Pre-Ordered Food:</span>
+                      <strong>₱{Number(checkoutSummary?.preorder_amount ?? detailsRes.preorderAmount ?? 0).toFixed(2)}</strong>
+                    </div>
+                    <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13, color: 'var(--text-primary)' }}>
+                      <span>Combined Total:</span>
+                      <span style={{ color: 'var(--accent)' }}>
+                        ₱{Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {(checkoutSummary?.hold_expires_at || detailsRes.holdExpiresAt) && detailsRes.rawStatus === 'awaiting_payment' && (
+                    <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
+                      Temporary table hold expires: {formatManilaDateTime(checkoutSummary?.hold_expires_at || detailsRes.holdExpiresAt)}
+                    </p>
+                  )}
+
+                  {checkoutError && (
+                    <p role="alert" style={{ margin: '8px 0 0', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                      {checkoutError}
+                    </p>
+                  )}
+
+                  {detailsRes.rawStatus === 'awaiting_payment' && detailsRes.depositStatus !== 'paid' && (
+                    <div style={{ marginTop: 10 }}>
+                      {Array.isArray(checkoutSummary?.allowed_payment_channels) && checkoutSummary.allowed_payment_channels.length > 0 ? (
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <select
+                            value={checkoutChannel}
+                            onChange={(e) => setCheckoutChannel(e.target.value)}
+                            disabled={checkoutBusy}
+                            aria-label="Unified checkout payment method"
+                            style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border-primary)', fontSize: 12 }}
+                          >
+                            {checkoutSummary.allowed_payment_channels.map((ch) => (
+                              <option key={ch} value={ch}>{String(ch).toUpperCase()}</option>
+                            ))}
+                          </select>
+                          <Button variant="primary" size="sm" onClick={handleInitiateUnifiedCheckout} disabled={checkoutBusy || !checkoutChannel}>
+                            {checkoutBusy
+                              ? 'Initiating...'
+                              : `Pay Online Total (₱${Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0).toFixed(2)})`}
+                          </Button>
+                        </div>
+                      ) : (
+                        <p role="status" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: 'var(--bg-warning-subtle, rgba(245, 158, 11, 0.12))', color: 'var(--text-primary)', fontSize: 12, lineHeight: 1.4 }}>
+                          <strong>Online Bank Checkout Unavailable:</strong> Verified online bank payment channels are not yet configured for unified reservation checkout. Cash and unapproved substitute channels are not accepted.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Legacy Deposit Payment & Refund Status (only when NOT using unified checkout) */}
+              {Number(detailsRes.depositAmount || 0) > 0 && !(
+                Boolean(detailsRes.checkoutId) ||
+                Number(detailsRes.bookingFeeAmount || 0) > 0 ||
+                Number(detailsRes.preorderAmount || 0) > 0 ||
+                Number(detailsRes.checkoutTotalAmount || 0) > Number(detailsRes.depositAmount || 0) ||
+                Number(checkoutSummary?.checkout_total_amount || 0) > 0
+              ) && (
                 <div style={{ padding: 12, border: '1px solid var(--border-primary)', borderRadius: 10, fontSize: 13 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>

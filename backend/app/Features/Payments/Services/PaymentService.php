@@ -126,6 +126,38 @@ class PaymentService
             }
 
             $depositCents = Money::parseStrictCents((string) ($reservation->deposit_amount ?? '0.00'));
+            $bookingFeeCents = Money::toCents((string) ($reservation->booking_fee_amount ?? '0.00'));
+            $preorderCents = Money::toCents((string) ($reservation->preorder_amount ?? '0.00'));
+            $checkoutTotalCents = Money::toCents((string) ($reservation->checkout_total_amount ?? '0.00'));
+
+            $usesUnifiedCheckout = $reservation->checkout_id !== null
+                || $bookingFeeCents > 0
+                || $preorderCents > 0
+                || $checkoutTotalCents > $depositCents;
+
+            if ($usesUnifiedCheckout) {
+                throw new ConflictHttpException(
+                    'This reservation uses unified reservation checkout. Legacy deposit-only payment is not permitted.'
+                );
+            }
+
+            if (! empty($reservation->hold_expires_at)) {
+                $holdExp = \Carbon\CarbonImmutable::parse((string) $reservation->hold_expires_at, 'Asia/Manila');
+                if ($holdExp->lessThanOrEqualTo(\Carbon\CarbonImmutable::now('Asia/Manila'))) {
+                    throw new ConflictHttpException('Reservation payment hold has expired. Please create a new reservation.');
+                }
+            }
+
+            $allowedChannels = app(\App\Features\Reviews\Services\PlatformSettingsService::class)
+                ->getReservationPricingSettings()['allowed_payment_channels'];
+            if ($allowedChannels !== [] && ! in_array($cleanChannel, $allowedChannels, true)) {
+                throw ValidationException::withMessages([
+                    'payment_method' => [
+                        "Payment method '{$cleanChannel}' is not permitted for reservation payment.",
+                    ],
+                ]);
+            }
+
             if ($depositCents <= 0 || (string) $reservation->deposit_status !== 'pending') {
                 throw new ConflictHttpException('This reservation does not have a pending deposit.');
             }
@@ -212,6 +244,296 @@ class PaymentService
         return $this->getCustomerPayment($user, $paymentId);
     }
 
+    /**
+     * Return authoritative server-side reservation checkout breakdown and approved online payment channels.
+     *
+     * @return array<string, mixed>
+     */
+    public function getReservationCheckoutSummary(User $user, int $reservationId): array
+    {
+        $reservation = DB::table('reservations')
+            ->where('reservation_id', $reservationId)
+            ->where('customer_id', $user->user_id)
+            ->first();
+
+        if (! $reservation) {
+            throw new NotFoundHttpException('Reservation not found.');
+        }
+
+        $pricingSettings = app(\App\Features\Reviews\Services\PlatformSettingsService::class)->getReservationPricingSettings();
+        $allowedChannels = $pricingSettings['allowed_payment_channels'];
+        $onlineBankSupported = in_array('online_bank', $allowedChannels, true);
+
+        $latestPaymentRow = null;
+        if ($reservation->checkout_id !== null) {
+            $latestPaymentRow = DB::table('payments')
+                ->where('checkout_id', (int) $reservation->checkout_id)
+                ->where('payment_type', 'payment')
+                ->orderByDesc('payment_id')
+                ->first();
+        } else {
+            $latestPaymentRow = DB::table('payment_allocations as pa')
+                ->join('payments as p', 'p.payment_id', '=', 'pa.payment_id')
+                ->where('pa.reservation_id', $reservationId)
+                ->whereIn('pa.allocation_type', ['reservation_payment', 'reservation_booking_fee'])
+                ->where('p.payment_type', 'payment')
+                ->orderByDesc('p.payment_id')
+                ->select('p.*')
+                ->first();
+        }
+
+        $bookingFee = number_format((float) ($reservation->booking_fee_amount ?? 0), 2, '.', '');
+        $deposit = number_format((float) ($reservation->deposit_amount ?? 0), 2, '.', '');
+        $preorder = number_format((float) ($reservation->preorder_amount ?? 0), 2, '.', '');
+        $total = number_format((float) ($reservation->checkout_total_amount ?? 0), 2, '.', '');
+        if ((float) $total <= 0 && (float) $deposit > 0) {
+            $total = $deposit;
+        }
+
+        return [
+            'reservation_id' => (int) $reservation->reservation_id,
+            'reservation_reference' => (string) ($reservation->reservation_reference ?? '#'.$reservationId),
+            'reservation_status' => (string) $reservation->reservation_status,
+            'checkout_id' => $reservation->checkout_id !== null ? (int) $reservation->checkout_id : null,
+            'currency' => 'PHP',
+            'booking_fee_amount' => $bookingFee,
+            'deposit_amount' => $deposit,
+            'preorder_amount' => $preorder,
+            'checkout_total_amount' => $total,
+            'hold_expires_at' => $reservation->hold_expires_at
+                ? \Carbon\CarbonImmutable::parse((string) $reservation->hold_expires_at, 'Asia/Manila')->toIso8601String()
+                : null,
+            'pricing_snapshot' => $reservation->pricing_snapshot ? json_decode((string) $reservation->pricing_snapshot, true) : null,
+            'allowed_payment_channels' => $allowedChannels,
+            'online_bank_supported' => $onlineBankSupported,
+            'payment_blocker_message' => $allowedChannels === []
+                ? 'Online bank payment channels are not yet verified on the configured Xendit account.'
+                : null,
+            'latest_payment' => $latestPaymentRow ? $this->formatPayment($latestPaymentRow) : null,
+        ];
+    }
+
+    /**
+     * Initiate a unified online-only reservation checkout payment (SALO booking fee + restaurant deposit + optional pre-order).
+     *
+     * @return array<string, mixed>
+     */
+    public function initiateReservationCheckoutPayment(
+        User $user,
+        int $reservationId,
+        string $channel,
+        string $idempotencyKey,
+        Request $request,
+    ): array {
+        $cleanChannel = strtolower(trim($channel));
+        if (in_array($cleanChannel, ['cash', 'cod'], true)) {
+            throw ValidationException::withMessages([
+                'payment_method' => ['Reservation checkout requires online payment only. Cash and COD are not permitted.'],
+            ]);
+        }
+
+        $pricingSettings = app(\App\Features\Reviews\Services\PlatformSettingsService::class)->getReservationPricingSettings();
+        $allowedChannels = $pricingSettings['allowed_payment_channels'];
+        if ($allowedChannels === [] || ! in_array($cleanChannel, $allowedChannels, true)) {
+            throw ValidationException::withMessages([
+                'payment_method' => [
+                    $allowedChannels === []
+                        ? 'Approved online bank payment channels are not yet verified on the configured Xendit account.'
+                        : "Payment method '{$cleanChannel}' is not permitted for reservation checkout. Allowed: ".implode(', ', $allowedChannels).'.',
+                ],
+            ]);
+        }
+
+        $cleanIdem = trim($idempotencyKey);
+        if (mb_strlen($cleanIdem) < 8 || mb_strlen($cleanIdem) > 64) {
+            throw ValidationException::withMessages([
+                'idempotency_key' => ['Idempotency key must be between 8 and 64 characters.'],
+            ]);
+        }
+
+        $paymentId = DB::transaction(function () use ($user, $reservationId, $cleanChannel, $cleanIdem, $request): int {
+            $reservation = DB::table('reservations')
+                ->where('reservation_id', $reservationId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $reservation || (int) $reservation->customer_id !== (int) $user->user_id) {
+                throw new NotFoundHttpException('Reservation not found.');
+            }
+
+            if ((string) $reservation->reservation_status !== ReservationStatus::AWAITING_PAYMENT) {
+                throw new ConflictHttpException(
+                    "Checkout payment is only allowed while awaiting payment (current status: {$reservation->reservation_status})."
+                );
+            }
+
+            $manilaNow = \Carbon\CarbonImmutable::now('Asia/Manila');
+            if (! empty($reservation->hold_expires_at)) {
+                $holdExp = \Carbon\CarbonImmutable::parse((string) $reservation->hold_expires_at, 'Asia/Manila');
+                if ($holdExp->lessThanOrEqualTo($manilaNow)) {
+                    throw new ConflictHttpException('Reservation payment hold has expired. Please create a new reservation.');
+                }
+            }
+
+            $bookingFeeCents = Money::toCents((string) ($reservation->booking_fee_amount ?? '0.00'));
+            $depositCents = Money::toCents((string) ($reservation->deposit_amount ?? '0.00'));
+            $preorderCents = Money::toCents((string) ($reservation->preorder_amount ?? '0.00'));
+            $totalCents = $bookingFeeCents + $depositCents + $preorderCents;
+
+            if ($totalCents <= 0) {
+                throw new ConflictHttpException('This reservation does not have a payable checkout balance.');
+            }
+
+            $now = now();
+            $totalStr = Money::fromCents($totalCents);
+            $checkoutId = $reservation->checkout_id !== null ? (int) $reservation->checkout_id : null;
+
+            if ($checkoutId === null) {
+                $checkoutId = (int) DB::table('checkouts')->insertGetId([
+                    'customer_id' => (int) $user->user_id,
+                    'idempotency_key' => 'res-chk-init-'.$reservationId,
+                    'checkout_status' => 'pending',
+                    'total_amount' => $totalStr,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                DB::table('reservations')->where('reservation_id', $reservationId)->update([
+                    'checkout_id' => $checkoutId,
+                    'checkout_total_amount' => $totalStr,
+                    'updated_at' => $now,
+                ]);
+            } else {
+                $chk = DB::table('checkouts')->where('checkout_id', $checkoutId)->lockForUpdate()->first();
+                if (! $chk || (string) $chk->checkout_status !== 'pending') {
+                    throw new ConflictHttpException('Reservation checkout is no longer open for payment.');
+                }
+                if (Money::toCents((string) $chk->total_amount) !== $totalCents) {
+                    throw new ConflictHttpException('Reservation checkout total is stale. Please refresh your reservation details.');
+                }
+            }
+
+            // Idempotency: return active pending payment if already created on this checkout
+            $existingActive = DB::table('payments')
+                ->where('checkout_id', $checkoutId)
+                ->where('payment_type', 'payment')
+                ->whereIn('payment_status', ['pending', 'requires_customer_action', 'processing', 'authorized', 'paid'])
+                ->lockForUpdate()
+                ->orderByDesc('payment_id')
+                ->first();
+
+            if ($existingActive) {
+                if ((string) $existingActive->payment_status === 'paid') {
+                    throw new ConflictHttpException('This reservation checkout has already been paid.');
+                }
+                $existingMeta = $this->decodeMeta($existingActive->provider_response ?? null);
+                if (($existingMeta['idempotency_key'] ?? '') === $cleanIdem && ($existingMeta['channel'] ?? '') === $cleanChannel) {
+                    return (int) $existingActive->payment_id;
+                }
+                throw new ConflictHttpException('A checkout payment is already pending for this reservation.');
+            }
+
+            $driver = strtolower(trim((string) config('salo.payments.driver', 'sandbox')));
+            $reference = 'RESCHK-'.now()->format('Ymd').'-'.strtoupper(Str::random(8));
+
+            $paymentRow = [
+                'payment_reference' => $reference,
+                'checkout_id' => $checkoutId,
+                'customer_id' => (int) $user->user_id,
+                'payment_method' => self::mapChannelToDbMethod($cleanChannel),
+                'payment_type' => 'payment',
+                'payment_status' => 'pending',
+                'amount' => $totalStr,
+                'provider_response' => json_encode([
+                    'channel' => $cleanChannel,
+                    'provider' => $driver,
+                    'reservation_id' => $reservationId,
+                    'checkout_id' => $checkoutId,
+                    'idempotency_key' => $cleanIdem,
+                    'components' => [
+                        'booking_fee' => Money::fromCents($bookingFeeCents),
+                        'deposit' => Money::fromCents($depositCents),
+                        'preorder' => Money::fromCents($preorderCents),
+                    ],
+                ], JSON_UNESCAPED_SLASHES),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            if (Schema::hasColumn('payments', 'provider_name')) {
+                $paymentRow['provider_name'] = $driver;
+            }
+            if (Schema::hasColumn('payments', 'payment_channel')) {
+                $paymentRow['payment_channel'] = $cleanChannel;
+            }
+
+            $newPaymentId = (int) DB::table('payments')->insertGetId($paymentRow);
+
+            // Itemized financial allocations summing exactly to $totalStr
+            if ($bookingFeeCents > 0) {
+                DB::table('payment_allocations')->insert([
+                    'payment_id' => $newPaymentId,
+                    'order_id' => null,
+                    'reservation_id' => $reservationId,
+                    'allocation_type' => 'reservation_booking_fee',
+                    'amount' => Money::fromCents($bookingFeeCents),
+                    'created_at' => $now,
+                ]);
+            }
+            if ($depositCents > 0) {
+                DB::table('payment_allocations')->insert([
+                    'payment_id' => $newPaymentId,
+                    'order_id' => null,
+                    'reservation_id' => $reservationId,
+                    'allocation_type' => 'reservation_payment',
+                    'amount' => Money::fromCents($depositCents),
+                    'created_at' => $now,
+                ]);
+            }
+            if ($preorderCents > 0) {
+                $linkedOrderId = DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereNotIn('order_status', ['cancelled', 'rejected'])
+                    ->orderByDesc('order_id')
+                    ->value('order_id');
+                DB::table('payment_allocations')->insert([
+                    'payment_id' => $newPaymentId,
+                    'order_id' => $linkedOrderId ? (int) $linkedOrderId : null,
+                    'reservation_id' => $linkedOrderId ? null : $reservationId,
+                    'allocation_type' => 'order_payment',
+                    'amount' => Money::fromCents($preorderCents),
+                    'created_at' => $now,
+                ]);
+            }
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'reservation_checkout_payment_created',
+                entityType: 'payments',
+                entityId: $newPaymentId,
+                oldValues: null,
+                newValues: [
+                    'reservation_id' => $reservationId,
+                    'checkout_id' => $checkoutId,
+                    'amount' => $totalStr,
+                    'channel' => $cleanChannel,
+                    'idempotency_key' => $cleanIdem,
+                ],
+                request: $request,
+            );
+
+            return $newPaymentId;
+        });
+
+        $driver = strtolower(trim((string) config('salo.payments.driver', 'sandbox')));
+        if ($driver === 'xendit') {
+            $this->initiateProviderPayment($paymentId, [
+                'payer_email' => $user->email,
+            ], $user);
+        }
+
+        return $this->getCustomerPayment($user, $paymentId);
+    }
+
     public function voidPendingReservationPayments(
         int $reservationId,
         string $reason,
@@ -221,7 +543,7 @@ class PaymentService
         $pendingPayments = DB::table('payment_allocations as pa')
             ->join('payments as p', 'p.payment_id', '=', 'pa.payment_id')
             ->where('pa.reservation_id', $reservationId)
-            ->where('pa.allocation_type', 'reservation_payment')
+            ->whereIn('pa.allocation_type', ['reservation_payment', 'reservation_booking_fee', 'order_payment'])
             ->where('p.payment_type', 'payment')
             ->whereIn('p.payment_status', ['pending', 'requires_customer_action', 'processing', 'authorized'])
             ->lockForUpdate()
@@ -245,7 +567,7 @@ class PaymentService
                 ]);
 
             $this->auditLogService->record(
-                actorUserId: $actorUserId,
+                actorUserId: $actorUserId > 0 ? $actorUserId : null,
                 action: 'reservation_pending_payment_voided',
                 entityType: 'payments',
                 entityId: (int) $payment->payment_id,
@@ -346,7 +668,24 @@ class PaymentService
                 ->where('payment_id', $paymentId)
                 ->update($paymentUpdates);
 
-            if ($payment->checkout_id !== null) {
+            $reservationAllocation = DB::table('payment_allocations')
+                ->where('payment_id', $paymentId)
+                ->whereIn('allocation_type', ['reservation_payment', 'reservation_booking_fee'])
+                ->whereNotNull('reservation_id')
+                ->first(['reservation_id']);
+
+            $lockedReservation = null;
+            $shouldConfirmReservation = true;
+            if ($reservationAllocation) {
+                $lockedReservation = DB::table('reservations')
+                    ->where('reservation_id', (int) $reservationAllocation->reservation_id)
+                    ->lockForUpdate()
+                    ->first();
+                $shouldConfirmReservation = $lockedReservation !== null
+                    && $this->canConfirmReservationPayment($lockedReservation, (float) $payment->amount, $wasVoided);
+            }
+
+            if ($payment->checkout_id !== null && $shouldConfirmReservation) {
                 DB::table('checkouts')
                     ->where('checkout_id', $payment->checkout_id)
                     ->where('checkout_status', 'pending')
@@ -362,37 +701,37 @@ class PaymentService
                 'provider_name' => $eventProviderName,
                 'event_key' => $resolvedEventKey,
                 'payment_id' => $paymentId,
-                'payload' => json_encode(['status' => 'paid', 'provider_reference' => $resolvedRef]),
-                'processing_status' => 'processed',
+                'payload' => json_encode([
+                    'status' => 'paid',
+                    'provider_reference' => $resolvedRef,
+                    'late_or_unconfirmed_reservation' => ! $shouldConfirmReservation,
+                ]),
+                'processing_status' => $shouldConfirmReservation ? 'processed' : 'flagged_review',
                 'processed_at' => $now,
                 'created_at' => $now,
             ]);
 
-            $reservationAllocation = DB::table('payment_allocations')
-                ->where('payment_id', $paymentId)
-                ->where('allocation_type', 'reservation_payment')
-                ->whereNotNull('reservation_id')
-                ->first(['reservation_id']);
-
-            if ($payment->checkout_id !== null) {
-                $this->ledgerService->postOnlinePaymentConfirmed(
-                    paymentId: $paymentId,
-                    checkoutId: (int) $payment->checkout_id,
-                    customerUserId: (int) $payment->customer_id,
-                    amount: (float) $payment->amount,
-                    providerReference: $resolvedRef,
-                    postedBy: $customer?->user_id ? (int) $customer->user_id : null,
-                );
-            } elseif ($reservationAllocation) {
-                $this->ledgerService->postOnlinePaymentConfirmed(
-                    paymentId: $paymentId,
-                    checkoutId: null,
-                    customerUserId: (int) $payment->customer_id,
-                    amount: (float) $payment->amount,
-                    providerReference: $resolvedRef,
-                    postedBy: $customer?->user_id ? (int) $customer->user_id : null,
-                    reservationId: (int) $reservationAllocation->reservation_id,
-                );
+            if ($shouldConfirmReservation) {
+                if ($payment->checkout_id !== null) {
+                    $this->ledgerService->postOnlinePaymentConfirmed(
+                        paymentId: $paymentId,
+                        checkoutId: (int) $payment->checkout_id,
+                        customerUserId: (int) $payment->customer_id,
+                        amount: (float) $payment->amount,
+                        providerReference: $resolvedRef,
+                        postedBy: $customer?->user_id ? (int) $customer->user_id : null,
+                    );
+                } elseif ($reservationAllocation) {
+                    $this->ledgerService->postOnlinePaymentConfirmed(
+                        paymentId: $paymentId,
+                        checkoutId: null,
+                        customerUserId: (int) $payment->customer_id,
+                        amount: (float) $payment->amount,
+                        providerReference: $resolvedRef,
+                        postedBy: $customer?->user_id ? (int) $customer->user_id : null,
+                        reservationId: (int) $reservationAllocation->reservation_id,
+                    );
+                }
             }
 
             if ($reservationAllocation) {
@@ -403,28 +742,31 @@ class PaymentService
                     wasVoided: $wasVoided,
                     actorUserId: $customer?->user_id ? (int) $customer->user_id : (int) $payment->customer_id,
                     request: $request,
+                    lockedReservation: $lockedReservation,
                 );
             }
 
             $this->auditLogService->record(
                 actorUserId: $customer?->user_id ? (int) $customer->user_id : (int) $payment->customer_id,
-                action: 'online_payment_confirmed',
+                action: $shouldConfirmReservation ? 'online_payment_confirmed' : 'late_online_payment_received_under_review',
                 entityType: 'payments',
                 entityId: $paymentId,
                 oldValues: ['payment_status' => $payment->payment_status],
-                newValues: ['payment_status' => 'paid', 'provider_reference' => $resolvedRef],
+                newValues: ['payment_status' => 'paid', 'provider_reference' => $resolvedRef, 'confirmed' => $shouldConfirmReservation],
                 request: $request,
             );
 
-            $this->notificationService->notifyUser(
-                userId: (int) $payment->customer_id,
-                workspace: 'customer',
-                type: 'payment_confirmed',
-                title: 'Payment confirmed',
-                body: "Your {$channel} payment ({$payment->payment_reference}) of PHP ".number_format((float) $payment->amount, 2).' has been confirmed.',
-                relatedEntityType: 'payment',
-                relatedEntityId: $paymentId,
-            );
+            if ($shouldConfirmReservation) {
+                $this->notificationService->notifyUser(
+                    userId: (int) $payment->customer_id,
+                    workspace: 'customer',
+                    type: 'payment_confirmed',
+                    title: 'Payment confirmed',
+                    body: "Your {$channel} payment ({$payment->payment_reference}) of PHP ".number_format((float) $payment->amount, 2).' has been confirmed.',
+                    relatedEntityType: 'payment',
+                    relatedEntityId: $paymentId,
+                );
+            }
 
             $this->notifyRestaurantsOfPaidOnlineOrders($paymentId, (int) $payment->customer_id);
 
@@ -923,6 +1265,32 @@ class PaymentService
         }
     }
 
+    private function canConfirmReservationPayment(
+        object $reservation,
+        float $paymentAmount,
+        bool $wasVoided,
+    ): bool {
+        $manilaNow = now('Asia/Manila');
+        $currentStatus = (string) $reservation->reservation_status;
+        $holdExpired = ! empty($reservation->hold_expires_at)
+            && \Carbon\CarbonImmutable::parse((string) $reservation->hold_expires_at, 'Asia/Manila')->lessThanOrEqualTo($manilaNow);
+
+        $expectedCheckoutTotal = (float) ($reservation->checkout_total_amount ?? 0);
+        $hasUnifiedCheckout = $reservation->checkout_id !== null
+            || (float) ($reservation->booking_fee_amount ?? 0) > 0
+            || (float) ($reservation->preorder_amount ?? 0) > 0
+            || $expectedCheckoutTotal > 0;
+
+        $amountMatches = $hasUnifiedCheckout
+            ? ($expectedCheckoutTotal > 0 && abs($paymentAmount - $expectedCheckoutTotal) < 0.01)
+            : ((float) ($reservation->deposit_amount ?? 0) <= 0 || abs($paymentAmount - (float) ($reservation->deposit_amount ?? 0)) < 0.01);
+
+        return $currentStatus === ReservationStatus::AWAITING_PAYMENT
+            && ! $wasVoided
+            && ! $holdExpired
+            && $amountMatches;
+    }
+
     private function applyReservationPaymentConfirmation(
         int $reservationId,
         int $paymentId,
@@ -930,8 +1298,9 @@ class PaymentService
         bool $wasVoided,
         int $actorUserId,
         ?Request $request = null,
+        ?object $lockedReservation = null,
     ): void {
-        $reservation = DB::table('reservations')
+        $reservation = $lockedReservation ?? DB::table('reservations')
             ->where('reservation_id', $reservationId)
             ->lockForUpdate()
             ->first();
@@ -945,15 +1314,26 @@ class PaymentService
         $currentStatus = (string) $reservation->reservation_status;
         $ref = $reservation->reservation_reference ?: ('#' . $reservationId);
 
-        if ($currentStatus === ReservationStatus::AWAITING_PAYMENT && ! $wasVoided) {
+        if ($this->canConfirmReservationPayment($reservation, $paymentAmount, $wasVoided)) {
+            $depositPaid = (float) ($reservation->deposit_amount ?? 0) > 0;
             DB::table('reservations')
                 ->where('reservation_id', $reservationId)
                 ->update([
-                    'deposit_status' => 'paid',
+                    'deposit_status' => $depositPaid ? 'paid' : (string) ($reservation->deposit_status ?? 'none'),
                     'reservation_status' => ReservationStatus::CONFIRMED,
                     'confirmed_at' => $nowStr,
                     'updated_at' => $nowStr,
                 ]);
+
+            if (! empty($reservation->checkout_id)) {
+                DB::table('checkouts')
+                    ->where('checkout_id', (int) $reservation->checkout_id)
+                    ->where('checkout_status', 'pending')
+                    ->update([
+                        'checkout_status' => 'paid',
+                        'updated_at' => $nowStr,
+                    ]);
+            }
 
             $this->reservationHistoryRecorder->record(
                 reservationId: $reservationId,
@@ -1009,13 +1389,16 @@ class PaymentService
         }
 
         // Late payment settled after reservation was rejected, cancelled, expired, or voided:
-        // NEVER confirm the reservation. Mark deposit paid, flag for admin review, and request full refund if restaurant rejected/cancelled.
-        DB::table('reservations')
-            ->where('reservation_id', $reservationId)
-            ->update([
-                'deposit_status' => 'paid',
-                'updated_at' => $nowStr,
-            ]);
+        // NEVER confirm the reservation. Mark deposit paid only if reservation has a deposit, flag for admin review, and request full refund if restaurant rejected/cancelled.
+        $hasDeposit = (float) ($reservation->deposit_amount ?? 0) > 0;
+        if ($hasDeposit) {
+            DB::table('reservations')
+                ->where('reservation_id', $reservationId)
+                ->update([
+                    'deposit_status' => 'paid',
+                    'updated_at' => $nowStr,
+                ]);
+        }
 
         $reason = "Late payment (#{$paymentId}) settled after reservation was {$currentStatus}.";
 

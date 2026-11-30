@@ -157,9 +157,89 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
     }
   }, [selectedRestaurantId, selectedDate, debouncedSearch, selectedArea, statusFilter]);
 
+  const [combinations, setCombinations] = useState([]);
+  const [combName, setCombName] = useState('');
+  const [combSelectedIds, setCombSelectedIds] = useState([]);
+  const [combBusy, setCombBusy] = useState(false);
+  const [combError, setCombError] = useState('');
+
+  const loadCombinations = useCallback(async () => {
+    try {
+      const list = await ownerService.getTableCombinations(selectedRestaurantId);
+      setCombinations(Array.isArray(list) ? list : []);
+    } catch {
+      // Non-fatal
+    }
+  }, [selectedRestaurantId]);
+
   useEffect(() => {
     loadTables();
-  }, [loadTables]);
+    loadCombinations();
+  }, [loadTables, loadCombinations]);
+
+  const activeTablesForCombo = useMemo(
+    () => (Array.isArray(tables) ? tables.filter((t) => t.isActive !== false) : []),
+    [tables],
+  );
+
+  const selectedComboCapacity = useMemo(
+    () =>
+      activeTablesForCombo
+        .filter((t) => combSelectedIds.includes(Number(t.id ?? t.tableId)))
+        .reduce((sum, t) => sum + Number(t.capacity ?? t.seatingCapacity ?? 0), 0),
+    [activeTablesForCombo, combSelectedIds],
+  );
+
+  const handleCreateCombination = async (e) => {
+    e.preventDefault();
+    if (combSelectedIds.length < 2 || combBusy) return;
+    setCombBusy(true);
+    setCombError('');
+    try {
+      await ownerService.createTableCombination(selectedRestaurantId, {
+        combinationName: combName,
+        tableIds: combSelectedIds,
+        isActive: true,
+      });
+      setCombName('');
+      setCombSelectedIds([]);
+      await loadCombinations();
+    } catch (err) {
+      setCombError(err?.message || 'Unable to save table combination.');
+    } finally {
+      setCombBusy(false);
+    }
+  };
+
+  const handleToggleCombination = async (comb) => {
+    if (combBusy) return;
+    setCombBusy(true);
+    setCombError('');
+    try {
+      await ownerService.updateTableCombination(selectedRestaurantId, comb.combination_id, {
+        isActive: !comb.configured_active,
+      });
+      await loadCombinations();
+    } catch (err) {
+      setCombError(err?.message || 'Unable to update table combination.');
+    } finally {
+      setCombBusy(false);
+    }
+  };
+
+  const handleDeleteCombination = async (combId) => {
+    if (combBusy) return;
+    setCombBusy(true);
+    setCombError('');
+    try {
+      await ownerService.deleteTableCombination(selectedRestaurantId, combId);
+      await loadCombinations();
+    } catch (err) {
+      setCombError(err?.message || 'Unable to delete table combination.');
+    } finally {
+      setCombBusy(false);
+    }
+  };
 
   const areaSuggestions = useMemo(() => {
     const merged = new Set([...diningAreas, ...DEFAULT_AREA_SUGGESTIONS]);
@@ -716,6 +796,144 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
             })}
           </div>
         )}
+
+        {/* Compatible Table Combinations Section */}
+        <section
+          aria-label="Table Combinations"
+          style={{
+            marginTop: '24px',
+            padding: '16px',
+            borderRadius: '12px',
+            border: '1px solid var(--border-primary)',
+            background: 'var(--surface-primary)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Compatible Table Combinations
+              </h2>
+              <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                Join physical tables that can be combined for larger reservation parties.
+              </p>
+            </div>
+            <Badge variant="info" size="sm">
+              {combinations.length} configured
+            </Badge>
+          </div>
+
+          {combError && (
+            <p role="alert" style={{ margin: '0 0 10px', color: '#b91c1c', fontSize: '12px', fontWeight: 600 }}>
+              {combError}
+            </p>
+          )}
+
+          {canEditTable && activeTablesForCombo.length >= 2 && (
+            <form onSubmit={handleCreateCombination} style={{ marginBottom: '14px', padding: '12px', borderRadius: '10px', background: 'var(--surface-secondary)', border: '1px solid var(--border-secondary)' }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '10px' }}>
+                <input
+                  type="text"
+                  maxLength={120}
+                  placeholder="Optional label (e.g. Patio Join T1+T2)"
+                  value={combName}
+                  onChange={(e) => setCombName(e.target.value)}
+                  disabled={combBusy}
+                  style={{ flex: '1 1 220px', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--border-primary)', fontSize: '13px' }}
+                />
+                <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Combined Capacity: {selectedComboCapacity} guests
+                </span>
+                <Button type="submit" variant="primary" size="sm" disabled={combBusy || combSelectedIds.length < 2}>
+                  {combBusy ? 'Saving...' : 'Add Combination'}
+                </Button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {activeTablesForCombo.map((t) => {
+                  const tid = Number(t.id ?? t.tableId);
+                  const checked = combSelectedIds.includes(tid);
+                  return (
+                    <label
+                      key={tid}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 10px',
+                        borderRadius: '8px',
+                        border: checked ? '1px solid var(--accent)' : '1px solid var(--border-primary)',
+                        background: checked ? 'var(--surface-primary)' : 'transparent',
+                        fontSize: '12px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={combBusy}
+                        onChange={() =>
+                          setCombSelectedIds((prev) =>
+                            prev.includes(tid) ? prev.filter((id) => id !== tid) : [...prev, tid]
+                          )
+                        }
+                      />
+                      <span>
+                        {t.tableName} ({t.capacity ?? t.seatingCapacity} seats)
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </form>
+          )}
+
+          {combinations.length === 0 ? (
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-muted)' }}>
+              No table combinations configured yet.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
+              {combinations.map((comb) => (
+                <div
+                  key={comb.combination_id}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-secondary)',
+                    background: 'var(--surface-secondary)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>
+                      {comb.combination_name}
+                    </strong>
+                    <Badge variant={comb.is_active ? 'success' : 'default'} size="sm">
+                      {comb.is_active ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    Tables: {(comb.tables || []).map((t) => `${t.table_name} (${t.seating_capacity})`).join(' + ')}
+                  </div>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)' }}>
+                    Combined Capacity: {comb.combined_capacity} guests
+                  </div>
+                  {canEditTable && (
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+                      <Button variant="ghost" size="sm" onClick={() => handleToggleCombination(comb)} disabled={combBusy}>
+                        {comb.configured_active ? 'Disable' : 'Enable'}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => handleDeleteCombination(comb.combination_id)} disabled={combBusy}>
+                        Remove
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Add / Edit Table Modal */}
         <Modal

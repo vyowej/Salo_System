@@ -3,6 +3,7 @@
 namespace App\Features\Reservations\Services;
 
 use App\Features\Orders\Support\OrderTimestampFormatter;
+use App\Features\Reservations\Support\ReservationDurationTiers;
 use App\Features\Reservations\Support\ReservationExpiry;
 use App\Features\Reservations\Support\ReservationStatus;
 use App\Features\Restaurants\Services\AvailabilityService;
@@ -59,6 +60,8 @@ class ReservationAvailabilityService
                 'reservation_max_party_size',
                 'reservation_notes',
                 'reservation_duration_minutes',
+                'reservation_duration_tiers',
+                'reservation_turnover_buffer_minutes',
                 'reservation_max_advance_days',
                 'reservation_cancellation_cutoff_minutes',
                 'reservation_auto_confirm',
@@ -78,6 +81,10 @@ class ReservationAvailabilityService
         $largestTableCapacity = $activeTableCount > 0
             ? (int) $tables->max(static fn (object $t): int => (int) $t->seating_capacity)
             : 0;
+        $activeCombinations = $this->loadActiveCombinations($restaurantId, $tables);
+        $largestCombinedCapacity = $activeCombinations->isNotEmpty()
+            ? max($largestTableCapacity, (int) $activeCombinations->max('combined_capacity'))
+            : $largestTableCapacity;
         $smallestMinPartySize = $activeTableCount > 0
             ? (int) $tables->min(static fn (object $t): int => max(1, (int) ($t->min_party_size ?? 1)))
             : 1;
@@ -98,11 +105,19 @@ class ReservationAvailabilityService
 
         $defaultDuration = max(30, (int) config('salo.reservations.default_duration_minutes', 90));
         $slotInterval = max(15, (int) config('salo.reservations.slot_interval_minutes', 30));
-        $turnoverBuffer = max(0, (int) config('salo.reservations.turnover_buffer_minutes', 0));
+        $defaultTurnover = max(0, min(60, (int) config('salo.reservations.turnover_buffer_minutes', 15)));
+        $turnoverBuffer = isset($restaurant->reservation_turnover_buffer_minutes)
+            ? max(0, min(60, (int) $restaurant->reservation_turnover_buffer_minutes))
+            : $defaultTurnover;
+        $legacyDuration = max(30, (int) ($restaurant->reservation_duration_minutes ?? $defaultDuration));
+        $durationTiers = ReservationDurationTiers::resolveTiers(
+            $restaurant->reservation_duration_tiers ?? null,
+            $legacyDuration,
+        );
 
         $maxPartySetting = max(1, (int) ($restaurant->reservation_max_party_size ?? 8));
         $effectiveMaxParty = $activeTableCount > 0
-            ? min($maxPartySetting, $largestTableCapacity)
+            ? min($maxPartySetting, $largestCombinedCapacity)
             : $maxPartySetting;
 
         $isPublished = ! property_exists($restaurant, 'is_published') || (bool) $restaurant->is_published;
@@ -130,7 +145,9 @@ class ReservationAvailabilityService
             'reservation_notes' => $restaurant->reservation_notes !== null && trim((string) $restaurant->reservation_notes) !== ''
                 ? (string) $restaurant->reservation_notes
                 : null,
-            'reservation_duration_minutes' => max(30, (int) ($restaurant->reservation_duration_minutes ?? $defaultDuration)),
+            'reservation_duration_minutes' => $legacyDuration,
+            'reservation_duration_tiers' => $durationTiers,
+            'reservation_turnover_buffer_minutes' => $turnoverBuffer,
             'reservation_max_advance_days' => max(1, (int) ($restaurant->reservation_max_advance_days ?? 30)),
             'reservation_cancellation_cutoff_minutes' => max(0, (int) ($restaurant->reservation_cancellation_cutoff_minutes ?? 120)),
             'reservation_auto_confirm' => (bool) ($restaurant->reservation_auto_confirm ?? false),
@@ -143,6 +160,8 @@ class ReservationAvailabilityService
             'dining_areas' => $diningAreas,
             'active_table_count' => $activeTableCount,
             'largest_table_capacity' => $largestTableCapacity,
+            'largest_combined_capacity' => $largestCombinedCapacity,
+            'active_combinations' => $activeCombinations,
         ];
     }
 
@@ -184,6 +203,7 @@ class ReservationAvailabilityService
         );
 
         $reason = $this->checkRestaurantAndTablePreconditions($settings);
+        $platformResPricing = app(\App\Features\Reviews\Services\PlatformSettingsService::class)->getReservationPricingSettings();
 
         return [
             'restaurant_id' => $settings['restaurant_id'],
@@ -205,16 +225,23 @@ class ReservationAvailabilityService
             'smallest_min_party_size' => $settings['smallest_min_party_size'],
             'reservation_notes' => $settings['reservation_notes'],
             'reservation_duration_minutes' => $settings['reservation_duration_minutes'],
+            'reservation_duration_tiers' => $settings['reservation_duration_tiers'],
+            'reservation_turnover_buffer_minutes' => $settings['reservation_turnover_buffer_minutes'],
             'reservation_max_advance_days' => $settings['reservation_max_advance_days'],
             'reservation_cancellation_cutoff_minutes' => $settings['reservation_cancellation_cutoff_minutes'],
             'reservation_auto_confirm' => $settings['reservation_auto_confirm'],
             'reservation_deposit_required' => $settings['reservation_deposit_required'],
             'reservation_deposit_amount' => $settings['reservation_deposit_amount'],
             'reservation_service_fee' => $settings['reservation_service_fee'],
+            'reservation_booking_fee' => $platformResPricing['booking_fee'],
+            'reservation_payment_hold_minutes' => $platformResPricing['payment_hold_minutes'],
+            'allowed_payment_channels' => $platformResPricing['allowed_payment_channels'],
+            'online_bank_supported' => in_array('online_bank', $platformResPricing['allowed_payment_channels'], true),
             'slot_interval_minutes' => $settings['slot_interval_minutes'],
             'dining_areas' => $settings['dining_areas'],
             'active_table_count' => $settings['active_table_count'],
             'largest_table_capacity' => $settings['largest_table_capacity'],
+            'largest_combined_capacity' => $settings['largest_combined_capacity'],
         ];
     }
 
@@ -448,10 +475,13 @@ class ReservationAvailabilityService
         $targetDay = $this->parseManilaDate($date);
         $dateStr = $targetDay->format('Y-m-d');
         $cleanArea = $diningArea !== null && trim($diningArea) !== '' ? trim($diningArea) : null;
-        $effectiveDuration = max(
-            15,
-            (int) ($durationMinutes ?? $settings['reservation_duration_minutes'])
-        );
+        $effectiveDuration = $durationMinutes !== null
+            ? max(15, (int) $durationMinutes)
+            : ReservationDurationTiers::resolveDurationMinutes(
+                $partySize,
+                $settings['reservation_duration_tiers'],
+                $settings['reservation_duration_minutes'],
+            );
 
         $schedule = $this->getOperatingPeriodsForDate($restaurantId, $targetDay);
         $preconditionError = $this->checkRestaurantAndTablePreconditions($settings)
@@ -519,11 +549,16 @@ class ReservationAvailabilityService
         }
 
         $fittingTables = $this->filterCandidateTables($activeTables, $partySize, $cleanArea);
+        $fittingCombinations = $this->filterCandidateCombinations(
+            $settings['active_combinations'] ?? $this->loadActiveCombinations($restaurantId, $activeTables),
+            $partySize,
+            $cleanArea,
+        );
 
         $windowStart = $candidateSlots[0]['start'];
         $windowEnd = $candidateSlots[count($candidateSlots) - 1]['end'];
 
-        $blockingReservations = ($preconditionError === null && ! $isDateBeforeToday && ! $isDateTooFarAhead && $fittingTables->isNotEmpty())
+        $blockingReservations = ($preconditionError === null && ! $isDateBeforeToday && ! $isDateTooFarAhead && ($fittingTables->isNotEmpty() || $fittingCombinations->isNotEmpty()))
             ? $this->loadBlockingReservationsInWindow(
                 restaurantId: $restaurantId,
                 windowStart: $windowStart,
@@ -551,6 +586,7 @@ class ReservationAvailabilityService
 
             $slotReason = null;
             $availableTablesForSlot = [];
+            $availableCombinationsCount = 0;
 
             if ($preconditionError !== null) {
                 $slotReason = $preconditionError['code'];
@@ -560,7 +596,7 @@ class ReservationAvailabilityService
                 $slotReason = self::REASON_PAST_TIME;
             } elseif ($minNoticeHours > 0 && $slotStart->lessThan($noticeThreshold)) {
                 $slotReason = self::REASON_TOO_SOON;
-            } elseif ($fittingTables->isEmpty()) {
+            } elseif ($fittingTables->isEmpty() && $fittingCombinations->isEmpty()) {
                 $slotReason = self::REASON_NO_FIT;
             } else {
                 $freeTables = $this->filterUnbookedTablesForWindow(
@@ -570,8 +606,16 @@ class ReservationAvailabilityService
                     $slotEnd,
                     $bufferMinutes,
                 );
+                $freeCombinations = $this->filterUnbookedCombinationsForWindow(
+                    $fittingCombinations,
+                    $blockingReservations,
+                    $slotStart,
+                    $slotEnd,
+                    $bufferMinutes,
+                );
+                $availableCombinationsCount = $freeCombinations->count();
 
-                if ($freeTables->isEmpty()) {
+                if ($freeTables->isEmpty() && $availableCombinationsCount === 0) {
                     $slotReason = self::REASON_FULLY_BOOKED;
                 } else {
                     $availableTablesForSlot = $freeTables->all();
@@ -579,7 +623,7 @@ class ReservationAvailabilityService
             }
 
             $availableCount = count($availableTablesForSlot);
-            $isAvailable = $availableCount > 0 && $slotReason === null;
+            $isAvailable = ($availableCount > 0 || $availableCombinationsCount > 0) && $slotReason === null;
 
             $areasForSlot = [];
             foreach ($availableTablesForSlot as $t) {
@@ -682,21 +726,25 @@ class ReservationAvailabilityService
         $manilaStart = $this->toManilaImmutable($start);
         $manilaEnd = $this->toManilaImmutable($end);
 
+        $restMeta = DB::table('restaurants')
+            ->where('restaurant_id', $restaurantId)
+            ->first(['reservation_pending_expiry_minutes', 'reservation_turnover_buffer_minutes']);
+
         $resolvedPendingExpiryMinutes = $pendingExpiryMinutes !== null
             ? max(5, $pendingExpiryMinutes)
-            : max(
-                5,
-                (int) (DB::table('restaurants')
-                    ->where('restaurant_id', $restaurantId)
-                    ->value('reservation_pending_expiry_minutes') ?? 120)
-            );
-        $turnoverBufferMinutes = max(0, (int) config('salo.reservations.turnover_buffer_minutes', 0));
+            : max(5, (int) ($restMeta->reservation_pending_expiry_minutes ?? 120));
+        $turnoverBufferMinutes = isset($restMeta->reservation_turnover_buffer_minutes)
+            ? max(0, min(60, (int) $restMeta->reservation_turnover_buffer_minutes))
+            : max(0, min(60, (int) config('salo.reservations.turnover_buffer_minutes', 15)));
 
         $tableQuery = DB::table('restaurant_tables')
             ->where('restaurant_id', $restaurantId)
-            ->where('is_active', 1)
-            ->where('min_party_size', '<=', $partySize)
-            ->where('seating_capacity', '>=', $partySize);
+            ->where('is_active', 1);
+
+        if ($partySize > 0) {
+            $tableQuery->where('min_party_size', '<=', $partySize)
+                ->where('seating_capacity', '>=', $partySize);
+        }
 
         if ($diningArea !== null && trim($diningArea) !== '') {
             $tableQuery->whereRaw('LOWER(dining_area) = ?', [mb_strtolower(trim($diningArea))]);
@@ -733,15 +781,24 @@ class ReservationAvailabilityService
         }
 
         $candidateIds = $candidateTables->pluck('table_id')->map(static fn ($id): int => (int) $id)->all();
-        $effectiveOverlapStart = $manilaStart->subMinutes($turnoverBufferMinutes)->format('Y-m-d H:i:s');
-        $endStr = $manilaEnd->format('Y-m-d H:i:s');
+        $effectiveOverlapStart = $manilaStart->subMinutes(60)->format('Y-m-d H:i:s');
+        $newOccupiedEnd = $manilaEnd->addMinutes($turnoverBufferMinutes);
+        $endStr = $newOccupiedEnd->format('Y-m-d H:i:s');
 
         $overlapQuery = DB::table('reservations')
             ->where('restaurant_id', $restaurantId)
-            ->whereIn('table_id', $candidateIds)
             ->whereIn('reservation_status', ReservationStatus::BLOCKING)
             ->where('reservation_start', '<', $endStr)
-            ->where('reservation_end', '>', $effectiveOverlapStart);
+            ->where('reservation_end', '>', $effectiveOverlapStart)
+            ->where(static function ($q) use ($candidateIds): void {
+                $q->whereIn('table_id', $candidateIds)
+                    ->orWhereExists(static function ($sub) use ($candidateIds): void {
+                        $sub->select(DB::raw(1))
+                            ->from('reservation_tables as rt')
+                            ->whereColumn('rt.reservation_id', 'reservations.reservation_id')
+                            ->whereIn('rt.table_id', $candidateIds);
+                    });
+            });
 
         if ($excludeReservationId !== null) {
             $overlapQuery->where('reservation_id', '!=', $excludeReservationId);
@@ -751,18 +808,45 @@ class ReservationAvailabilityService
             $overlapQuery->lockForUpdate();
         }
 
-        $bookedTableIds = $overlapQuery
+        $overlappingRows = $overlapQuery
             ->get([
+                'reservation_id',
                 'table_id',
                 'reservation_status',
                 'reservation_start',
+                'reservation_end',
+                'turnover_buffer_minutes',
+                'hold_expires_at',
                 'created_at',
                 'approved_at',
                 'updated_at',
             ])
             ->reject(static fn (object $row): bool => ReservationExpiry::isExpired($row, $manilaNow, $resolvedPendingExpiryMinutes))
+            ->filter(static function (object $row) use ($manilaStart, $newOccupiedEnd): bool {
+                $existingStart = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
+                $existingBuf = max(0, (int) ($row->turnover_buffer_minutes ?? 0));
+                $existingOccupiedEnd = CarbonImmutable::parse((string) $row->reservation_end, self::TIMEZONE)
+                    ->addMinutes($existingBuf);
+
+                return $existingStart->lessThan($newOccupiedEnd)
+                    && $existingOccupiedEnd->greaterThan($manilaStart);
+            });
+
+        $overlappingResIds = $overlappingRows->pluck('reservation_id')->map(static fn ($id): int => (int) $id)->all();
+        $extraTableIds = $overlappingResIds !== []
+            ? DB::table('reservation_tables')
+                ->whereIn('reservation_id', $overlappingResIds)
+                ->pluck('table_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all()
+            : [];
+
+        $bookedTableIds = $overlappingRows
             ->pluck('table_id')
+            ->filter(static fn ($id): bool => $id !== null)
             ->map(static fn ($id): int => (int) $id)
+            ->merge($extraTableIds)
+            ->unique()
             ->flip()
             ->all();
 
@@ -880,7 +964,13 @@ class ReservationAvailabilityService
 
         $manilaNow = $this->toManilaImmutable($now);
         $manilaStart = $this->toManilaImmutable($start);
-        $duration = max(15, (int) ($durationMinutes ?? $settings['reservation_duration_minutes']));
+        $duration = $durationMinutes !== null
+            ? max(15, (int) $durationMinutes)
+            : ReservationDurationTiers::resolveDurationMinutes(
+                $partySize,
+                $settings['reservation_duration_tiers'],
+                $settings['reservation_duration_minutes'],
+            );
         $manilaEnd = $manilaStart->addMinutes($duration);
         $cleanArea = $diningArea !== null && trim($diningArea) !== '' ? trim($diningArea) : null;
 
@@ -1035,6 +1125,11 @@ class ReservationAvailabilityService
             ?? $this->checkPartySizeBounds($settings, $partySize);
 
         $fittingTables = $this->filterCandidateTables($activeTables, $partySize, null);
+        $fittingCombinations = $this->filterCandidateCombinations(
+            $settings['active_combinations'] ?? $this->loadActiveCombinations($restaurantId, $activeTables),
+            $partySize,
+            null,
+        );
         $todayDay = $manilaNow->startOfDay();
         $maxAdvanceDays = (int) $settings['reservation_max_advance_days'];
         $latestAllowedDay = $todayDay->addDays($maxAdvanceDays);
@@ -1046,7 +1141,7 @@ class ReservationAvailabilityService
         $queryRangeStart = $monthStart->greaterThan($todayDay) ? $monthStart : $todayDay;
         $queryRangeEnd = $monthEnd->lessThan($latestAllowedDay) ? $monthEnd : $latestAllowedDay;
 
-        $blockingReservations = ($preconditionError === null && $fittingTables->isNotEmpty() && $queryRangeStart->lessThanOrEqualTo($queryRangeEnd))
+        $blockingReservations = ($preconditionError === null && ($fittingTables->isNotEmpty() || $fittingCombinations->isNotEmpty()) && $queryRangeStart->lessThanOrEqualTo($queryRangeEnd))
             ? $this->loadBlockingReservationsInWindow(
                 restaurantId: $restaurantId,
                 windowStart: $queryRangeStart->startOfDay(),
@@ -1144,7 +1239,7 @@ class ReservationAvailabilityService
 
                 $eligibleTimeSlots++;
 
-                if ($fittingTables->isEmpty()) {
+                if ($fittingTables->isEmpty() && $fittingCombinations->isEmpty()) {
                     continue;
                 }
 
@@ -1155,8 +1250,15 @@ class ReservationAvailabilityService
                     $slotEnd,
                     $bufferMinutes,
                 );
+                $freeCombs = $this->filterUnbookedCombinationsForWindow(
+                    $fittingCombinations,
+                    $blockingReservations,
+                    $slotStart,
+                    $slotEnd,
+                    $bufferMinutes,
+                );
 
-                if ($freeTables->isNotEmpty()) {
+                if ($freeTables->isNotEmpty() || $freeCombs->isNotEmpty()) {
                     $availableSlots++;
                 }
             }
@@ -1243,6 +1345,8 @@ class ReservationAvailabilityService
                 'reservation_max_party_size',
                 'reservation_notes',
                 'reservation_duration_minutes',
+                'reservation_duration_tiers',
+                'reservation_turnover_buffer_minutes',
                 'reservation_max_advance_days',
                 'reservation_cancellation_cutoff_minutes',
                 'reservation_auto_confirm',
@@ -1310,7 +1414,7 @@ class ReservationAvailabilityService
         }
 
         $maxSetting = (int) ($settings['reservation_max_party_size'] ?? 8);
-        $largestTable = (int) ($settings['largest_table_capacity'] ?? 0);
+        $largestTable = (int) ($settings['largest_combined_capacity'] ?? $settings['largest_table_capacity'] ?? 0);
         $effectiveMax = min($maxSetting, $largestTable);
 
         if ($partySize > $maxSetting || $partySize > $largestTable) {
@@ -1391,12 +1495,11 @@ class ReservationAvailabilityService
         int $turnoverBufferMinutes,
         CarbonImmutable $manilaNow,
     ): Collection {
-        $effectiveStartStr = $windowStart->subMinutes($turnoverBufferMinutes)->format('Y-m-d H:i:s');
-        $endStr = $windowEnd->format('Y-m-d H:i:s');
+        $effectiveStartStr = $windowStart->subMinutes(60)->format('Y-m-d H:i:s');
+        $endStr = $windowEnd->addMinutes($turnoverBufferMinutes)->format('Y-m-d H:i:s');
 
-        return DB::table('reservations')
+        $rows = DB::table('reservations')
             ->where('restaurant_id', $restaurantId)
-            ->whereNotNull('table_id')
             ->whereIn('reservation_status', ReservationStatus::BLOCKING)
             ->where('reservation_start', '<', $endStr)
             ->where('reservation_end', '>', $effectiveStartStr)
@@ -1405,18 +1508,38 @@ class ReservationAvailabilityService
                 'table_id',
                 'reservation_start',
                 'reservation_end',
+                'turnover_buffer_minutes',
+                'hold_expires_at',
                 'reservation_status',
                 'created_at',
                 'approved_at',
                 'updated_at',
             ])
-            ->reject(static fn (object $res): bool => ReservationExpiry::isExpired($res, $manilaNow, $pendingExpiryMinutes))
-            ->map(static function (object $res): object {
-                $res->start_carbon = CarbonImmutable::parse((string) $res->reservation_start, self::TIMEZONE);
-                $res->end_carbon = CarbonImmutable::parse((string) $res->reservation_end, self::TIMEZONE);
+            ->reject(static fn (object $res): bool => ReservationExpiry::isExpired($res, $manilaNow, $pendingExpiryMinutes));
 
-                return $res;
-            });
+        $resIds = $rows->pluck('reservation_id')->map(static fn ($id): int => (int) $id)->all();
+        $pivotByRes = $resIds !== []
+            ? DB::table('reservation_tables')
+                ->whereIn('reservation_id', $resIds)
+                ->get(['reservation_id', 'table_id'])
+                ->groupBy('reservation_id')
+            : collect();
+
+        return $rows->map(static function (object $res) use ($pivotByRes): object {
+            $res->start_carbon = CarbonImmutable::parse((string) $res->reservation_start, self::TIMEZONE);
+            $res->end_carbon = CarbonImmutable::parse((string) $res->reservation_end, self::TIMEZONE);
+            $res->occupied_end_carbon = $res->end_carbon->addMinutes(max(0, (int) ($res->turnover_buffer_minutes ?? 0)));
+
+            $pivotIds = isset($pivotByRes[(int) $res->reservation_id])
+                ? $pivotByRes[(int) $res->reservation_id]->pluck('table_id')->map(static fn ($id): int => (int) $id)->all()
+                : [];
+            if ($res->table_id !== null) {
+                $pivotIds[] = (int) $res->table_id;
+            }
+            $res->occupied_table_ids = array_values(array_unique($pivotIds));
+
+            return $res;
+        });
     }
 
     /**
@@ -1435,17 +1558,20 @@ class ReservationAvailabilityService
             return $candidateTables;
         }
 
-        $effectiveStart = $slotStart->subMinutes($bufferMinutes);
+        $slotOccupiedEnd = $slotEnd->addMinutes(max(0, $bufferMinutes));
 
         $bookedTableIds = [];
         foreach ($blockingReservations as $res) {
             /** @var CarbonImmutable $resStart */
             $resStart = $res->start_carbon;
-            /** @var CarbonImmutable $resEnd */
-            $resEnd = $res->end_carbon;
+            /** @var CarbonImmutable $resOccupiedEnd */
+            $resOccupiedEnd = $res->occupied_end_carbon ?? $res->end_carbon;
 
-            if ($resStart->lessThan($slotEnd) && $resEnd->greaterThan($effectiveStart)) {
-                $bookedTableIds[(int) $res->table_id] = true;
+            if ($resStart->lessThan($slotOccupiedEnd) && $resOccupiedEnd->greaterThan($slotStart)) {
+                $ids = $res->occupied_table_ids ?? ($res->table_id !== null ? [(int) $res->table_id] : []);
+                foreach ($ids as $tid) {
+                    $bookedTableIds[(int) $tid] = true;
+                }
             }
         }
 
@@ -1456,6 +1582,288 @@ class ReservationAvailabilityService
         return $candidateTables
             ->reject(static fn (object $table): bool => isset($bookedTableIds[(int) $table->table_id]))
             ->values();
+    }
+
+    /**
+     * Load active table combinations for a restaurant where every constituent table is active.
+     *
+     * @return Collection<int, object>
+     */
+    public function loadActiveCombinations(int $restaurantId, ?Collection $activeTables = null): Collection
+    {
+        $tables = $activeTables ?? $this->loadActiveTables($restaurantId);
+        if ($tables->count() < 2) {
+            return collect();
+        }
+        $tablesById = $tables->keyBy(static fn (object $t): int => (int) $t->table_id);
+
+        $combs = DB::table('table_combinations')
+            ->where('restaurant_id', $restaurantId)
+            ->where('is_active', 1)
+            ->orderBy('combination_id')
+            ->get(['combination_id', 'restaurant_id', 'combination_name']);
+
+        if ($combs->isEmpty()) {
+            return collect();
+        }
+
+        $combIds = $combs->pluck('combination_id')->map(static fn ($id): int => (int) $id)->all();
+        $items = DB::table('table_combination_items')
+            ->whereIn('combination_id', $combIds)
+            ->orderBy('table_id')
+            ->get(['combination_id', 'table_id'])
+            ->groupBy('combination_id');
+
+        $result = [];
+        foreach ($combs as $comb) {
+            $memberIds = ($items[(int) $comb->combination_id] ?? collect())
+                ->pluck('table_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+
+            if (count($memberIds) < 2) {
+                continue;
+            }
+
+            $memberTables = [];
+            $allActive = true;
+            $capacity = 0;
+            $areas = [];
+
+            foreach ($memberIds as $tid) {
+                if (! isset($tablesById[$tid])) {
+                    $allActive = false;
+                    break;
+                }
+                $t = $tablesById[$tid];
+                $memberTables[] = $t;
+                $capacity += (int) $t->seating_capacity;
+                if ($t->dining_area !== null && trim((string) $t->dining_area) !== '') {
+                    $areas[mb_strtolower(trim((string) $t->dining_area))] = true;
+                }
+            }
+
+            if (! $allActive) {
+                continue;
+            }
+
+            $result[] = (object) [
+                'combination_id' => (int) $comb->combination_id,
+                'combination_name' => $comb->combination_name ?: collect($memberTables)->pluck('table_name')->implode(' + '),
+                'combined_capacity' => $capacity,
+                'table_ids' => $memberIds,
+                'tables' => collect($memberTables),
+                'dining_areas' => array_keys($areas),
+            ];
+        }
+
+        return collect($result)
+            ->sort(static fn (object $a, object $b): int => [
+                (int) $a->combined_capacity,
+                count($a->table_ids),
+                (int) $a->combination_id,
+            ] <=> [
+                (int) $b->combined_capacity,
+                count($b->table_ids),
+                (int) $b->combination_id,
+            ])
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, object>  $combinations
+     * @return Collection<int, object>
+     */
+    private function filterCandidateCombinations(Collection $combinations, int $partySize, ?string $diningArea): Collection
+    {
+        $normalizedArea = $diningArea !== null && trim($diningArea) !== ''
+            ? mb_strtolower(trim($diningArea))
+            : null;
+
+        return $combinations
+            ->filter(static function (object $comb) use ($partySize, $normalizedArea): bool {
+                if ((int) $comb->combined_capacity < $partySize) {
+                    return false;
+                }
+                if ($normalizedArea !== null && ! in_array($normalizedArea, $comb->dining_areas, true)) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, object>  $candidateCombinations
+     * @param  Collection<int, object>  $blockingReservations
+     * @return Collection<int, object>
+     */
+    private function filterUnbookedCombinationsForWindow(
+        Collection $candidateCombinations,
+        Collection $blockingReservations,
+        CarbonImmutable $slotStart,
+        CarbonImmutable $slotEnd,
+        int $bufferMinutes,
+    ): Collection {
+        if ($candidateCombinations->isEmpty() || $blockingReservations->isEmpty()) {
+            return $candidateCombinations;
+        }
+
+        $slotOccupiedEnd = $slotEnd->addMinutes(max(0, $bufferMinutes));
+        $bookedTableIds = [];
+        foreach ($blockingReservations as $res) {
+            $resStart = $res->start_carbon;
+            $resOccupiedEnd = $res->occupied_end_carbon ?? $res->end_carbon;
+            if ($resStart->lessThan($slotOccupiedEnd) && $resOccupiedEnd->greaterThan($slotStart)) {
+                $ids = $res->occupied_table_ids ?? ($res->table_id !== null ? [(int) $res->table_id] : []);
+                foreach ($ids as $tid) {
+                    $bookedTableIds[(int) $tid] = true;
+                }
+            }
+        }
+
+        if ($bookedTableIds === []) {
+            return $candidateCombinations;
+        }
+
+        return $candidateCombinations
+            ->reject(static function (object $comb) use ($bookedTableIds): bool {
+                foreach ($comb->table_ids as $tid) {
+                    if (isset($bookedTableIds[(int) $tid])) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })
+            ->values();
+    }
+
+    /**
+     * Select the best single table or compatible table combination for a booking window.
+     *
+     * @return array{table_ids: array<int, int>, primary_table_id: int, combination_id: ?int, dining_area_differs: bool}|null
+     */
+    public function findBestAssignment(
+        int $restaurantId,
+        CarbonInterface $start,
+        CarbonInterface $end,
+        int $partySize,
+        ?string $diningArea = null,
+        ?int $excludeReservationId = null,
+        bool $lockForUpdate = false,
+        ?CarbonInterface $now = null,
+        ?int $pendingExpiryMinutes = null,
+    ): ?array {
+        // 1. Prefer smallest fitting single table in requested dining area
+        $singleCandidates = $this->getAvailableTables(
+            restaurantId: $restaurantId,
+            start: $start,
+            end: $end,
+            partySize: $partySize,
+            diningArea: $diningArea,
+            excludeReservationId: $excludeReservationId,
+            lockForUpdate: $lockForUpdate,
+            onlyTableId: null,
+            now: $now,
+            pendingExpiryMinutes: $pendingExpiryMinutes,
+        );
+
+        if ($singleCandidates->isNotEmpty()) {
+            $best = $singleCandidates->first();
+
+            return [
+                'table_ids' => [(int) $best->table_id],
+                'primary_table_id' => (int) $best->table_id,
+                'combination_id' => null,
+                'dining_area_differs' => false,
+            ];
+        }
+
+        // 2. Try compatible combinations in requested dining area
+        $allFreeTables = $this->getAvailableTables(
+            restaurantId: $restaurantId,
+            start: $start,
+            end: $end,
+            partySize: 0,
+            diningArea: null,
+            excludeReservationId: $excludeReservationId,
+            lockForUpdate: $lockForUpdate,
+            onlyTableId: null,
+            now: $now,
+            pendingExpiryMinutes: $pendingExpiryMinutes,
+        );
+        $freeTableIds = $allFreeTables->pluck('table_id')->map(static fn ($id): int => (int) $id)->flip()->all();
+        $activeCombinations = $this->loadActiveCombinations($restaurantId);
+
+        $matchingCombs = $this->filterCandidateCombinations($activeCombinations, $partySize, $diningArea);
+        foreach ($matchingCombs as $comb) {
+            $allFree = true;
+            foreach ($comb->table_ids as $tid) {
+                if (! isset($freeTableIds[(int) $tid])) {
+                    $allFree = false;
+                    break;
+                }
+            }
+            if ($allFree) {
+                return [
+                    'table_ids' => $comb->table_ids,
+                    'primary_table_id' => (int) $comb->table_ids[0],
+                    'combination_id' => (int) $comb->combination_id,
+                    'dining_area_differs' => false,
+                ];
+            }
+        }
+
+        // 3. If a dining area was requested, fall back across any dining area
+        if ($diningArea !== null && trim($diningArea) !== '') {
+            $fallbackSingle = $this->getAvailableTables(
+                restaurantId: $restaurantId,
+                start: $start,
+                end: $end,
+                partySize: $partySize,
+                diningArea: null,
+                excludeReservationId: $excludeReservationId,
+                lockForUpdate: $lockForUpdate,
+                onlyTableId: null,
+                now: $now,
+                pendingExpiryMinutes: $pendingExpiryMinutes,
+            );
+            if ($fallbackSingle->isNotEmpty()) {
+                $best = $fallbackSingle->first();
+
+                return [
+                    'table_ids' => [(int) $best->table_id],
+                    'primary_table_id' => (int) $best->table_id,
+                    'combination_id' => null,
+                    'dining_area_differs' => true,
+                ];
+            }
+
+            $fallbackCombs = $this->filterCandidateCombinations($activeCombinations, $partySize, null);
+            foreach ($fallbackCombs as $comb) {
+                $allFree = true;
+                foreach ($comb->table_ids as $tid) {
+                    if (! isset($freeTableIds[(int) $tid])) {
+                        $allFree = false;
+                        break;
+                    }
+                }
+                if ($allFree) {
+                    return [
+                        'table_ids' => $comb->table_ids,
+                        'primary_table_id' => (int) $comb->table_ids[0],
+                        'combination_id' => (int) $comb->combination_id,
+                        'dining_area_differs' => true,
+                    ];
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

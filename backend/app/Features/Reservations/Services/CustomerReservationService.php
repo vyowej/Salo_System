@@ -7,12 +7,15 @@ use App\Features\Payments\Services\PaymentService;
 use App\Features\Reservations\Support\ReservationBookingException;
 use App\Features\Reservations\Support\ReservationExpiry;
 use App\Features\Reservations\Support\ReservationFormatter;
+use App\Features\Reservations\Support\ReservationDurationTiers;
 use App\Features\Reservations\Support\ReservationReferenceGenerator;
 use App\Features\Reservations\Support\ReservationStatus;
 use App\Features\Reservations\Support\ReservationStatusHistoryRecorder;
+use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
+use App\Support\Money;
 use App\Support\RestaurantBranchService;
 use App\Support\SqlLike;
 use Carbon\CarbonImmutable;
@@ -106,9 +109,14 @@ class CustomerReservationService
         // 4. Load booking settings and validate booking window
         $settings = $this->availabilityService->getBookingSettings($restaurantId, $restaurantRow);
         $manilaStart = CarbonImmutable::parse((string) $validated['start'], self::TIMEZONE)->setTimezone(self::TIMEZONE);
-        $durationMinutes = (int) $settings['reservation_duration_minutes'];
-        $manilaEnd = $manilaStart->addMinutes($durationMinutes);
         $partySize = (int) $validated['party_size'];
+        $durationMinutes = ReservationDurationTiers::resolveDurationMinutes(
+            $partySize,
+            $settings['reservation_duration_tiers'] ?? null,
+            (int) $settings['reservation_duration_minutes'],
+        );
+        $turnoverBufferMinutes = max(0, (int) ($settings['turnover_buffer_minutes'] ?? 0));
+        $manilaEnd = $manilaStart->addMinutes($durationMinutes);
 
         $windowError = $this->availabilityService->validateBookingWindow(
             settings: $settings,
@@ -164,6 +172,7 @@ class CustomerReservationService
                 $manilaStart,
                 $manilaEnd,
                 $durationMinutes,
+                $turnoverBufferMinutes,
                 $partySize,
                 $requestedTableId,
                 $requestedDiningArea,
@@ -201,8 +210,6 @@ class CustomerReservationService
                     DB::table('restaurant_tables')
                         ->where('restaurant_id', $restaurantId)
                         ->where('is_active', 1)
-                        ->where('min_party_size', '<=', $partySize)
-                        ->where('seating_capacity', '>=', $partySize)
                         ->orderBy('table_id', 'asc')
                         ->lockForUpdate()
                         ->get(['table_id']);
@@ -210,6 +217,9 @@ class CustomerReservationService
 
                 // Lock protocol step 2: verify customer limits with row locking on customer's active reservations
                 $this->assertCustomerBookingLimits($customerId, $manilaStart, $manilaEnd, $manilaNow, true);
+
+                $assignedTableIds = [];
+                $assignedCombinationId = null;
 
                 // Lock protocol step 3: select and lock candidate table(s) & overlapping reservations
                 if ($requestedTableId !== null) {
@@ -245,9 +255,11 @@ class CustomerReservationService
                     }
 
                     $assignedTable = $availableForTable->first();
+                    $assignedTableId = (int) $assignedTable->table_id;
+                    $assignedTableIds = [$assignedTableId];
                     $assignedDiningAreaDiffers = false;
                 } else {
-                    $candidates = $this->availabilityService->getAvailableTables(
+                    $assignment = $this->availabilityService->findBestAssignment(
                         restaurantId: $restaurantId,
                         start: $manilaStart,
                         end: $manilaEnd,
@@ -255,33 +267,11 @@ class CustomerReservationService
                         diningArea: $requestedDiningArea,
                         excludeReservationId: null,
                         lockForUpdate: true,
-                        onlyTableId: null,
                         now: $manilaNow,
                         pendingExpiryMinutes: $pendingExpiryMinutes,
                     );
 
-                    if ($candidates->isEmpty() && $requestedDiningArea !== null) {
-                        // Fallback: retry across all dining areas and mark assigned_dining_area_differs = true
-                        $fallbackCandidates = $this->availabilityService->getAvailableTables(
-                            restaurantId: $restaurantId,
-                            start: $manilaStart,
-                            end: $manilaEnd,
-                            partySize: $partySize,
-                            diningArea: null,
-                            excludeReservationId: null,
-                            lockForUpdate: true,
-                            onlyTableId: null,
-                            now: $manilaNow,
-                            pendingExpiryMinutes: $pendingExpiryMinutes,
-                        );
-
-                        if ($fallbackCandidates->isNotEmpty()) {
-                            $candidates = $fallbackCandidates;
-                            $assignedDiningAreaDiffers = true;
-                        }
-                    }
-
-                    if ($candidates->isEmpty()) {
+                    if ($assignment === null) {
                         $anyTableFits = DB::table('restaurant_tables')
                             ->where('restaurant_id', $restaurantId)
                             ->where('is_active', 1)
@@ -289,12 +279,17 @@ class CustomerReservationService
                             ->where('seating_capacity', '>=', $partySize)
                             ->exists();
 
+                        if (! $anyTableFits) {
+                            $anyTableFits = $this->availabilityService->loadActiveCombinations($restaurantId)
+                                ->contains(static fn (object $c): bool => (int) $c->combined_capacity >= $partySize);
+                        }
+
                         $errCode = $anyTableFits
                             ? ReservationAvailabilityService::REASON_FULLY_BOOKED
                             : ReservationAvailabilityService::REASON_NO_FIT;
                         $errMsg = $anyTableFits
                             ? 'All suitable tables are already reserved for this time slot.'
-                            : 'No active tables at this restaurant can accommodate your party size.';
+                            : 'No active tables or table combinations at this restaurant can accommodate your party size.';
 
                         $alternatives = $this->availabilityService->suggestAlternativeSlots(
                             restaurantId: $restaurantId,
@@ -313,23 +308,66 @@ class CustomerReservationService
                         );
                     }
 
-                    $assignedTable = $candidates->first();
+                    $assignedTableId = (int) $assignment['primary_table_id'];
+                    $assignedTableIds = array_values(array_map('intval', $assignment['table_ids']));
+                    $assignedCombinationId = $assignment['combination_id'];
+                    $assignedDiningAreaDiffers = (bool) $assignment['dining_area_differs'];
                 }
 
-                $assignedTableId = (int) $assignedTable->table_id;
+                // Snapshot deposit, booking fee, pre-order total, hold expiry, and initial status
+                $platformPricing = app(PlatformSettingsService::class)->getReservationPricingSettings();
+                $bookingFeeCents = (int) $platformPricing['booking_fee_cents'];
+                $bookingFeeAmount = Money::fromCents($bookingFeeCents);
 
-                // Snapshot deposit, fee, contact info, and initial status
                 $depositRequired = (bool) $settings['reservation_deposit_required'];
                 $depositAmount = $depositRequired
                     ? number_format((float) $settings['reservation_deposit_amount'], 2, '.', '')
                     : '0.00';
-                $depositStatus = ($depositRequired && (float) $depositAmount > 0) ? 'pending' : 'none';
+                $depositCents = Money::toCents($depositAmount);
+                $depositStatus = ($depositRequired && $depositCents > 0) ? 'pending' : 'none';
                 $serviceFee = number_format((float) $settings['reservation_service_fee'], 2, '.', '');
 
-                $autoConfirm = (bool) $settings['reservation_auto_confirm'] && ! $depositRequired;
-                $initialStatus = $autoConfirm ? ReservationStatus::CONFIRMED : ReservationStatus::PENDING;
+                $preorderCents = $preparedPreOrder !== null ? (int) $preparedPreOrder['total_cents'] : 0;
+                $preorderAmount = Money::fromCents($preorderCents);
+                $checkoutTotalCents = $bookingFeeCents + $depositCents + $preorderCents;
+                $checkoutTotalAmount = Money::fromCents($checkoutTotalCents);
+
+                $holdMinutes = (int) $platformPricing['payment_hold_minutes'];
+                $checkoutNow = (bool) ($validated['checkout_now'] ?? false);
+                $requiresImmediateCheckout = $bookingFeeCents > 0 || ($checkoutNow && $checkoutTotalCents > 0);
+
+                $autoConfirm = (bool) $settings['reservation_auto_confirm'] && ! $depositRequired && ! $requiresImmediateCheckout;
+                $initialStatus = $requiresImmediateCheckout
+                    ? ReservationStatus::AWAITING_PAYMENT
+                    : ($autoConfirm ? ReservationStatus::CONFIRMED : ReservationStatus::PENDING);
                 $nowStr = $manilaNow->format('Y-m-d H:i:s');
                 $confirmedAt = $autoConfirm ? $nowStr : null;
+                $holdExpiresAt = $requiresImmediateCheckout
+                    ? $manilaNow->addMinutes($holdMinutes)->format('Y-m-d H:i:s')
+                    : null;
+
+                $checkoutId = null;
+                if ($checkoutTotalCents > 0) {
+                    $checkoutId = (int) DB::table('checkouts')->insertGetId([
+                        'customer_id' => $customerId,
+                        'idempotency_key' => 'res-chk-'.substr(sha1($idempotencyKey.'-'.$customerId), 0, 48),
+                        'checkout_status' => 'pending',
+                        'total_amount' => $checkoutTotalAmount,
+                        'created_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ]);
+                }
+
+                $pricingSnapshot = [
+                    'currency' => 'PHP',
+                    'booking_fee_amount' => $bookingFeeAmount,
+                    'deposit_amount' => $depositAmount,
+                    'preorder_amount' => $preorderAmount,
+                    'checkout_total_amount' => $checkoutTotalAmount,
+                    'hold_minutes' => $requiresImmediateCheckout ? $holdMinutes : null,
+                    'snapshot_at' => $nowStr,
+                    'version' => 1,
+                ];
 
                 $defaultContactName = trim(sprintf(
                     '%s %s',
@@ -360,24 +398,42 @@ class CustomerReservationService
                     'reservation_reference' => $reference,
                     'customer_id' => $customerId,
                     'restaurant_id' => $restaurantId,
+                    'checkout_id' => $checkoutId,
                     'table_id' => $assignedTableId,
+                    'table_combination_id' => $assignedCombinationId,
                     'contact_name' => $contactName,
                     'contact_phone' => $contactPhone,
                     'reservation_start' => $manilaStart->format('Y-m-d H:i:s'),
                     'reservation_end' => $manilaEnd->format('Y-m-d H:i:s'),
+                    'duration_minutes' => $durationMinutes,
+                    'turnover_buffer_minutes' => $turnoverBufferMinutes,
                     'number_of_guests' => $partySize,
                     'reservation_status' => $initialStatus,
                     'deposit_amount' => $depositAmount,
                     'deposit_status' => $depositStatus,
                     'service_fee' => $serviceFee,
+                    'booking_fee_amount' => $bookingFeeAmount,
+                    'preorder_amount' => $preorderAmount,
+                    'checkout_total_amount' => $checkoutTotalAmount,
                     'is_fee_refundable' => 1,
                     'cancellation_fee' => '0.00',
                     'special_requests' => $specialRequests,
                     'idempotency_key' => $idempotencyKey,
                     'confirmed_at' => $confirmedAt,
+                    'hold_expires_at' => $holdExpiresAt,
+                    'pricing_snapshot' => json_encode($pricingSnapshot, JSON_UNESCAPED_SLASHES),
                     'created_at' => $nowStr,
                     'updated_at' => $nowStr,
                 ]);
+
+                if ($assignedTableIds !== []) {
+                    DB::table('reservation_tables')->insert(array_map(static fn (int $tid): array => [
+                        'reservation_id' => $id,
+                        'table_id' => $tid,
+                        'created_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ], $assignedTableIds));
+                }
 
                 if ($preparedPreOrder !== null) {
                     $this->preOrderService->createLinkedPreOrder(
@@ -390,6 +446,7 @@ class CustomerReservationService
                         prepared: $preparedPreOrder,
                         idempotencyKey: $idempotencyKey,
                         now: $manilaNow,
+                        existingCheckoutId: $checkoutId,
                     );
                 }
 
@@ -432,12 +489,20 @@ class CustomerReservationService
                 $formattedWhen = $manilaStart->format('M j, Y \a\t g:i A');
                 $handlerUserIds = $this->notificationService->resolveRestaurantReservationHandlerUserIds($restaurantId);
 
+                $assignedTableLabel = $assignedTableIds !== []
+                    ? DB::table('restaurant_tables')
+                        ->whereIn('table_id', $assignedTableIds)
+                        ->orderBy('table_name')
+                        ->pluck('table_name')
+                        ->implode(' + ')
+                    : (string) $assignedTableId;
+
                 if ($handlerUserIds !== []) {
                     $restaurantNotificationType = $autoConfirm ? 'reservation_confirmed' : 'reservation_requested';
                     $restaurantTitle = $autoConfirm
                         ? "New Confirmed Reservation ({$reference})"
                         : "New Reservation Request ({$reference})";
-                    $restaurantBody = "{$contactName} booked a table for {$partySize} guest(s) on {$formattedWhen} (Table {$assignedTable->table_name}).";
+                    $restaurantBody = "{$contactName} booked a table for {$partySize} guest(s) on {$formattedWhen} (Table {$assignedTableLabel}).";
 
                     $this->notificationService->notifyUsers(
                         userIds: $handlerUserIds,
@@ -1037,6 +1102,7 @@ class CustomerReservationService
         CarbonImmutable $manilaNow,
         ?array $statusHistory = null,
     ): array {
+        ReservationFormatter::attachAssignedTables([$row]);
         $formattedAddress = \App\Support\AddressFormatter::format($row);
         $row->restaurant_address = $formattedAddress !== '' ? $formattedAddress : null;
         $row->restaurant_logo_path = $this->fileStorageService->publicUrl($row->logo_image ?? null);

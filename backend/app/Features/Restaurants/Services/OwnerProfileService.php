@@ -2,6 +2,7 @@
 
 namespace App\Features\Restaurants\Services;
 
+use App\Features\Reservations\Support\ReservationDurationTiers;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -693,6 +694,13 @@ class OwnerProfileService
             'reservation_max_party_size' => (int) ($row->reservation_max_party_size ?? 8),
             'reservation_notes' => $row->reservation_notes,
             'reservation_duration_minutes' => (int) ($row->reservation_duration_minutes ?? 90),
+            'reservation_duration_tiers' => ReservationDurationTiers::resolveTiers(
+                $row->reservation_duration_tiers ?? null,
+                (int) ($row->reservation_duration_minutes ?? 90),
+            ),
+            'reservation_turnover_buffer_minutes' => isset($row->reservation_turnover_buffer_minutes)
+                ? (int) $row->reservation_turnover_buffer_minutes
+                : (int) config('salo.reservations.turnover_buffer_minutes', 15),
             'reservation_max_advance_days' => (int) ($row->reservation_max_advance_days ?? 30),
             'reservation_cancellation_cutoff_minutes' => (int) ($row->reservation_cancellation_cutoff_minutes ?? 120),
             'reservation_auto_confirm' => (bool) ($row->reservation_auto_confirm ?? false),
@@ -823,6 +831,16 @@ class OwnerProfileService
             'reservation_duration_minutes' => array_key_exists('reservation_duration_minutes', $validated)
                 ? (int) $validated['reservation_duration_minutes']
                 : (int) ($restaurant->reservation_duration_minutes ?? 90),
+            'reservation_duration_tiers' => array_key_exists('reservation_duration_tiers', $validated)
+                ? ($validated['reservation_duration_tiers'] === null
+                    ? null
+                    : json_encode(ReservationDurationTiers::validateTiers($validated['reservation_duration_tiers']), JSON_UNESCAPED_SLASHES))
+                : ($restaurant->reservation_duration_tiers ?? null),
+            'reservation_turnover_buffer_minutes' => array_key_exists('reservation_turnover_buffer_minutes', $validated)
+                ? (int) $validated['reservation_turnover_buffer_minutes']
+                : (isset($restaurant->reservation_turnover_buffer_minutes)
+                    ? (int) $restaurant->reservation_turnover_buffer_minutes
+                    : (int) config('salo.reservations.turnover_buffer_minutes', 15)),
             'reservation_max_advance_days' => $maxAdvanceDays,
             'reservation_cancellation_cutoff_minutes' => array_key_exists('reservation_cancellation_cutoff_minutes', $validated)
                 ? (int) $validated['reservation_cancellation_cutoff_minutes']
@@ -850,6 +868,13 @@ class OwnerProfileService
             'reservation_max_party_size' => (int) ($restaurant->reservation_max_party_size ?? 8),
             'reservation_notes' => $restaurant->reservation_notes,
             'reservation_duration_minutes' => (int) ($restaurant->reservation_duration_minutes ?? 90),
+            'reservation_duration_tiers' => ReservationDurationTiers::resolveTiers(
+                $restaurant->reservation_duration_tiers ?? null,
+                (int) ($restaurant->reservation_duration_minutes ?? 90),
+            ),
+            'reservation_turnover_buffer_minutes' => isset($restaurant->reservation_turnover_buffer_minutes)
+                ? (int) $restaurant->reservation_turnover_buffer_minutes
+                : (int) config('salo.reservations.turnover_buffer_minutes', 15),
             'reservation_max_advance_days' => (int) ($restaurant->reservation_max_advance_days ?? 30),
             'reservation_cancellation_cutoff_minutes' => (int) ($restaurant->reservation_cancellation_cutoff_minutes ?? 120),
             'reservation_auto_confirm' => (bool) ($restaurant->reservation_auto_confirm ?? false),

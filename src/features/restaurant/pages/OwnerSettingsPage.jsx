@@ -141,6 +141,15 @@ export default function OwnerSettingsPage() {
           reservation_min_notice_hours: Number(profile.reservation_min_notice_hours ?? 2),
           reservation_max_party_size: Number(profile.reservation_max_party_size ?? 8),
           reservation_duration_minutes: Number(profile.reservation_duration_minutes ?? 90),
+          reservation_duration_tiers: Array.isArray(profile.reservation_duration_tiers)
+            ? profile.reservation_duration_tiers
+            : [
+                { min_guests: 1, max_guests: 4, duration_minutes: 90 },
+                { min_guests: 5, max_guests: 8, duration_minutes: 120 },
+                { min_guests: 9, max_guests: 12, duration_minutes: 150 },
+                { min_guests: 13, max_guests: null, duration_minutes: 180 },
+              ],
+          reservation_turnover_buffer_minutes: Number(profile.reservation_turnover_buffer_minutes ?? 15),
           reservation_max_advance_days: Number(profile.reservation_max_advance_days ?? 30),
           reservation_cancellation_cutoff_minutes: Number(profile.reservation_cancellation_cutoff_minutes ?? 120),
           reservation_auto_confirm: Boolean(profile.reservation_auto_confirm ?? false),
@@ -233,6 +242,16 @@ export default function OwnerSettingsPage() {
               reservation_min_notice_hours: Number(form.reservation_min_notice_hours),
               reservation_max_party_size: Number(form.reservation_max_party_size),
               reservation_duration_minutes: Number(form.reservation_duration_minutes),
+              reservation_duration_tiers: Array.isArray(form.reservation_duration_tiers)
+                ? form.reservation_duration_tiers.map((tier) => ({
+                    min_guests: Number(tier.min_guests),
+                    max_guests: tier.max_guests === '' || tier.max_guests === null || tier.max_guests === undefined
+                      ? null
+                      : Number(tier.max_guests),
+                    duration_minutes: Number(tier.duration_minutes),
+                  }))
+                : undefined,
+              reservation_turnover_buffer_minutes: Number(form.reservation_turnover_buffer_minutes ?? 15),
               reservation_max_advance_days: Number(form.reservation_max_advance_days),
               reservation_cancellation_cutoff_minutes: Number(form.reservation_cancellation_cutoff_minutes),
               reservation_pending_expiry_minutes: Number(form.reservation_pending_expiry_minutes),
@@ -603,6 +622,24 @@ export default function OwnerSettingsPage() {
               </SettingsField>
 
               <SettingsField
+                id="owner-res-turnover"
+                label="Table turnover buffer (minutes)"
+                hint="Buffer between reservations on the same table (0–60 minutes, default 15)."
+                error={fieldErrors.reservation_turnover_buffer_minutes}
+              >
+                <input
+                  id="owner-res-turnover"
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="5"
+                  disabled={!canEditBusiness}
+                  value={form?.reservation_turnover_buffer_minutes ?? 15}
+                  onChange={(e) => updateField('reservation_turnover_buffer_minutes', e.target.value)}
+                />
+              </SettingsField>
+
+              <SettingsField
                 id="owner-res-advance"
                 label="Booking window (max days ahead)"
                 hint="How far in advance guests can book (1–365 days)."
@@ -618,7 +655,44 @@ export default function OwnerSettingsPage() {
                   onChange={(e) => updateField('reservation_max_advance_days', e.target.value)}
                 />
               </SettingsField>
+            </div>
 
+            <div style={{ marginTop: '14px', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-secondary)', background: 'var(--surface-secondary)' }}>
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                Duration Tiers by Party Size (30–360 min, 15-min steps)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px' }}>
+                {(Array.isArray(form?.reservation_duration_tiers) ? form.reservation_duration_tiers : []).map((tier, idx) => (
+                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}>
+                    <label htmlFor={`owner-res-tier-${idx}`} style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      {tier.max_guests ? `${tier.min_guests}–${tier.max_guests} guests` : `${tier.min_guests}+ guests`}
+                    </label>
+                    <input
+                      id={`owner-res-tier-${idx}`}
+                      type="number"
+                      min="30"
+                      max="360"
+                      step="15"
+                      disabled={!canEditBusiness}
+                      value={tier.duration_minutes}
+                      onChange={(e) => {
+                        const next = (form?.reservation_duration_tiers || []).map((t, i) =>
+                          i === idx ? { ...t, duration_minutes: Number(e.target.value) } : t
+                        );
+                        updateField('reservation_duration_tiers', next);
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+              {fieldErrors.reservation_duration_tiers && (
+                <p role="alert" style={{ margin: '6px 0 0', color: '#b91c1c', fontSize: '12px' }}>
+                  {fieldErrors.reservation_duration_tiers}
+                </p>
+              )}
+            </div>
+
+            <div className="salo-settings-form-grid" style={{ marginTop: '12px' }}>
               <SettingsField
                 id="owner-res-notice"
                 label="Minimum notice (hours)"

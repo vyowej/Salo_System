@@ -288,6 +288,128 @@ class PlatformSettingsService
     }
 
     /**
+     * @return array{
+     *   booking_fee_cents: int,
+     *   booking_fee: string,
+     *   payment_hold_minutes: int,
+     *   allowed_payment_channels: list<string>
+     * }
+     */
+    public function getReservationPricingSettings(): array
+    {
+        $rows = DB::table('platform_settings')
+            ->whereIn('setting_key', [
+                'reservations.booking_fee',
+                'reservations.payment_hold_minutes',
+            ])
+            ->pluck('setting_value', 'setting_key');
+
+        $feeRaw = $rows->get('reservations.booking_fee')
+            ?? (string) config('salo.reservations.booking_fee', '0.00');
+        $feeCents = max(0, Money::toCents((string) $feeRaw));
+
+        $holdRaw = $rows->get('reservations.payment_hold_minutes')
+            ?? (string) config('salo.reservations.payment_hold_minutes', 15);
+        $holdMinutes = max(5, min(1440, (int) $holdRaw));
+
+        $channels = config('salo.reservations.allowed_payment_channels', []);
+        $allowed = is_array($channels)
+            ? array_values(array_unique(array_filter(array_map(static fn ($v) => strtolower(trim((string) $v)), $channels))))
+            : [];
+
+        return [
+            'booking_fee_cents' => $feeCents,
+            'booking_fee' => Money::fromCents($feeCents),
+            'payment_hold_minutes' => $holdMinutes,
+            'allowed_payment_channels' => $allowed,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function updateReservationPricingSettings(User $admin, array $input, mixed $reason, ?Request $request = null): array
+    {
+        $current = $this->getReservationPricingSettings();
+        $errors = [];
+
+        $rawFee = $input['reservation_booking_fee'] ?? $current['booking_fee'];
+        $feeStr = is_scalar($rawFee) ? trim((string) $rawFee) : '';
+        $feeCents = $current['booking_fee_cents'];
+        if ($feeStr === '' || preg_match('/^\d+(?:\.\d{1,2})?$/', $feeStr) !== 1) {
+            $errors['reservation_booking_fee'] = ['Reservation booking fee must be a non-negative amount with up to 2 decimal places.'];
+        } else {
+            $feeCents = Money::toCents($feeStr);
+            if ($feeCents < 0 || $feeCents > 50000) {
+                $errors['reservation_booking_fee'] = ['Reservation booking fee must be between 0.00 and 500.00 PHP.'];
+            }
+        }
+
+        $rawHold = $input['reservation_payment_hold_minutes'] ?? $current['payment_hold_minutes'];
+        $holdStr = is_scalar($rawHold) ? trim((string) $rawHold) : '';
+        $holdMinutes = $current['payment_hold_minutes'];
+        if ($holdStr === '' || ! is_numeric($holdStr) || (int) $holdStr < 5 || (int) $holdStr > 1440) {
+            $errors['reservation_payment_hold_minutes'] = ['Payment hold duration must be between 5 and 1440 minutes.'];
+        } else {
+            $holdMinutes = (int) $holdStr;
+        }
+
+        $cleanReason = is_string($reason) ? trim($reason) : '';
+        if ($cleanReason !== '' && mb_strlen($cleanReason) > 255) {
+            $errors['reason'] = ['Reason must not exceed 255 characters.'];
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $now = now();
+        $formattedFee = Money::fromCents($feeCents);
+
+        DB::transaction(function () use ($admin, $current, $formattedFee, $holdMinutes, $cleanReason, $now, $request): void {
+            $pairs = [
+                'reservations.booking_fee' => ['value' => $formattedFee, 'type' => 'decimal', 'desc' => 'Platform SALO booking fee for table reservations (PHP)'],
+                'reservations.payment_hold_minutes' => ['value' => (string) $holdMinutes, 'type' => 'integer', 'desc' => 'Temporary table hold duration during reservation checkout (minutes)'],
+            ];
+
+            foreach ($pairs as $key => $cfg) {
+                DB::table('platform_settings')->updateOrInsert(
+                    ['setting_key' => $key],
+                    [
+                        'setting_value' => $cfg['value'],
+                        'value_type' => $cfg['type'],
+                        'setting_group' => 'reservations',
+                        'description' => $cfg['desc'],
+                        'updated_by' => $admin->user_id,
+                        'updated_at' => $now,
+                        'created_at' => $now,
+                    ],
+                );
+            }
+
+            $this->auditLogService->record(
+                actorUserId: (int) $admin->user_id,
+                action: 'admin_reservation_pricing_updated',
+                entityType: 'platform_settings',
+                entityId: 'reservations.booking_fee',
+                oldValues: [
+                    'reservation_booking_fee' => $current['booking_fee'],
+                    'reservation_payment_hold_minutes' => $current['payment_hold_minutes'],
+                ],
+                newValues: [
+                    'reservation_booking_fee' => $formattedFee,
+                    'reservation_payment_hold_minutes' => $holdMinutes,
+                ],
+                reason: $cleanReason !== '' ? $cleanReason : null,
+                request: $request,
+            );
+        });
+
+        return $this->getReservationPricingSettings();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function getFeesConfig(): array

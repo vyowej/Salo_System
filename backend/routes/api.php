@@ -239,6 +239,8 @@ Route::prefix('customer')->middleware('auth')->group(function (): void {
     Route::get('/reservations/{id}', [CustomerReservationController::class, 'show'])->whereNumber('id');
     Route::post('/reservations/{id}/cancel', [CustomerReservationController::class, 'cancel'])->whereNumber('id')->middleware('throttle:30,1');
     Route::post('/reservations/{id}/deposit/initiate', [CustomerReservationController::class, 'initiateDeposit'])->whereNumber('id')->middleware('throttle:20,1');
+    Route::get('/reservations/{id}/checkout', [CustomerReservationController::class, 'checkoutSummary'])->whereNumber('id');
+    Route::post('/reservations/{id}/checkout/initiate', [CustomerReservationController::class, 'initiateCheckout'])->whereNumber('id')->middleware('throttle:20,1');
     Route::put('/reservations/{id}/pre-order', [CustomerReservationController::class, 'updatePreOrder'])->whereNumber('id')->middleware('throttle:30,1');
 
     Route::middleware('role:customer')->group(function (): void {
@@ -354,6 +356,10 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::patch('/tables/{id}', [OwnerTableController::class, 'update'])->whereNumber('id')->middleware('throttle:60,1');
         Route::post('/tables/{id}/archive', [OwnerTableController::class, 'archive'])->whereNumber('id')->middleware('throttle:60,1');
         Route::post('/tables/{id}/reactivate', [OwnerTableController::class, 'reactivate'])->whereNumber('id')->middleware('throttle:60,1');
+        Route::get('/table-combinations', [OwnerTableController::class, 'listCombinations']);
+        Route::post('/table-combinations', [OwnerTableController::class, 'storeCombination'])->middleware('throttle:60,1');
+        Route::patch('/table-combinations/{id}', [OwnerTableController::class, 'updateCombination'])->whereNumber('id')->middleware('throttle:60,1');
+        Route::delete('/table-combinations/{id}', [OwnerTableController::class, 'destroyCombination'])->whereNumber('id')->middleware('throttle:60,1');
 
         Route::get('/reservations', [OwnerReservationController::class, 'index']);
         Route::get('/reservations/calendar', [OwnerReservationController::class, 'calendar']);

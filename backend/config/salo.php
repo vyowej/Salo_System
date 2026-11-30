@@ -176,6 +176,12 @@ return [
 
     'reservations' => [
         'default_duration_minutes' => max(30, (int) env('SALO_RESERVATION_DURATION_MINUTES', 90)),
+        'default_duration_tiers' => [
+            ['min_guests' => 1, 'max_guests' => 4, 'duration_minutes' => 90],
+            ['min_guests' => 5, 'max_guests' => 8, 'duration_minutes' => 120],
+            ['min_guests' => 9, 'max_guests' => 12, 'duration_minutes' => 150],
+            ['min_guests' => 13, 'max_guests' => null, 'duration_minutes' => 180],
+        ],
         'slot_interval_minutes' => max(15, (int) env('SALO_RESERVATION_SLOT_INTERVAL_MINUTES', 30)),
         'no_show_grace_minutes' => max(0, (int) env('SALO_RESERVATION_NO_SHOW_GRACE_MINUTES', 15)),
         'seating_early_minutes' => max(0, (int) env('SALO_RESERVATION_SEATING_EARLY_MINUTES', 60)),
@@ -183,14 +189,21 @@ return [
         'pending_expiring_warning_minutes' => max(5, (int) env('SALO_RESERVATION_PENDING_EXPIRING_WARNING_MINUTES', 30)),
         // Unpaid awaiting_payment reservations expire after this many minutes (capped by reservation_start).
         'awaiting_payment_expiry_minutes' => max(15, (int) env('SALO_RESERVATION_AWAITING_PAYMENT_EXPIRY_MINUTES', 1440)),
+        // Platform-wide SALO Booking Fee default (overridden by platform_settings.reservations.booking_fee).
+        'booking_fee' => (string) env('SALO_RESERVATION_BOOKING_FEE', '0.00'),
+        // Temporary table hold duration (minutes) during online reservation checkout.
+        'payment_hold_minutes' => max(5, (int) env('SALO_RESERVATION_PAYMENT_HOLD_MINUTES', 15)),
+        // Approved online payment channels for unified reservation checkout.
+        // Empty until online bank payment channels are verified on the configured Xendit account.
+        'allowed_payment_channels' => [],
         // Confirmed reservations receive a reminder this many minutes before reservation_start.
         'reminder_lead_minutes' => max(15, (int) env('SALO_RESERVATION_REMINDER_LEAD_MINUTES', 120)),
         // Chunk size for scheduled expiry and warning sweeps.
         'expiry_command_batch_size' => max(10, (int) env('SALO_RESERVATION_EXPIRY_BATCH_SIZE', 200)),
         'max_active_pending_per_customer' => max(1, (int) env('SALO_RESERVATION_MAX_ACTIVE_PENDING', 3)),
         'suggested_slot_window' => max(1, (int) env('SALO_RESERVATION_SUGGESTED_SLOT_WINDOW', 3)),
-        // Optional buffer minutes added to the end of existing reservations when checking table overlap.
-        'turnover_buffer_minutes' => max(0, (int) env('SALO_RESERVATION_TURNOVER_BUFFER_MINUTES', 0)),
+        // Default turnover buffer minutes added to the end of reservations when checking table overlap.
+        'turnover_buffer_minutes' => max(0, min(60, (int) env('SALO_RESERVATION_TURNOVER_BUFFER_MINUTES', 15))),
         'reference_prefix' => 'SALO-RES',
         'handler_positions' => $positionsWithPermission('reservations.view'),
         'transitions' => [

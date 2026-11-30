@@ -29,8 +29,14 @@ class AdminConfigController extends Controller
 
     public function fees(PlatformSettingsService $settings): JsonResponse
     {
+        $resPricing = $settings->getReservationPricingSettings();
+
         return ApiResponse::success(
-            $settings->getFeesConfig(),
+            array_merge($settings->getFeesConfig(), [
+                'reservation_booking_fee' => (float) $resPricing['booking_fee'],
+                'reservation_booking_fee_formatted' => $resPricing['booking_fee'],
+                'reservation_payment_hold_minutes' => $resPricing['payment_hold_minutes'],
+            ]),
             'Fee configuration retrieved successfully.',
         );
     }
@@ -49,6 +55,18 @@ class AdminConfigController extends Controller
             reason: $request->input('reason'),
             request: $request,
         );
+
+        if ($request->hasAny(['reservation_booking_fee', 'reservation_payment_hold_minutes'])) {
+            $resPricing = $settings->updateReservationPricingSettings(
+                admin: $request->user(),
+                input: $request->only(['reservation_booking_fee', 'reservation_payment_hold_minutes']),
+                reason: $request->input('reason'),
+                request: $request,
+            );
+            $data['reservation_booking_fee'] = (float) $resPricing['booking_fee'];
+            $data['reservation_booking_fee_formatted'] = $resPricing['booking_fee'];
+            $data['reservation_payment_hold_minutes'] = $resPricing['payment_hold_minutes'];
+        }
 
         return ApiResponse::success($data, 'Delivery fee configuration updated successfully.');
     }

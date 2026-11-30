@@ -58,6 +58,7 @@ class StoreCustomerReservationRequest extends FormRequest
             'contact_phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+\-\s()]{7,30}$/'],
             'special_requests' => ['nullable', 'string', 'max:500'],
             'idempotency_key' => ['required', 'string', 'min:8', 'max:64'],
+            'checkout_now' => ['nullable', 'boolean'],
             'pre_order' => ['nullable', 'array'],
             'pre_order.notes' => ['nullable', 'string', 'max:500'],
             'pre_order.items' => ['nullable', 'array', 'max:50'],

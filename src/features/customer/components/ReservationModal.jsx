@@ -354,10 +354,31 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
   const depositAmount = depositRequired
     ? Number(reservationInfo?.reservationDepositAmount ?? restaurant.reservationDepositAmount ?? 0)
     : 0;
+  const bookingFeeAmount = Number(
+    reservationInfo?.reservationBookingFee ?? restaurant.reservationBookingFee ?? 0,
+  );
+  const paymentHoldMinutes = Number(
+    reservationInfo?.reservationPaymentHoldMinutes ?? 15,
+  );
+  const onlineBankSupported = Boolean(reservationInfo?.onlineBankSupported ?? false);
+  const allowedPaymentChannels = Array.isArray(reservationInfo?.allowedPaymentChannels)
+    ? reservationInfo.allowedPaymentChannels
+    : [];
   const serviceFee = Number(
     reservationInfo?.reservationServiceFee ?? restaurant.reservationServiceFee ?? 0,
   );
-  const totalPayable = depositAmount + serviceFee;
+  const effectiveDurationMinutes = (() => {
+    const size = Math.max(1, Number(guests || 1));
+    const tiers = Array.isArray(reservationInfo?.reservationDurationTiers)
+      ? reservationInfo.reservationDurationTiers
+      : [];
+    const matched = tiers.find(
+      (t) => size >= Number(t.min_guests || 1) && (t.max_guests === null || t.max_guests === undefined || size <= Number(t.max_guests)),
+    );
+    return matched ? Number(matched.duration_minutes || 90) : Number(reservationInfo?.reservationDurationMinutes ?? 90);
+  })();
+  const turnoverBufferMinutes = Number(reservationInfo?.reservationTurnoverBufferMinutes ?? 15);
+  const totalPayable = bookingFeeAmount + depositAmount + serviceFee;
 
   const acceptingReservations =
     reservationInfo !== null
@@ -449,6 +470,7 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
         contactPhone: guestPhone.trim(),
         specialRequests: specialRequests.trim() || null,
         idempotencyKey,
+        checkoutNow: (preOrderSubtotal + totalPayable) > 0 && allowedPaymentChannels.length > 0,
         ...(preOrderItems.length > 0
           ? {
               preOrder: {
@@ -879,25 +901,55 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
                 )}
               </div>
 
-              <div style={{ background: 'var(--surface-secondary)', borderRadius: 'var(--radius-md)', padding: 'var(--space-3) var(--space-4)', border: '1px solid var(--border-secondary)', fontSize: 'var(--font-size-xs)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ background: 'var(--surface-secondary)', borderRadius: 'var(--radius-md)', padding: 'var(--space-3) var(--space-4)', border: '1px solid var(--border-secondary)', fontSize: 'var(--font-size-xs)', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>
+                  Unified Reservation Checkout Summary
+                </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Pre-Order Food Subtotal ({preOrderItemCount} items):</span>
+                  <span>Dining Duration ({guests} {Number(guests) === 1 ? 'guest' : 'guests'}):</span>
+                  <strong>{effectiveDurationMinutes} min ({turnoverBufferMinutes} min table turnover buffer)</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>SALO Booking Fee (Platform):</span>
+                  <strong>₱{bookingFeeAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>Restaurant Table Deposit:</span>
+                  <strong>₱{depositAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                </div>
+                {serviceFee > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                    <span>Restaurant Service Fee:</span>
+                    <strong>₱{serviceFee.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                  <span>Pre-Ordered Food ({preOrderItemCount} {preOrderItemCount === 1 ? 'item' : 'items'}):</span>
                   <strong>₱{preOrderSubtotal.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
                   <span>Delivery Fee (Dine-In):</span>
                   <strong>₱0.00</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Reservation Deposit &amp; Fee:</span>
-                  <strong>₱{totalPayable.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-                </div>
                 <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 'var(--font-size-sm)', color: 'var(--text-primary)' }}>
-                  <span>Total Estimated Amount:</span>
+                  <span>Combined Total Payable:</span>
                   <span style={{ color: 'var(--accent)' }}>
                     ₱{(preOrderSubtotal + totalPayable).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
+                {(preOrderSubtotal + totalPayable) > 0 && (
+                  <div style={{ marginTop: 4, padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: onlineBankSupported ? 'var(--surface-primary)' : 'var(--bg-warning-subtle, rgba(245, 158, 11, 0.12))', border: '1px solid var(--border-secondary)', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    {onlineBankSupported ? (
+                      <>
+                        Online payment only ({paymentHoldMinutes}-minute temporary table hold once checkout begins). No cash payment is accepted for reservation checkout.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Online Bank Checkout Unavailable:</strong> Verified online bank payment channels are not yet enabled for unified reservation checkout. No cash or unapproved substitute channels are permitted.
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}

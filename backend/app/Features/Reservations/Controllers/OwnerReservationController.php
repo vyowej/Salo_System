@@ -259,9 +259,13 @@ class OwnerReservationController extends Controller
                 'reservation' => $this->ownerReservationService->assignTable(
                     user: $request->user(),
                     reservationId: $id,
-                    tableId: (int) $validated['table_id'],
+                    tableId: isset($validated['table_id']) ? (int) $validated['table_id'] : null,
                     restaurantId: $restaurantId,
                     request: $request,
+                    combinationId: isset($validated['combination_id']) ? (int) $validated['combination_id'] : null,
+                    tableIds: isset($validated['table_ids']) && is_array($validated['table_ids'])
+                        ? array_values(array_map('intval', $validated['table_ids']))
+                        : null,
                 ),
             ],
             message: 'Reservation table updated.',

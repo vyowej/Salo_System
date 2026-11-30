@@ -57,9 +57,12 @@ class ReservationExpiryService
                             $p->where('res.reservation_status', ReservationStatus::PENDING)
                                 ->where('res.created_at', '<=', $minPendingCutoff);
                         })
-                        ->orWhere(static function ($a) use ($awaitingCutoff): void {
+                        ->orWhere(static function ($a) use ($awaitingCutoff, $nowStr): void {
                             $a->where('res.reservation_status', ReservationStatus::AWAITING_PAYMENT)
-                                ->whereRaw('COALESCE(res.approved_at, res.updated_at, res.created_at) <= ?', [$awaitingCutoff]);
+                                ->where(static function ($w) use ($awaitingCutoff, $nowStr): void {
+                                    $w->where('res.hold_expires_at', '<=', $nowStr)
+                                        ->orWhereRaw('COALESCE(res.approved_at, res.updated_at, res.created_at) <= ?', [$awaitingCutoff]);
+                                });
                         });
                 });
             })
@@ -67,6 +70,7 @@ class ReservationExpiryService
                 'res.reservation_id',
                 'res.reservation_status',
                 'res.reservation_start',
+                'res.hold_expires_at',
                 'res.created_at',
                 'res.approved_at',
                 'res.updated_at',
@@ -208,6 +212,24 @@ class ReservationExpiryService
                 actorUserId: null,
                 now: $manilaNow,
             );
+
+            if (! empty($row->checkout_id)) {
+                DB::table('checkouts')
+                    ->where('checkout_id', (int) $row->checkout_id)
+                    ->where('checkout_status', 'pending')
+                    ->update([
+                        'checkout_status' => 'cancelled',
+                        'updated_at' => $nowStr,
+                    ]);
+            }
+
+            if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0 || (string) $row->reservation_status === 'awaiting_payment') {
+                app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
+                    reservationId: $reservationId,
+                    reason: $note,
+                    actorUserId: 0,
+                );
+            }
 
             $ref = $row->reservation_reference ?: ('#' . $reservationId);
             $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);

@@ -196,6 +196,7 @@ export default function OwnerReservationsPage() {
   const [reassignModal, setReassignModal] = useState(null); // { res }
   const [reassignTableId, setReassignTableId] = useState('');
   const [reassignError, setReassignError] = useState('');
+  const [combinationsCatalog, setCombinationsCatalog] = useState([]);
 
   const anyModalOpen = Boolean(detailRes || reasonModal || seatModal || reassignModal);
 
@@ -211,17 +212,21 @@ export default function OwnerReservationsPage() {
   // Load restaurant tables catalog for filters and Seat / Reassign modals
   useEffect(() => {
     let active = true;
-    ownerService
-      .getTables(selectedRestaurantId, selectedDate, { status: 'active' })
-      .then((res) => {
+    Promise.all([
+      ownerService.getTables(selectedRestaurantId, selectedDate, { status: 'active' }),
+      ownerService.getTableCombinations(selectedRestaurantId).catch(() => []),
+    ])
+      .then(([res, combs]) => {
         if (!active) return;
         setTablesCatalog(Array.isArray(res?.items) ? res.items : []);
         setDiningAreas(Array.isArray(res?.diningAreas) ? res.diningAreas : []);
+        setCombinationsCatalog(Array.isArray(combs) ? combs.filter((c) => c.is_active) : []);
       })
       .catch(() => {
         if (active) {
           setTablesCatalog([]);
           setDiningAreas([]);
+          setCombinationsCatalog([]);
         }
       });
 
@@ -506,7 +511,13 @@ export default function OwnerReservationsPage() {
 
     if (actionKey === 'reassign_table') {
       setReassignModal({ res });
-      setReassignTableId(res.tableId ? String(res.tableId) : '');
+      setReassignTableId(
+        res.tableCombinationId
+          ? `combo:${res.tableCombinationId}`
+          : res.tableId
+            ? `table:${res.tableId}`
+            : '',
+      );
       setReassignError('');
       return;
     }
@@ -591,14 +602,17 @@ export default function OwnerReservationsPage() {
     setBusyActionId(reassignModal.res.id);
     setReassignError('');
     try {
+      const payload = String(reassignTableId).startsWith('combo:')
+        ? { combinationId: Number(String(reassignTableId).replace('combo:', '')) }
+        : { tableId: Number(String(reassignTableId).replace('table:', '')) };
       const updated = await ownerService.assignReservationTable(
         selectedRestaurantId,
         reassignModal.res.id,
-        Number(reassignTableId),
+        payload,
       );
       showToastMessage(
         'success',
-        `Reservation ${reassignModal.res.reference} moved to Table ${updated?.tableName || reassignTableId}.`,
+        `Reservation ${reassignModal.res.reference} moved to ${updated?.tableName || reassignTableId}.`,
       );
       if (detailRes && detailRes.id === reassignModal.res.id && updated) {
         setDetailRes(updated);
@@ -1350,6 +1364,8 @@ export default function OwnerReservationsPage() {
                                   <div className="owner-slot-booking-item__meta">
                                     <span>
                                       History: {res.guestHistory.visits} visits · {res.guestHistory.noShows} no-shows
+                                      {res.durationMinutes ? ` · ${res.durationMinutes} min` : ''}
+                                      {Number(res.turnoverBufferMinutes || 0) > 0 ? ` (+${res.turnoverBufferMinutes}m turnover)` : ''}
                                     </span>
                                     {res.preOrder && (
                                       <>
@@ -1912,12 +1928,19 @@ export default function OwnerReservationsPage() {
                 disabled={Boolean(busyActionId)}
                 style={{ width: '100%', height: 38, fontSize: 13 }}
               >
-                <option value="">Select a table...</option>
+                <option value="">Select a table or combination...</option>
                 {fittingTablesForModal(reassignModal.res).map((t) => (
-                  <option key={t.id} value={String(t.id)}>
+                  <option key={`t-${t.id}`} value={`table:${t.id}`}>
                     Table {t.tableName} ({t.capacity} seats{t.diningArea ? ` · ${t.diningArea}` : ''})
                   </option>
                 ))}
+                {combinationsCatalog
+                  .filter((c) => Number(c.combined_capacity || 0) >= Number(reassignModal.res.partySize || 1))
+                  .map((c) => (
+                    <option key={`c-${c.combination_id}`} value={`combo:${c.combination_id}`}>
+                      Combination: {c.combination_name} ({c.combined_capacity} seats)
+                    </option>
+                  ))}
               </select>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setReassignModal(null)} disabled={Boolean(busyActionId)}>

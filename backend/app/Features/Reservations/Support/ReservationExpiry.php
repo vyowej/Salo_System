@@ -40,6 +40,13 @@ class ReservationExpiry
         }
 
         if ($status === ReservationStatus::AWAITING_PAYMENT) {
+            if (! empty($reservation->hold_expires_at)) {
+                $holdDeadline = CarbonImmutable::parse((string) $reservation->hold_expires_at, self::TIMEZONE)
+                    ->setTimezone(self::TIMEZONE);
+
+                return $holdDeadline->lessThan($startCarbon) ? $holdDeadline : $startCarbon;
+            }
+
             $baseTime = $reservation->approved_at ?? $reservation->updated_at ?? $reservation->created_at ?? null;
             if (empty($baseTime)) {
                 return $startCarbon;

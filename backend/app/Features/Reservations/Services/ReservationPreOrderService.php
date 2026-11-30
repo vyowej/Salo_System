@@ -303,6 +303,7 @@ class ReservationPreOrderService
         array $prepared,
         string $idempotencyKey,
         CarbonInterface $now,
+        ?int $existingCheckoutId = null,
     ): int {
         $customerId = (int) $user->user_id;
         $customerName = trim((string) ($contactName ?: ($user->first_name.' '.$user->last_name)));
@@ -310,7 +311,7 @@ class ReservationPreOrderService
             $customerName = (string) ($user->username ?? 'Customer');
         }
 
-        $checkoutId = (int) DB::table('checkouts')->insertGetId([
+        $checkoutId = $existingCheckoutId ?? (int) DB::table('checkouts')->insertGetId([
             'customer_id' => $customerId,
             'idempotency_key' => 'res-pre-'.substr(sha1($idempotencyKey.'-'.$reservationId), 0, 48),
             'checkout_status' => 'pending',
@@ -547,6 +548,20 @@ class ReservationPreOrderService
                 );
             }
 
+            $resCheckoutId = isset($resLocked->checkout_id) && $resLocked->checkout_id !== null
+                ? (int) $resLocked->checkout_id
+                : null;
+            if ($resCheckoutId !== null) {
+                $chk = DB::table('checkouts')->where('checkout_id', $resCheckoutId)->lockForUpdate()->first();
+                if ($chk && (string) $chk->checkout_status === 'paid') {
+                    throw new ReservationBookingException(
+                        errorCode: 'PRE_ORDER_LOCKED',
+                        message: 'Pre-order cannot be modified after checkout payment has been completed.',
+                        statusCode: 409,
+                    );
+                }
+            }
+
             if ($prepared === null) {
                 if ($orderLocked && ! in_array((string) $orderLocked->order_status, ['cancelled', 'rejected', 'completed'], true)) {
                     DB::table('orders')
@@ -558,6 +573,12 @@ class ReservationPreOrderService
                             'cancellation_reason' => 'Customer removed pre-order items',
                             'updated_at' => $manilaNow,
                         ]);
+
+                    $this->syncReservationCheckoutTotals(
+                        reservation: $resLocked,
+                        newPreorderCents: 0,
+                        now: $manilaNow,
+                    );
 
                     $this->auditLogService->record(
                         actorUserId: (int) $user->user_id,
@@ -620,6 +641,12 @@ class ReservationPreOrderService
 
                 $this->insertOrderItems($orderId, $prepared['items'], $manilaNow);
 
+                $this->syncReservationCheckoutTotals(
+                    reservation: $resLocked,
+                    newPreorderCents: (int) $prepared['total_cents'],
+                    now: $manilaNow,
+                );
+
                 $this->auditLogService->record(
                     actorUserId: (int) $user->user_id,
                     action: 'reservation_preorder_updated',
@@ -639,6 +666,13 @@ class ReservationPreOrderService
                     notes: $cleanNotes,
                     prepared: $prepared,
                     idempotencyKey: 'upd-'.bin2hex(random_bytes(8)),
+                    now: $manilaNow,
+                    existingCheckoutId: $resCheckoutId,
+                );
+
+                $this->syncReservationCheckoutTotals(
+                    reservation: $resLocked,
+                    newPreorderCents: (int) $prepared['total_cents'],
                     now: $manilaNow,
                 );
 
@@ -942,6 +976,55 @@ class ReservationPreOrderService
                 }
                 DB::table('order_item_add_ons')->insert($addOnRows);
             }
+        }
+    }
+
+    private function syncReservationCheckoutTotals(object $reservation, int $newPreorderCents, CarbonInterface $now): void
+    {
+        $resId = (int) $reservation->reservation_id;
+        $bookingFeeCents = Money::toCents((string) ($reservation->booking_fee_amount ?? '0.00'));
+        $depositCents = Money::toCents((string) ($reservation->deposit_amount ?? '0.00'));
+        $newTotalCents = $bookingFeeCents + $depositCents + max(0, $newPreorderCents);
+
+        $snapshot = $reservation->pricing_snapshot ? json_decode((string) $reservation->pricing_snapshot, true) : [];
+        if (! is_array($snapshot)) {
+            $snapshot = [];
+        }
+        $snapshot['booking_fee_amount'] = Money::fromCents($bookingFeeCents);
+        $snapshot['deposit_amount'] = Money::fromCents($depositCents);
+        $snapshot['preorder_amount'] = Money::fromCents(max(0, $newPreorderCents));
+        $snapshot['checkout_total_amount'] = Money::fromCents($newTotalCents);
+        $snapshot['currency'] = 'PHP';
+        $snapshot['snapshot_at'] = $now->format('Y-m-d H:i:s');
+        $snapshot['version'] = ((int) ($snapshot['version'] ?? 1)) + 1;
+
+        DB::table('reservations')
+            ->where('reservation_id', $resId)
+            ->update([
+                'preorder_amount' => Money::fromCents(max(0, $newPreorderCents)),
+                'checkout_total_amount' => Money::fromCents($newTotalCents),
+                'pricing_snapshot' => json_encode($snapshot, JSON_UNESCAPED_SLASHES),
+                'updated_at' => $now,
+            ]);
+
+        if (isset($reservation->checkout_id) && $reservation->checkout_id !== null) {
+            $chkId = (int) $reservation->checkout_id;
+            DB::table('checkouts')
+                ->where('checkout_id', $chkId)
+                ->where('checkout_status', 'pending')
+                ->update([
+                    'total_amount' => Money::fromCents($newTotalCents),
+                    'updated_at' => $now,
+                ]);
+
+            // Void any stale pending payment on this checkout so customer cannot pay an outdated total
+            DB::table('payments')
+                ->where('checkout_id', $chkId)
+                ->whereIn('payment_status', ['pending', 'requires_customer_action'])
+                ->update([
+                    'payment_status' => 'voided',
+                    'updated_at' => $now,
+                ]);
         }
     }
 
