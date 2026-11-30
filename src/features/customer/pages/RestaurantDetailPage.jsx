@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import OwnerLayout from '../../../layouts/OwnerLayout';
@@ -59,6 +59,9 @@ export default function RestaurantDetailPage({ previewMode = false }) {
   const [isFavorite, setIsFavorite] = useState(false);
   const [menuSearch, setMenuSearch] = useState('');
   const [manualActiveTab, setManualActiveTab] = useState(null);
+  const [descExpanded, setDescExpanded] = useState(false);
+  const [descTruncated, setDescTruncated] = useState(false);
+  const descRef = useRef(null);
   const [reviewDateRange, setReviewDateRange] = useState({ key: 'all', days: null });
   const [reviewStarFilter, setReviewStarFilter] = useState('all');
   const [reviewsData, setReviewsData] = useState({
@@ -182,6 +185,25 @@ export default function RestaurantDetailPage({ previewMode = false }) {
       });
     return () => { active = false; };
   }, [restaurant?.id, reviewDateRange.days, reviewStarFilter]);
+
+  useEffect(() => {
+    setDescExpanded(false);
+  }, [restaurant?.id]);
+
+  useEffect(() => {
+    const measureTruncation = () => {
+      const el = descRef.current;
+      if (!el || descExpanded) return;
+      setDescTruncated(el.scrollHeight > el.clientHeight + 1);
+    };
+
+    const frame = window.requestAnimationFrame(measureTruncation);
+    window.addEventListener('resize', measureTruncation);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('resize', measureTruncation);
+    };
+  }, [restaurant?.description, restaurant?.bio, restaurant?.tagline, descExpanded]);
 
   const isFeaturedThisWeek = Boolean(reviewsData?.is_featured_this_week);
   const ratingSummary = reviewsData?.rating_summary || {
@@ -383,9 +405,26 @@ export default function RestaurantDetailPage({ previewMode = false }) {
                 </div>
 
                 <p className="rdp-hero-cuisine">{restaurant.cuisine}</p>
-                <p className="rdp-hero-desc">
-                  {restaurant.description || restaurant.bio || restaurant.tagline}
-                </p>
+                {(restaurant.description || restaurant.bio || restaurant.tagline) && (
+                  <div className="rdp-hero-desc-wrap">
+                    <p
+                      ref={descRef}
+                      className={`rdp-hero-desc${descExpanded ? ' rdp-hero-desc--expanded' : ''}`}
+                    >
+                      {restaurant.description || restaurant.bio || restaurant.tagline}
+                    </p>
+                    {(descTruncated || descExpanded) && (
+                      <button
+                        type="button"
+                        className="rdp-hero-desc-toggle"
+                        aria-expanded={descExpanded}
+                        onClick={() => setDescExpanded((prev) => !prev)}
+                      >
+                        {descExpanded ? 'See less' : 'See more'}
+                      </button>
+                    )}
+                  </div>
+                )}
 
                 <p className="rdp-hero-meta-line">
                   📍 {restaurant.address} · 🕒 {restaurant.operatingHours}

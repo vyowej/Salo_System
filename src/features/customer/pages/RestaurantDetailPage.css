@@ -147,11 +147,34 @@
   font-weight: var(--font-weight-bold);
 }
 
-.rdp-hero-desc {
+.rdp-hero-desc-wrap {
   margin: 0 0 var(--space-2);
+}
+
+.rdp-hero-desc {
+  margin: 0;
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   line-height: 1.55;
+}
+
+.rdp-hero-desc-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  cursor: pointer;
+}
+
+.rdp-hero-desc-toggle:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .rdp-hero-meta-line {
@@ -432,7 +455,7 @@
 
 @media (max-width: 1023px) {
   .rdp-two-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .rdp-panel-col {
@@ -440,17 +463,31 @@
   }
 
   .rdp-card-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   .rdp-hero-banner {
-    height: 170px;
+    height: 160px;
   }
 
   .rdp-hero-body {
-    padding: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .rdp-hero-desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .rdp-hero-desc--expanded {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
   }
 
   .rdp-hero-actions {
@@ -462,7 +499,8 @@
   }
 
   .rdp-card-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
   }
 
   .rdp-tabs-bar {
