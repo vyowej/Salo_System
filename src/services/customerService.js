@@ -213,7 +213,6 @@ export function normalizeReservation(raw) {
       ? (raw.assigned_tables ?? raw.assignedTables)
       : [],
     holdExpiresAt: raw.hold_expires_at ?? raw.holdExpiresAt ?? null,
-    durationMinutes: Number(raw.duration_minutes ?? raw.durationMinutes ?? 90),
     turnoverBufferMinutes: Number(raw.turnover_buffer_minutes ?? raw.turnoverBufferMinutes ?? 0),
     noShowGraceMinutes: Number(raw.no_show_grace_minutes ?? raw.noShowGraceMinutes ?? 15),
     graceExpiresAt: raw.grace_expires_at ?? raw.graceExpiresAt ?? null,

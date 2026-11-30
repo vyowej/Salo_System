@@ -346,6 +346,15 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
     return valid.length > 0 ? valid : [1, 2, 4];
   }, [minPartySize, maxPartySize]);
 
+  const preOrderItemCount = useMemo(
+    () => preOrderItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+    [preOrderItems],
+  );
+  const preOrderSubtotal = useMemo(
+    () => preOrderItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 0), 0),
+    [preOrderItems],
+  );
+
   if (!restaurant) return null;
 
   const depositRequired = Boolean(
@@ -424,15 +433,6 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
 
     return '';
   };
-
-  const preOrderItemCount = useMemo(
-    () => preOrderItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
-    [preOrderItems],
-  );
-  const preOrderSubtotal = useMemo(
-    () => preOrderItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 0), 0),
-    [preOrderItems],
-  );
 
   const handleGoToStep = (nextStep) => {
     if (nextStep !== 'details') {

@@ -105,11 +105,12 @@ export default function CustomerGlobalCallListener() {
   const activeIdsKey = activeOrderIds.join(',');
 
   useEffect(() => {
-    if (!activeOrderIds.length) return undefined;
+    const ids = activeIdsKey ? activeIdsKey.split(',').map(Number).filter(Boolean) : [];
+    if (!ids.length) return undefined;
     const echo = getEcho();
     if (!echo) return undefined;
 
-    const channels = activeOrderIds.map((orderId) => {
+    const channels = ids.map((orderId) => {
       const ch = echo.join(`order.${orderId}`);
 
       ch.listen('.IncomingCallRequested', (payload) => {

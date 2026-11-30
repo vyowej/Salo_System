@@ -670,7 +670,7 @@ export default function OwnerReservationsPage() {
     setPreOrderBusy(true);
     try {
       const updatedPreOrder = await ownerService.updateReservationPreOrderStatus(
-        restaurantId,
+        selectedRestaurantId,
         res.reservationId || res.id,
         { action, reason },
       );

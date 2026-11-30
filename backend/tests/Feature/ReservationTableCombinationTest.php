@@ -272,6 +272,9 @@ class ReservationTableCombinationTest extends TestCase
 
     public function test_lifecycle_reassignment_seating_and_no_show_with_multi_table_assignment(): void
     {
+        $now = CarbonImmutable::create(2026, 11, 23, 14, 0, 0, 'Asia/Manila');
+        $this->travelTo($now);
+
         [$owner, $customer, $customer2, $restaurantId, $t2, $t4, $t4b] = $this->seedRestaurantWithTables();
 
         $comb1Res = $this->actingAs($owner)->postJson('/api/restaurant/table-combinations', [
@@ -286,7 +289,7 @@ class ReservationTableCombinationTest extends TestCase
         ])->assertStatus(201);
         $comb2Id = (int) $comb2Res->json('data.combination.combination_id');
 
-        $start = CarbonImmutable::now('Asia/Manila')->addMinutes(30)->second(0);
+        $start = $now->addMinutes(30)->second(0);
         $res = $this->actingAs($customer)->postJson('/api/customer/reservations', [
             'restaurant_id' => $restaurantId,
             'start' => $start->toIso8601String(),
@@ -310,10 +313,10 @@ class ReservationTableCombinationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.reservation.reservation_status', ReservationStatus::SEATED);
         $this->assertSame($origEnd, DB::table('reservations')->where('reservation_id', $resId)->value('reservation_end'));
-        $this->travelBack();
+        $this->travelTo($now);
 
         // Second multi-table booking at another time -> mark no-show after 15m grace -> releases T2 and T4
-        $start2 = CarbonImmutable::now('Asia/Manila')->addHours(4)->second(0);
+        $start2 = $now->addHours(4)->second(0);
         $res2 = $this->actingAs($customer2)->postJson('/api/customer/reservations', [
             'restaurant_id' => $restaurantId,
             'start' => $start2->toIso8601String(),

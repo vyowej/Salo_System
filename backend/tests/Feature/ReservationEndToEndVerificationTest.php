@@ -281,7 +281,10 @@ class ReservationEndToEndVerificationTest extends TestCase
 
         $this->actingAs($owner)
             ->withHeader('X-Restaurant-Id', (string) $restaurantId)
-            ->patchJson('/api/restaurant/settings', ['reservation_duration_minutes' => 120])
+            ->patchJson('/api/restaurant/settings', [
+                'reservation_duration_minutes' => 120,
+                'reservation_turnover_buffer_minutes' => 0,
+            ])
             ->assertOk();
 
         $this->actingAs($cust1)->postJson('/api/customer/reservations', [

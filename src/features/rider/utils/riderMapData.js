@@ -86,7 +86,7 @@ export function buildRiderMapState({ delivery = null, riderLocation = null, simu
     route = {
       origin: { lat: pickupMarker.lat, lng: pickupMarker.lng },
       destination: { lat: dropoffMarker.lat, lng: dropoffMarker.lng },
-      waypoints: [],
+      waypoints: baseRiderPoint ? [baseRiderPoint] : [],
     };
   } else if (baseRiderPoint && dropoffMarker) {
     route = {

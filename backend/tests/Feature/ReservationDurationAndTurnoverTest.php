@@ -256,11 +256,14 @@ class ReservationDurationAndTurnoverTest extends TestCase
 
     public function test_15_minute_grace_no_show_boundary_idempotency_authorization_and_late_seating(): void
     {
+        $now = CarbonImmutable::create(2026, 11, 23, 14, 0, 0, 'Asia/Manila');
+        $this->travelTo($now);
+
         [$owner, $customer, $restaurantId, $tableId] = $this->seedRestaurant(8, 15);
         $otherOwner = $this->createUser('customer', 'rdur_other');
         $cust2 = $this->createUser('customer', 'rdur_c3');
 
-        $start = CarbonImmutable::now('Asia/Manila')->addMinutes(30)->second(0);
+        $start = $now->addMinutes(30)->second(0);
         $res = $this->actingAs($customer)->postJson('/api/customer/reservations', [
             'restaurant_id' => $restaurantId,
             'start' => $start->toIso8601String(),
@@ -308,8 +311,8 @@ class ReservationDurationAndTurnoverTest extends TestCase
         $this->assertContains($tableId, $avail->pluck('table_id')->all());
 
         // Late arrival seating test (+10m): does NOT extend reservation_end
-        $start2 = CarbonImmutable::now('Asia/Manila')->addHours(3)->second(0);
-        $this->travelBack();
+        $this->travelTo($now);
+        $start2 = $now->addHours(3)->second(0);
         $res2 = $this->actingAs($cust2)->postJson('/api/customer/reservations', [
             'restaurant_id' => $restaurantId,
             'start' => $start2->toIso8601String(),

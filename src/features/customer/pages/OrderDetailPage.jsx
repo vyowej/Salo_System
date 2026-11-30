@@ -14,14 +14,11 @@ import { useDeliverySimulation } from '../../../hooks/useDeliverySimulation';
 import { formatMinutesSeconds, useServerCountdown } from '../../../hooks/useServerCountdown';
 import connectService from '../../../services/connectService';
 import { buildRiderMapState } from '../../rider/utils/riderMapData';
-import IncomingCallModal from '../components/IncomingCallModal';
 import OrderReviewSection from '../components/OrderReviewSection';
 import { formatDateTimeManila, formatShortOrderId, formatPeso } from '../../../utils/format';
 import {
   playRingToneBurst,
-  requestBrowserNotificationPermission,
   showIncomingCallBrowserNotification,
-  unlockCallAudio,
 } from '../../../utils/ringtone';
 import {
   buildOrderTimelineSteps,
@@ -93,10 +90,7 @@ export default function OrderDetailPage() {
   ]);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState('');
-  const [callBusy, setCallBusy] = useState(false);
-  const [callError, setCallError] = useState('');
   const [callNotice, setCallNotice] = useState('');
-  const [soundEnabled, setSoundEnabled] = useState(false);
   const [waitBusy, setWaitBusy] = useState(false);
   const [waitError, setWaitError] = useState('');
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -334,7 +328,6 @@ export default function OrderDetailPage() {
     const channel = echo.join(`order.${activeOrderId}`);
 
     channel.listen('.IncomingCallRequested', (payload) => {
-      setCallError('');
       setOrder((prev) => {
         if (!prev || String(prev.id) !== String(activeOrderId)) return prev;
         return {
@@ -534,43 +527,6 @@ export default function OrderDetailPage() {
       document.title = originalTitle;
     };
   }, [order?.pendingCall, order?.orderReference]);
-
-  const handleEnableCallSounds = async () => {
-    const unlocked = unlockCallAudio();
-    await requestBrowserNotificationPermission();
-    setSoundEnabled(unlocked);
-    if (unlocked) {
-      playRingToneBurst();
-    }
-  };
-
-  const handleCallRespond = async (action) => {
-    if (!order || callBusy) return;
-    setCallBusy(true);
-    setCallError('');
-    try {
-      const state = await customerService.respondToCall(order.id, action);
-      if (state) {
-        setOrder((prev) => (prev ? {
-          ...prev,
-          overallStatus: state.order_status ?? prev.overallStatus,
-          callAttempts: state.call_attempts ?? prev.callAttempts,
-          maxStrikes: state.max_strikes ?? prev.maxStrikes,
-          pendingCall: state.pending_call ?? null,
-          serverNow: state.server_now ?? prev.serverNow,
-          subOrders: (prev.subOrders || []).map((s) => ({
-            ...s,
-            status: state.order_status ?? s.status,
-          })),
-        } : prev));
-      }
-    } catch (err) {
-      setCallError(err?.message || 'Unable to respond to call.');
-      refreshOrderDetail(order.id);
-    } finally {
-      setCallBusy(false);
-    }
-  };
 
   const handleRequestWaitingTime = async () => {
     if (!order || waitBusy) return;

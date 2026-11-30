@@ -37,7 +37,7 @@ export default function ReservationPreOrderSection({
   const menuItems = useMemo(() => {
     const rawMenu = Array.isArray(restaurant?.menu) ? restaurant.menu : [];
     return rawMenu.filter((item) => item && item.availability !== 'hidden');
-  }, [restaurant?.menu]);
+  }, [restaurant]);
 
   const categories = useMemo(() => {
     const set = new Set();

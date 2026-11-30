@@ -112,7 +112,7 @@ class AdminReservationTest extends TestCase
             ->assertJsonPath('data.items.0.reservation_id', $fixtures['res2Id']);
 
         $this->actingAs($admin)
-            ->getJson('/api/admin/reservations?search='.urlencode('09173334444'))
+            ->getJson('/api/admin/reservations?search='.urlencode($fixtures['phone3']))
             ->assertOk()
             ->assertJsonCount(1, 'data.items')
             ->assertJsonPath('data.items.0.reservation_id', $fixtures['res3Id']);
@@ -462,12 +462,13 @@ class AdminReservationTest extends TestCase
         ]);
 
         // No-show candidate (confirmed 30 mins ago)
+        $phone3 = '0917'.random_int(1000000, 9999999);
         $res3Id = DB::table('reservations')->insertGetId([
             'reservation_reference' => 'SALO-RES-ADM-'.random_int(1000, 9999),
             'customer_id' => $customer->user_id,
             'restaurant_id' => $rest2Id,
             'contact_name' => 'Sofia Diner',
-            'contact_phone' => '09173334444',
+            'contact_phone' => $phone3,
             'reservation_start' => $now->subMinutes(30)->format('Y-m-d H:i:s'),
             'reservation_end' => $now->addMinutes(60)->format('Y-m-d H:i:s'),
             'number_of_guests' => 3,
@@ -517,6 +518,7 @@ class AdminReservationTest extends TestCase
                 'res3Id' => $res3Id,
                 'res4Id' => $res4Id,
                 'ref1' => $ref1,
+                'phone3' => $phone3,
             ],
         ];
     }
