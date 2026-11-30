@@ -30,7 +30,9 @@ export default function SideBar({
   const previousFocusRef = useRef(null);
   const lastPathnameRef = useRef(pathname);
   const onMobileCloseRef = useRef(onMobileClose);
-  onMobileCloseRef.current = onMobileClose;
+  useEffect(() => {
+    onMobileCloseRef.current = onMobileClose;
+  }, [onMobileClose]);
   const mainItems = items.filter((item) => !item.pinnedBottom);
   const pinnedItems = items.filter((item) => item.pinnedBottom);
   const hasSections = mainItems.some((item) => Boolean(item.section));
