@@ -285,7 +285,8 @@
     flex-shrink: 0;
   }
 
-  .topbar-actions .theme-toggle {
+  .topbar-actions .theme-toggle,
+  .topbar-profile-slot {
     display: none;
   }
 

@@ -7,6 +7,7 @@ import { useRestaurantAccess } from '../features/restaurant/access/useRestaurant
 import TopBar from '../components/navigation/TopBar';
 import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
+import SidebarProfileCard from '../components/navigation/SidebarProfileCard';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import Modal from '../components/common/Modal';
@@ -259,6 +260,19 @@ export default function OwnerLayout({ children }) {
           onMobileClose={() => setMobileOpen(false)}
           logoHref="/owner"
           onLogout={requestLogout}
+          profile={
+            mobileOpen ? (
+              <SidebarProfileCard
+                name={profileName}
+                email={profileEmail}
+                initials={initials}
+                avatar={user?.avatar}
+                profileHref={ROLE_META.restaurant.profileHref}
+                onNavigate={() => setMobileOpen(false)}
+                onSwitchAccount={() => setSwitchAccountOpen(true)}
+              />
+            ) : null
+          }
         />
       </div>
 

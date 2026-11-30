@@ -5,7 +5,9 @@ import ConfirmDialog from '../components/common/ConfirmDialog';
 import { AdminToastViewport } from '../features/admin/components/Modal';
 import AdminSidebar from '../features/admin/components/AdminSidebar';
 import AdminTopbar from '../features/admin/components/AdminTopbar';
-import { getAdminNavItems } from '../features/admin/constants';
+import SidebarProfileCard from '../components/navigation/SidebarProfileCard';
+import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
+import { getAdminNavItems, hasAdminPermission } from '../features/admin/constants';
 import useAdminSession from '../features/admin/contexts/useAdminSession';
 import '../components/navigation/NavigationShell.css';
 import './AdminLayout.css';
@@ -41,6 +43,21 @@ export default function AdminLayout({ children }) {
     }
   });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
+
+  const adminInitials = (currentAdmin?.name || 'A')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || 'A';
+
+  const canViewAdmins = hasAdminPermission(currentAdmin?.role, 'administrators', 'view');
+  const canViewSettings = hasAdminPermission(currentAdmin?.role, 'settings', 'view');
+  const adminProfileHref = canViewAdmins && currentAdmin?.id && !String(currentAdmin.id).startsWith('session-')
+    ? `/admin/administrators/${currentAdmin.id}`
+    : (canViewSettings ? '/admin/settings' : '/admin');
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -72,6 +89,18 @@ export default function AdminLayout({ children }) {
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         onLogout={requestLogout}
+        profile={
+          mobileOpen ? (
+            <SidebarProfileCard
+              name={currentAdmin?.name || 'Admin'}
+              email={currentAdmin?.email || ''}
+              initials={adminInitials}
+              profileHref={adminProfileHref}
+              onNavigate={() => setMobileOpen(false)}
+              onSwitchAccount={() => setSwitchAccountOpen(true)}
+            />
+          ) : null
+        }
       />
 
       <div className={`admin-main navigation-main ${collapsed ? 'sidebar-collapsed' : ''}`}>
@@ -85,6 +114,11 @@ export default function AdminLayout({ children }) {
         <main className="admin-content">{children}</main>
       </div>
       <ConfirmDialog {...logoutDialogProps} />
+      <SwitchAccountModal
+        open={switchAccountOpen}
+        onClose={() => setSwitchAccountOpen(false)}
+        currentRole="admin"
+      />
       <AdminToastViewport />
     </div>
   );

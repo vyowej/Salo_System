@@ -8,7 +8,7 @@ import TopBar from '../components/navigation/TopBar';
 import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
-import ThemeToggle from '../components/navigation/ThemeToggle';
+import SidebarProfileCard from '../components/navigation/SidebarProfileCard';
 import Modal from '../components/common/Modal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import BackButton from '../components/common/BackButton';
@@ -347,37 +347,15 @@ export default function CustomerLayout({ children }) {
           }}
           profile={
             mobileOpen ? (
-              <div className="customer-sidebar-profile-card">
-                <div className="customer-sidebar-profile-head">
-                  <span className="customer-sidebar-profile-avatar" aria-hidden="true">
-                    {user?.avatar ? <img src={user.avatar} alt="" /> : profileInitials}
-                  </span>
-                  <div className="customer-sidebar-profile-meta">
-                    <strong className="customer-sidebar-profile-name">{profileName}</strong>
-                    {profileEmail && <span className="customer-sidebar-profile-email">{profileEmail}</span>}
-                  </div>
-                  <ThemeToggle />
-                </div>
-                <div className="customer-sidebar-profile-actions">
-                  <Link
-                    to="/customer/profile"
-                    className="customer-sidebar-profile-btn"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    Profile
-                  </Link>
-                  <button
-                    type="button"
-                    className="customer-sidebar-profile-btn"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      setSwitchAccountOpen(true);
-                    }}
-                  >
-                    Switch Account
-                  </button>
-                </div>
-              </div>
+              <SidebarProfileCard
+                name={profileName}
+                email={profileEmail}
+                initials={profileInitials}
+                avatar={user?.avatar}
+                profileHref="/customer/profile"
+                onNavigate={() => setMobileOpen(false)}
+                onSwitchAccount={() => setSwitchAccountOpen(true)}
+              />
             ) : null
           }
           footer={

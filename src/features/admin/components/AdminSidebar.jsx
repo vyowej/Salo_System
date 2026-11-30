@@ -42,6 +42,7 @@ export default function AdminSidebar({
   mobileOpen,
   onMobileClose,
   onLogout,
+  profile,
 }) {
   const { pendingApplicationsCount, openSupportCount } = useAdminNotifications();
 
@@ -80,6 +81,7 @@ export default function AdminSidebar({
         onMobileClose={onMobileClose}
         logoHref="/admin"
         onLogout={onLogout}
+        profile={profile}
       />
     </div>
   );
