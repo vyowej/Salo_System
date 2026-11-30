@@ -115,7 +115,7 @@
 @media (max-width: 767px) {
   .navigation-sidebar {
     transform: translateX(-100%);
-    width: min(var(--sidebar-width), 85vw) !important;
+    width: min(85vw, 320px) !important;
     z-index: var(--z-overlay);
     height: 100vh;
     height: 100dvh;
@@ -133,5 +133,9 @@
 
   .navigation-mobile-bottom-nav {
     display: flex;
+  }
+
+  body:has(.modal-overlay, .salo-onboarding-backdrop, .confirm-dialog-backdrop, .switch-account-backdrop, .mic-detail-backdrop) .navigation-mobile-bottom-nav {
+    display: none;
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useLocation } from 'react-router-dom';
 import { acquireBodyScrollLock } from '../../utils/bodyScrollLock';
 import './SideBar.css';
@@ -28,6 +29,8 @@ export default function SideBar({
   const navRef = useRef(null);
   const previousFocusRef = useRef(null);
   const lastPathnameRef = useRef(pathname);
+  const onMobileCloseRef = useRef(onMobileClose);
+  onMobileCloseRef.current = onMobileClose;
   const mainItems = items.filter((item) => !item.pinnedBottom);
   const pinnedItems = items.filter((item) => item.pinnedBottom);
   const hasSections = mainItems.some((item) => Boolean(item.section));
@@ -38,12 +41,12 @@ export default function SideBar({
     if (lastPathnameRef.current !== pathname) {
       lastPathnameRef.current = pathname;
       if (mobileOpen) {
-        onMobileClose?.();
+        onMobileCloseRef.current?.();
       }
     }
-  }, [pathname, mobileOpen, onMobileClose]);
+  }, [pathname, mobileOpen]);
 
-  // Lock background scroll, handle Escape, and trap focus when mobile drawer is open
+  // Lock background scroll, handle Escape/resize, and trap focus when mobile drawer is open
   useEffect(() => {
     if (!mobileOpen) return undefined;
 
@@ -71,7 +74,7 @@ export default function SideBar({
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onMobileClose?.();
+        onMobileCloseRef.current?.();
         return;
       }
 
@@ -92,16 +95,24 @@ export default function SideBar({
       }
     };
 
+    const handleResize = () => {
+      if (window.innerWidth >= 768) {
+        onMobileCloseRef.current?.();
+      }
+    };
+
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleResize);
     return () => {
       window.cancelAnimationFrame(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleResize);
       releaseScrollLock();
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
         previousFocusRef.current.focus();
       }
     };
-  }, [mobileOpen, onMobileClose]);
+  }, [mobileOpen]);
 
   const handleItemClick = (item) => {
     setTooltip(null);
@@ -123,12 +134,13 @@ export default function SideBar({
 
   return (
     <>
-      {mobileOpen && (
+      {mobileOpen && typeof document !== 'undefined' && createPortal(
         <div
           className="sidebar-backdrop"
-          onClick={onMobileClose}
+          onClick={() => onMobileCloseRef.current?.()}
           aria-hidden="true"
-        />
+        />,
+        document.body
       )}
 
       <nav

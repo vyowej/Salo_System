@@ -8,6 +8,7 @@ import TopBar from '../components/navigation/TopBar';
 import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
+import ThemeToggle from '../components/navigation/ThemeToggle';
 import Modal from '../components/common/Modal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import BackButton from '../components/common/BackButton';
@@ -60,6 +61,7 @@ export default function CustomerLayout({ children }) {
 
   const [hasActiveOrder, setHasActiveOrder] = useState(false);
   const [hasReservationUpdate, setHasReservationUpdate] = useState(false);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
   const {
     addresses: addressOptions,
@@ -84,6 +86,7 @@ export default function CustomerLayout({ children }) {
     const syncAttentionState = () => {
       const notifications = customerService.getNotifications();
       const unread = notifications.filter((item) => !item.read);
+      setUnreadNotifCount(unread.length);
 
       const orders = customerService.getOrders();
       setHasActiveOrder(
@@ -350,12 +353,53 @@ export default function CustomerLayout({ children }) {
               setSupportOpen(true);
             }
           }}
+          profile={
+            mobileOpen ? (
+              <div className="customer-sidebar-profile-card">
+                <div className="customer-sidebar-profile-head">
+                  <span className="customer-sidebar-profile-avatar" aria-hidden="true">
+                    {user?.avatar ? <img src={user.avatar} alt="" /> : profileInitials}
+                  </span>
+                  <div className="customer-sidebar-profile-meta">
+                    <strong className="customer-sidebar-profile-name">{profileName}</strong>
+                    {profileEmail && <span className="customer-sidebar-profile-email">{profileEmail}</span>}
+                  </div>
+                  <ThemeToggle />
+                </div>
+                <div className="customer-sidebar-profile-actions">
+                  <Link
+                    to="/customer/profile"
+                    className="customer-sidebar-profile-btn"
+                    onClick={() => setMobileOpen(false)}
+                  >
+                    Profile
+                  </Link>
+                  <button
+                    type="button"
+                    className="customer-sidebar-profile-btn"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      setSwitchAccountOpen(true);
+                    }}
+                  >
+                    Switch Account
+                  </button>
+                </div>
+              </div>
+            ) : null
+          }
           footer={
-            !collapsed ? (
-              <Link to="/customer/partner" className="customer-partner-link" onClick={() => setMobileOpen(false)}>
-                <span>Become a Partner</span>
-                <span aria-hidden="true">→</span>
-              </Link>
+            !collapsed || mobileOpen ? (
+              <div className="customer-sidebar-partner-links">
+                <Link to="/customer/partner" className="customer-partner-link" onClick={() => setMobileOpen(false)}>
+                  <span>Become a Partner</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
+                <Link to="/become-a-rider" className="customer-partner-link" onClick={() => setMobileOpen(false)}>
+                  <span>Become a Rider</span>
+                  <span aria-hidden="true">→</span>
+                </Link>
+              </div>
             ) : null
           }
         />
@@ -414,7 +458,9 @@ export default function CustomerLayout({ children }) {
                 )}
               </Link>
 
-              <CustomerNotificationsMenu />
+              <span className="customer-topbar-notif-slot">
+                <CustomerNotificationsMenu />
+              </span>
             </>
           }
         />
@@ -422,6 +468,76 @@ export default function CustomerLayout({ children }) {
         <main className="customer-content">
           {children}
         </main>
+
+        {!mobileOpen && (
+          <nav className="customer-mobile-nav navigation-mobile-bottom-nav" aria-label="Customer mobile navigation">
+            <Link
+              to="/customer"
+              className={`navigation-mobile-nav-item ${location.pathname === '/customer' || location.pathname.startsWith('/customer/restaurants') ? 'active' : ''}`}
+              aria-current={location.pathname === '/customer' ? 'page' : undefined}
+            >
+              <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 10.5L12 3l9 7.5V20a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 20v-9.5z" />
+                  <path d="M9.5 21.5V14h5v7.5" />
+                </svg>
+              </span>
+              <span>Explore</span>
+            </Link>
+
+            <Link
+              to="/customer/favorites"
+              className={`navigation-mobile-nav-item ${location.pathname === '/customer/favorites' ? 'active' : ''}`}
+              aria-current={location.pathname === '/customer/favorites' ? 'page' : undefined}
+            >
+              <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 21s-8.5-4.9-10-9.5C1.2 8.5 3 5 6.8 5c2.1 0 3.3 1.1 4.2 2.5.9-1.4 2.1-2.5 4.2-2.5 3.8 0 5.6 3.5 5.6 6.5C20.5 16.1 12 21 12 21z" />
+                </svg>
+              </span>
+              <span>Favorites</span>
+            </Link>
+
+            <Link
+              to="/customer/cart"
+              className={`navigation-mobile-nav-item ${location.pathname === '/customer/cart' ? 'active' : ''}`}
+              aria-current={location.pathname === '/customer/cart' ? 'page' : undefined}
+            >
+              <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z" />
+                  <path d="M3 6h18" />
+                  <path d="M16 10a4 4 0 01-8 0" />
+                </svg>
+              </span>
+              {totalItemCount > 0 && (
+                <span className="navigation-mobile-nav-badge" aria-label={`${totalItemCount} items in cart`}>
+                  {totalItemCount > 99 ? '99+' : totalItemCount}
+                </span>
+              )}
+              <span>Cart</span>
+            </Link>
+
+            <Link
+              to="/customer/notifications"
+              className={`navigation-mobile-nav-item ${location.pathname === '/customer/notifications' ? 'active' : ''}`}
+              aria-current={location.pathname === '/customer/notifications' ? 'page' : undefined}
+            >
+              <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 01-3.46 0" />
+                </svg>
+              </span>
+              {unreadNotifCount > 0 && (
+                <span className="navigation-mobile-nav-badge" aria-label={`${unreadNotifCount} unread alerts`}>
+                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                </span>
+              )}
+              <span>Alerts</span>
+            </Link>
+          </nav>
+        )}
       </div>
 
       <Modal
