@@ -13,6 +13,7 @@ import ItemizedPaymentSummary from '../components/ItemizedPaymentSummary';
 import useDeliveryFeeQuotes from '../hooks/useDeliveryFeeQuotes';
 import { formatFormalAddress } from '../../../utils/addressFormatter';
 import ContactNumberFormModal from '../components/ContactNumberFormModal';
+import './CheckoutPage.css';
 import {
   buildCheckoutPayload,
   DELIVERY_NOTES_MAX_LENGTH,
@@ -557,14 +558,10 @@ export default function CheckoutPage() {
         </div>
       )}
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1.2fr 0.8fr',
-        gap: 'var(--space-8)',
-        alignItems: 'start',
-      }}>
+      <div className="salo-checkout-page">
+      <div className="salo-checkout-layout">
         {/* ── Left Column: Sub-Order Fulfillment Confirmations ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+        <div className="salo-checkout-main">
           <div>
             <h2 style={{ fontSize: 'var(--font-size-md)', fontWeight: 700, marginBottom: 'var(--space-3)' }}>
               1. Delivery & Fulfillment Allocations ({subOrders.length} Sub-Orders)
@@ -1060,15 +1057,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* ── Right Column: Final Financial Review ─────────── */}
-        <div style={{
-          background: 'var(--surface-primary)',
-          border: '1px solid var(--border-primary)',
-          borderRadius: 'var(--radius-xl)',
-          padding: 'var(--space-6)',
-          boxShadow: 'var(--shadow-sm)',
-          position: 'sticky',
-          top: 'calc(var(--topbar-height) + var(--space-4))',
-        }}>
+        <div className="salo-checkout-summary-card">
           <div style={{ marginBottom: 'var(--space-6)' }}>
             <ItemizedPaymentSummary
               subOrders={enrichedSubOrders}
@@ -1084,7 +1073,7 @@ export default function CheckoutPage() {
                   <label htmlFor="checkout-promo-code" style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, marginBottom: 6 }}>
                     Promo Code
                   </label>
-                  <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                  <div className="salo-checkout-promo-row">
                     <input
                       id="checkout-promo-code"
                       type="text"
@@ -1093,7 +1082,6 @@ export default function CheckoutPage() {
                       value={promoInput}
                       onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
                       disabled={Boolean(appliedPromo) || promoLoading}
-                      style={{ flex: 1 }}
                     />
                     {appliedPromo ? (
                       <Button type="button" variant="outline" size="sm" onClick={handleRemovePromo}>
@@ -1176,6 +1164,7 @@ export default function CheckoutPage() {
             🛡️ Encrypted & trace-logged under authoritative SALO Business Rules.
           </div>
         </div>
+      </div>
       </div>
 
       <AddressFormModal

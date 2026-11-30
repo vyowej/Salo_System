@@ -297,27 +297,57 @@ export const customerService = {
     return addressService.setDefaultAddress(addressId);
   },
 
-  // Client-side search history (starts empty, no fake seed)
-  getRecentSearches() {
+  // Client-side search history (user-scoped, newest-first, no fake seed)
+  getRecentSearches(userId = null) {
+    const key = userId ? `salo_recent_searches_${userId}` : 'salo_recent_searches_guest';
     try {
-      const stored = localStorage.getItem('salo_recent_searches');
-      return stored ? JSON.parse(stored) : [];
+      const stored = localStorage.getItem(key);
+      const parsed = stored ? JSON.parse(stored) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((item) => typeof item === 'string' && item.trim().length > 0)
+        : [];
     } catch {
       return [];
     }
   },
 
-  saveRecentSearch(query) {
+  saveRecentSearch(query, userId = null) {
     const trimmed = String(query || '').trim();
-    if (!trimmed) return [];
-    const searches = this.getRecentSearches();
-    const next = [trimmed, ...searches.filter((item) => item !== trimmed)].slice(0, 6);
+    if (!trimmed) return this.getRecentSearches(userId);
+    const key = userId ? `salo_recent_searches_${userId}` : 'salo_recent_searches_guest';
+    const searches = this.getRecentSearches(userId);
+    const next = [
+      trimmed,
+      ...searches.filter((item) => item.toLowerCase() !== trimmed.toLowerCase()),
+    ].slice(0, 50);
     try {
-      localStorage.setItem('salo_recent_searches', JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify(next));
     } catch {
       // Ignore storage errors
     }
     return next;
+  },
+
+  removeRecentSearch(query, userId = null) {
+    const target = String(query || '').trim().toLowerCase();
+    const key = userId ? `salo_recent_searches_${userId}` : 'salo_recent_searches_guest';
+    const next = this.getRecentSearches(userId).filter((item) => item.toLowerCase() !== target);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+    return next;
+  },
+
+  clearRecentSearches(userId = null) {
+    const key = userId ? `salo_recent_searches_${userId}` : 'salo_recent_searches_guest';
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Ignore storage errors
+    }
+    return [];
   },
 
   // Checkout & Orders (backed by /api/customer/checkout and /api/customer/orders)

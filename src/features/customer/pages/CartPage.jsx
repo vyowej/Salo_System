@@ -647,32 +647,6 @@ export default function CartPage() {
         </div>
       </div>
 
-      {/* Mobile Sticky Bottom Checkout Bar */}
-      <div className="salo-cart-mobile-checkout-bar">
-        <div className="salo-cart-mobile-total">
-          <span>Total</span>
-          <strong>
-            ₱{enrichedSubOrders
-              .reduce((sum, s) => sum + Number(s.subtotal || 0) + Number(s.deliveryFee || 0), 0)
-              .toLocaleString()}
-          </strong>
-        </div>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={isCheckoutBlocked}
-          onClick={() => {
-            if (isCheckoutBlocked) {
-              scrollToProblem();
-              return;
-            }
-            navigate('/customer/checkout');
-          }}
-        >
-          {isCheckoutBlocked ? 'Select Addresses' : 'Checkout →'}
-        </Button>
-      </div>
-
       {/* Confirmation Modal: Switch back to Single Address Mode */}
       {switchModeModal.isOpen && (
         <div className="salo-cart-modal-backdrop" onClick={() => setSwitchModeModal({ isOpen: false, restaurantId: null, targetAddress: null })}>

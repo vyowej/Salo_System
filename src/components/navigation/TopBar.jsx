@@ -23,6 +23,7 @@ export default function TopBar({
   title,
   children,
   showThemeToggle = true,
+  showMobileBrand = true,
   profileButton,
 }) {
   const { pathname } = useLocation();
@@ -47,7 +48,7 @@ export default function TopBar({
           </button>
         )}
 
-        {!mobileMenuOpen && (
+        {showMobileBrand && !mobileMenuOpen && (
           <span className="topbar-mobile-brand" aria-hidden="true">
             <BrandMark size="sm" showText={false} />
           </span>

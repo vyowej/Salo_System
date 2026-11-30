@@ -33,6 +33,7 @@ const AddressesPage = lazy(() => import('./features/customer/pages/AddressesPage
 const ProfilePage = lazy(() => import('./features/customer/pages/ProfilePage'));
 const CustomerSettingsPage = lazy(() => import('./features/customer/pages/CustomerSettingsPage'));
 const PartnerApplicationPage = lazy(() => import('./features/customer/pages/PartnerApplicationPage'));
+const SearchPage = lazy(() => import('./features/customer/pages/SearchPage'));
 const InvitationsInboxPage = lazy(() => import('./features/customer/pages/InvitationsInboxPage'));
 const BusinessApplicationPage = lazy(() => import('./pages/BusinessApplication/BusinessApplicationPage'));
 const BusinessApplicationStatusPage = lazy(() => import('./pages/BusinessApplication/BusinessApplicationStatusPage'));
@@ -380,6 +381,8 @@ function AppShell() {
           <Route element={<ProtectedRoute><Outlet /></ProtectedRoute>}>
             <Route path="/customer" element={<CustomerDashboard />} />
             <Route path="/customer/restaurants" element={<CustomerDashboard />} />
+            <Route path="/customer/search" element={<SearchPage />} />
+            <Route path="/customer/search/history" element={<SearchPage historyMode />} />
             <Route path="/customer/restaurants/:id" element={<RestaurantDetailPage />} />
             <Route path="/customer/cart" element={<CartPage />} />
             <Route path="/customer/checkout" element={<CheckoutPage />} />

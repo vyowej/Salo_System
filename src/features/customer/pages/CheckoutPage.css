@@ -1,0 +1,136 @@
+/* SALO — Checkout Page Responsive Styles */
+
+.salo-checkout-page {
+  width: 100%;
+  max-width: 1120px;
+  min-width: 0;
+}
+
+.salo-checkout-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: var(--space-8);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+}
+
+.salo-checkout-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.salo-checkout-summary-card {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-4));
+  min-width: 0;
+}
+
+.salo-checkout-promo-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.salo-checkout-promo-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.salo-checkout-promo-row .btn {
+  flex-shrink: 0;
+}
+
+.salo-checkout-main *,
+.salo-checkout-summary-card * {
+  min-width: 0;
+}
+
+.salo-checkout-main p,
+.salo-checkout-main span,
+.salo-checkout-summary-card p,
+.salo-checkout-summary-card span {
+  overflow-wrap: anywhere;
+}
+
+.salo-checkout-suborder-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.salo-checkout-contact-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.salo-checkout-footer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-secondary);
+  font-size: var(--font-size-xs);
+}
+
+@media (max-width: 1023px) {
+  .salo-checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .salo-checkout-summary-card {
+    position: static;
+    top: auto;
+    padding: var(--space-5);
+  }
+}
+
+@media (max-width: 767px) {
+  .salo-checkout-page {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+
+  .salo-checkout-layout {
+    gap: var(--space-5);
+  }
+
+  .salo-checkout-main {
+    gap: var(--space-5);
+  }
+
+  .salo-checkout-summary-card {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .salo-checkout-main label,
+  .salo-checkout-summary-card .btn {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 359px) {
+  .salo-checkout-promo-row {
+    flex-direction: column;
+  }
+
+  .salo-checkout-promo-row .btn {
+    width: 100%;
+  }
+}

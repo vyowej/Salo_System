@@ -80,3 +80,9 @@ Defined in `src/styles/variables.css` and `src/styles/responsive.css` (mobile-fi
 2. Always include `min-width: 0` on flex and grid children that contain text, inputs, or tables.
 3. Use `minmax(min(100%, <min-px>), 1fr)` instead of `minmax(<min-px>, 1fr)` for `auto-fill` / `auto-fit` card grids so `320px` viewports never overflow.
 4. Keep `html, body { max-width: 100%; overflow-x: hidden; }` as a safety net only — always fix the offending child element's width.
+
+
+## Customer Mobile UX Conventions (Updated)
+- **Checkout (`src/features/customer/pages/CheckoutPage.css`)**: `.salo-checkout-layout` stacks into a single column (`minmax(0, 1fr)`) below `1024px` (Delivery & Fulfillment Allocations first, Payment Summary below) and uses `minmax(0, 1.2fr) minmax(0, 0.8fr)` on desktop (`>= 1024px`).
+- **Multi-Cart (`src/features/customer/pages/CartPage.jsx`)**: Uses the single Consolidated Summary card + checkout button without a duplicate mobile sticky checkout bar, keeping `.customer-mobile-nav` unobstructed.
+- **Customer TopBar & Search (`src/layouts/CustomerLayout.jsx`, `src/features/customer/pages/SearchPage.jsx`)**: Passes `showMobileBrand={false}` to `TopBar` to avoid duplicate SALO branding on mobile, and routes mobile search triggers to the dedicated `/customer/search` and `/customer/search/history` pages with user-scoped search history.

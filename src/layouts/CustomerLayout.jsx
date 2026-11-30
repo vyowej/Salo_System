@@ -55,7 +55,6 @@ export default function CustomerLayout({ children }) {
 
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
 
@@ -69,7 +68,7 @@ export default function CustomerLayout({ children }) {
     setDefaultAddress: setDefaultAddressApi,
   } = useAddresses();
   const [searchQuery, setSearchQuery] = useState(() => new URLSearchParams(location.search).get('q') || '');
-  const [recentSearches, setRecentSearches] = useState(() => customerService.getRecentSearches());
+  const [recentSearches, setRecentSearches] = useState(() => customerService.getRecentSearches(user?.id));
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [addressMenuOpen, setAddressMenuOpen] = useState(false);
 
@@ -79,8 +78,8 @@ export default function CustomerLayout({ children }) {
   }, [location.search]);
 
   useEffect(() => {
-    setRecentSearches(customerService.getRecentSearches());
-  }, [location.pathname]);
+    setRecentSearches(customerService.getRecentSearches(user?.id));
+  }, [location.pathname, user?.id]);
 
   useEffect(() => {
     const syncAttentionState = () => {
@@ -186,18 +185,18 @@ export default function CustomerLayout({ children }) {
     setShowSearchSuggestions(false);
 
     if (trimmed) {
-      customerService.saveRecentSearch(trimmed);
-      setRecentSearches(customerService.getRecentSearches());
+      customerService.saveRecentSearch(trimmed, user?.id);
+      setRecentSearches(customerService.getRecentSearches(user?.id));
     }
 
-    const target = `/customer${trimmed ? `?q=${encodeURIComponent(trimmed)}` : ''}`;
-    if (location.pathname !== target) {
+    const target = `/customer/search${trimmed ? `?q=${encodeURIComponent(trimmed)}` : ''}`;
+    if (`${location.pathname}${location.search}` !== target) {
       navigate(target);
     }
   };
 
   const topbarSearch = (
-    <div className={`customer-topbar-controls ${mobileSearchOpen ? 'search-expanded' : ''}`}>
+    <div className="customer-topbar-controls">
       <div className="customer-topbar-location-group">
         <div className="customer-topbar-address-selector">
           <button
@@ -272,19 +271,12 @@ export default function CustomerLayout({ children }) {
       <button
         type="button"
         className="customer-mobile-search-trigger"
-        onClick={() => setMobileSearchOpen((v) => !v)}
-        aria-label={mobileSearchOpen ? 'Close search' : 'Open search'}
-        aria-expanded={mobileSearchOpen}
+        onClick={() => navigate('/customer/search')}
+        aria-label="Search restaurants, dishes, cuisines"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          {mobileSearchOpen ? (
-            <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
-          ) : (
-            <>
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </>
-          )}
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
         </svg>
       </button>
 
@@ -316,7 +308,7 @@ export default function CustomerLayout({ children }) {
 
         {showSearchSuggestions && recentSearches.length > 0 && (
           <div className="customer-topbar-search-suggestions" role="listbox" aria-label="Recent searches">
-            {recentSearches.map((item) => (
+            {recentSearches.slice(0, 5).map((item) => (
               <button
                 key={item}
                 type="button"
@@ -415,6 +407,7 @@ export default function CustomerLayout({ children }) {
           roleLabel={ROLE_META.customer.label}
           roleTone={ROLE_META.customer.tone}
           showThemeToggle
+          showMobileBrand={false}
           search={topbarSearch}
           profileButton={(
             <ProfileMenu

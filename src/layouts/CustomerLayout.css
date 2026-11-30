@@ -373,10 +373,6 @@
     display: none;
     flex: 1 0 100%;
   }
-
-  .customer-topbar-controls.search-expanded .customer-topbar-search {
-    display: flex;
-  }
 }
 
 .customer-sidebar-partner-links {
@@ -496,10 +492,6 @@
     gap: var(--space-1);
   }
 
-  .customer-shell .customer-topbar-controls.search-expanded {
-    flex-wrap: wrap;
-  }
-
   .customer-shell .customer-topbar-address-button {
     padding: 0 var(--space-2);
   }
@@ -509,7 +501,7 @@
   }
 
   .customer-shell .customer-topbar-address-value {
-    max-width: 110px;
+    max-width: 160px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

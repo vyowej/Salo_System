@@ -56,6 +56,8 @@ export const ROLE_META = {
 export const TOPBAR_PAGE_TITLES = {
   '/customer': 'Explore & Feed',
   '/customer/restaurants': 'All Restaurants',
+  '/customer/search': 'Search',
+  '/customer/search/history': 'Search History',
   '/customer/cart': 'Multi-Cart',
   '/customer/checkout': 'Checkout',
   '/customer/orders': 'My Orders',
