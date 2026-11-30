@@ -134,6 +134,10 @@
   --radius-full: 9999px;
 
   /* ── Layout ───────────────────────────────────────────── */
+  --bp-xs:                   480px;
+  --bp-sm:                   768px;
+  --bp-md:                   1024px;
+  --bp-lg:                   1280px;
   --topbar-height:           64px;
   --navbar-height:           var(--topbar-height);
   --sidebar-width:           240px;

@@ -1,38 +1,46 @@
 /* ============================================================
-   SALO — Responsive Breakpoints
-   Mobile-first approach.
+   SALO — Responsive Breakpoints (Single Source of Truth)
+   Canonical breakpoints: 480px | 768px | 1024px | 1280px
+   Mobile-first approach:
+     - Base:         320px – 479px  (small phones)
+     - >= 480px:     480px – 767px  (large phones / landscape)
+     - >= 768px:     768px – 1023px (tablets)
+     - >= 1024px:    1024px – 1279px (laptops / small desktops)
+     - >= 1280px:    1280px+        (desktops)
    ============================================================ */
 
-/* ── Mobile: up to 575px (default base styles) ───────── */
-
-/* ── Large mobile / small tablet ────────────────────── */
-@media (min-width: 576px) {
+/* ── Large mobile: 480px+ ──────────────────────────────── */
+@media (min-width: 480px) {
   .container {
-    padding: 0 var(--space-8);
+    padding: 0 var(--space-6);
   }
 }
 
 /* ── Tablet: 768px – 1023px ──────────────────────────── */
 @media (min-width: 768px) {
-  .grid-cols-2  { grid-template-columns: repeat(2, 1fr); }
-  .grid-cols-3  { grid-template-columns: repeat(2, 1fr); }
-  .grid-cols-4  { grid-template-columns: repeat(2, 1fr); }
-  .stat-grid    { grid-template-columns: repeat(2, 1fr); }
+  .container {
+    padding: 0 var(--space-8);
+  }
+
+  .grid-cols-2  { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-cols-3  { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-cols-4  { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat-grid    { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ── Desktop: 1024px+ ────────────────────────────────── */
+/* ── Laptop / Small Desktop: 1024px+ ─────────────────── */
 @media (min-width: 1024px) {
-  .grid-cols-3  { grid-template-columns: repeat(3, 1fr); }
-  .grid-cols-4  { grid-template-columns: repeat(4, 1fr); }
-  .stat-grid    { grid-template-columns: repeat(4, 1fr); }
+  .grid-cols-3  { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-cols-4  { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat-grid    { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
   .layout-with-aside {
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: minmax(0, 1fr) 320px;
   }
 }
 
-/* ── Large desktop: 1440px+ ──────────────────────────── */
-@media (min-width: 1440px) {
+/* ── Desktop: 1280px+ ────────────────────────────────── */
+@media (min-width: 1280px) {
   .container {
     padding: 0 var(--space-10);
   }
@@ -41,8 +49,8 @@
   }
 }
 
-/* ── Responsive sidebar behavior ─────────────────────── */
-@media (max-width: 1023px) {
+/* ── Mobile (< 768px): off-canvas sidebar drawer ───────── */
+@media (max-width: 767px) {
   .dashboard-sidebar {
     transform: translateX(-100%);
     transition:
@@ -61,43 +69,45 @@
   }
 
   .layout-with-aside {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
-}
 
-/* ── Responsive grid collapse ────────────────────────── */
-@media (max-width: 767px) {
   .grid-cols-2,
   .grid-cols-3,
   .grid-cols-4 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .stat-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .page-header-row {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
   }
 
   .dashboard-content {
-    padding: var(--space-6) var(--space-4);
+    padding: var(--space-5) var(--space-4);
   }
 
   .auth-panel {
-    padding: var(--space-8) var(--space-6);
+    padding: var(--space-6) var(--space-5);
   }
 }
 
+/* ── Small Mobile (< 480px) ────────────────────────────── */
 @media (max-width: 479px) {
+  .container {
+    padding: 0 var(--space-4);
+  }
+
   .stat-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .dashboard-topbar {
-    padding: 0 var(--space-4);
+    padding: 0 var(--space-3);
   }
 }
 
