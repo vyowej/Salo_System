@@ -1,7 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useId } from 'react';
 import locationApiService from '../../services/locationApiService';
 import SearchableLocationInput from './SearchableLocationInput';
 import { mergeLegacyStreetLine } from '../../utils/addressFormatter';
+import { scrollFieldIntoView } from '../../hooks/useAnchoredDropdown';
 import './PhilippineAddressFields.css';
 
 /**
@@ -23,6 +24,7 @@ export default function PhilippineAddressFields({
   requireCity = true,
   disabled = false,
 }) {
+  const fieldUid = useId();
   const province = value.province || '';
   const city = value.city || '';
   const barangay = value.barangay || '';
@@ -110,12 +112,14 @@ export default function PhilippineAddressFields({
               </label>
               <input
                 id="salo-ph-street"
+                name={`salo_street_${fieldUid}`}
                 type="text"
                 autoComplete="off"
                 className={`salo-ph-input ${errors.street ? 'is-error' : ''}`}
                 value={mergeLegacyStreetLine(value)}
                 placeholder="e.g. 123 Rizal Street"
                 disabled={disabled}
+                onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                 onChange={(e) => update({ street: e.target.value, houseNumber: '', buildingName: '' })}
               />
               {errors.street && <span className="salo-ph-error">{errors.street}</span>}
@@ -127,6 +131,7 @@ export default function PhilippineAddressFields({
               </label>
               <input
                 id="salo-ph-postal"
+                name={`salo_postal_${fieldUid}`}
                 type="text"
                 autoComplete="off"
                 inputMode="numeric"
@@ -135,6 +140,7 @@ export default function PhilippineAddressFields({
                 value={value.postalCode || ''}
                 placeholder="4-digit ZIP (e.g. 9000)"
                 disabled={disabled}
+                onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                 onChange={(e) => update({ postalCode: e.target.value.replace(/\D/g, '').slice(0, 4) })}
               />
               {errors.postalCode && <span className="salo-ph-error">{errors.postalCode}</span>}
@@ -146,12 +152,14 @@ export default function PhilippineAddressFields({
               </label>
               <input
                 id="salo-ph-details"
+                name={`salo_landmark_${fieldUid}`}
                 type="text"
                 autoComplete="off"
                 className="salo-ph-input"
                 value={value.notes ?? value.landmark ?? ''}
                 placeholder="e.g. near red gate / church"
                 disabled={disabled}
+                onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
                 onChange={(e) => update({ notes: e.target.value, landmark: e.target.value })}
               />
             </div>

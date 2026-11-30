@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   geocodeAddress,
   reverseGeocode,
@@ -8,6 +9,7 @@ import CurrentLocationButton from './CurrentLocationButton';
 import PhilippineAddressFields from './PhilippineAddressFields';
 import SharedMap from './SharedMap';
 import { formatFormalAddress, mergeLegacyStreetLine } from '../../utils/addressFormatter';
+import { scrollFieldIntoView, useAnchoredDropdown } from '../../hooks/useAnchoredDropdown';
 import './LocationPicker.css';
 
 const DEFAULT_CENTER = { lat: 14.5995, lng: 120.9842 }; // Manila, Philippines
@@ -27,6 +29,38 @@ export default function LocationPicker({
   const [searching, setSearching] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null); // { type, text }
   const [reverseLoading, setReverseLoading] = useState(false);
+
+  const searchWrapRef = useRef(null);
+  const searchListRef = useRef(null);
+  const searchUid = useId();
+  const isResultsOpen = searchResults.length > 0 || searching;
+  const searchDropdownStyle = useAnchoredDropdown({
+    open: isResultsOpen,
+    anchorRef: searchWrapRef,
+    itemCount: searchResults.length,
+  });
+
+  useEffect(() => {
+    if (!isResultsOpen) return undefined;
+    const handleOutside = (e) => {
+      if (!searchWrapRef.current?.contains(e.target) && !searchListRef.current?.contains(e.target)) {
+        setSearchResults([]);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setSearchResults([]);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [isResultsOpen]);
 
   const latestValueRef = useRef(value);
   useEffect(() => {
@@ -224,42 +258,58 @@ export default function LocationPicker({
     <div className="salo-loc-picker">
       {/* Search + Use My Current Location */}
       <div className="salo-loc-toolbar">
-        <div className="salo-loc-search-wrap">
+        <div className="salo-loc-search-wrap" ref={searchWrapRef}>
           <input
             type="text"
+            name={`salo_place_search_${searchUid}`}
             autoComplete="off"
             className="salo-loc-search-input"
             value={searchQuery}
             placeholder="Search street, barangay, or nearby landmark in the Philippines…"
             aria-label="Search address or landmark"
+            aria-expanded={isResultsOpen}
+            aria-controls={`salo-loc-results-${searchUid}`}
+            onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
                 handleManualGeocodeSearch();
+              } else if (e.key === 'Escape') {
+                setSearchResults([]);
               }
             }}
           />
-          {(searchResults.length > 0 || searching) && (
-            <ul className="salo-loc-search-results" role="listbox">
+          {isResultsOpen && searchDropdownStyle && typeof document !== 'undefined' && createPortal(
+            <ul
+              ref={searchListRef}
+              id={`salo-loc-results-${searchUid}`}
+              className="salo-loc-search-results salo-loc-search-results--portal"
+              role="listbox"
+              style={searchDropdownStyle}
+            >
               {searching && (
                 <li className="salo-loc-search-item">
                   <span>Searching places…</span>
                 </li>
               )}
               {searchResults.map((item, idx) => (
-                <li key={item.placeId || idx}>
+                <li key={item.placeId || idx} role="option">
                   <button
                     type="button"
                     className="salo-loc-search-item"
-                    onClick={() => handleSelectPlace(item)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      handleSelectPlace(item);
+                    }}
                   >
                     <strong>{item.mainText || item.description}</strong>
                     {item.secondaryText && <span>{item.secondaryText}</span>}
                   </button>
                 </li>
               ))}
-            </ul>
+            </ul>,
+            document.body
           )}
         </div>
 

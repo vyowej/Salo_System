@@ -34,6 +34,17 @@ body {
   }
 }
 
+/* Override browser :-webkit-autofill bluish tint across inputs */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-primary, #ffffff) inset !important;
+  -webkit-text-fill-color: var(--text-primary, #1f1b16) !important;
+  transition: background-color 9999s ease-out 0s;
+}
+
 /* ── Focus styles ────────────────────────────────────── */
 :focus-visible {
   outline: 2px solid var(--accent);

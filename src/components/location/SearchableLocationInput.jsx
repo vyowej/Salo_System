@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { scrollFieldIntoView, useAnchoredDropdown } from '../../hooks/useAnchoredDropdown';
 
 /**
  * Searchable combobox input for Philippine administrative locations.
@@ -19,20 +21,35 @@ export default function SearchableLocationInput({
   const inputId = useId();
   const listId = useId();
   const wrapRef = useRef(null);
+  const inputWrapRef = useRef(null);
+  const listRef = useRef(null);
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [activeIndex, setActiveIndex] = useState(-1);
 
+  const dropdownStyle = useAnchoredDropdown({
+    open: open && !disabled,
+    anchorRef: inputWrapRef,
+    itemCount: suggestions.length,
+  });
+
   useEffect(() => {
     const handleOutside = (event) => {
-      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
+      const inWrap = wrapRef.current?.contains(event.target);
+      const inList = listRef.current?.contains(event.target);
+      if (!inWrap && !inList) {
         setOpen(false);
+        setActiveIndex(-1);
       }
     };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
   }, []);
 
   useEffect(() => {
@@ -95,9 +112,10 @@ export default function SearchableLocationInput({
         {label}
         {required && <span className="salo-ph-required">*</span>}
       </label>
-      <div className="salo-ph-input-wrap">
+      <div className="salo-ph-input-wrap" ref={inputWrapRef}>
         <input
           id={inputId}
+          name={`salo_loc_${inputId}`}
           type="text"
           role="combobox"
           aria-expanded={open}
@@ -108,7 +126,10 @@ export default function SearchableLocationInput({
           placeholder={placeholder}
           disabled={disabled}
           autoComplete="off"
-          onFocus={() => setOpen(true)}
+          onFocus={(e) => {
+            setOpen(true);
+            scrollFieldIntoView(e.currentTarget);
+          }}
           onChange={(e) => {
             onChangeText?.(e.target.value);
             setOpen(true);
@@ -130,8 +151,14 @@ export default function SearchableLocationInput({
           </button>
         )}
 
-        {open && !disabled && (
-          <ul id={listId} role="listbox" className="salo-ph-suggestions">
+        {open && !disabled && dropdownStyle && typeof document !== 'undefined' && createPortal(
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            className="salo-ph-suggestions salo-ph-suggestions--portal"
+            style={dropdownStyle}
+          >
             {loading ? (
               <li className="salo-ph-suggestion-empty">Searching…</li>
             ) : suggestions.length === 0 ? (
@@ -157,7 +184,8 @@ export default function SearchableLocationInput({
                 );
               })
             )}
-          </ul>
+          </ul>,
+          document.body
         )}
       </div>
 

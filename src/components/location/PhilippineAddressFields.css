@@ -78,6 +78,14 @@
   box-shadow: 0 0 0 3px rgba(217, 78, 40, 0.14);
 }
 
+.salo-ph-input:-webkit-autofill,
+.salo-ph-input:-webkit-autofill:hover,
+.salo-ph-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-primary, #ffffff) inset !important;
+  -webkit-text-fill-color: var(--text-primary, #1f1b16) !important;
+  transition: background-color 9999s ease-out 0s;
+}
+
 .salo-ph-input:disabled {
   background: var(--bg-subtle, #f6f4f0);
   cursor: not-allowed;
@@ -145,6 +153,25 @@
   padding: 8px 10px;
   font-size: var(--font-size-xs, 0.8125rem);
   color: var(--text-muted, #8b8378);
+}
+
+@media (max-width: 767px) {
+  .salo-ph-clear-btn {
+    min-width: 44px;
+    min-height: 44px;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .salo-ph-input {
+    padding-right: 44px;
+  }
+
+  .salo-ph-suggestion-item {
+    min-height: 44px;
+  }
 }
 
 .salo-ph-error {

@@ -33,6 +33,14 @@
   box-shadow: 0 0 0 3px rgba(217, 78, 40, 0.14);
 }
 
+.salo-loc-search-input:-webkit-autofill,
+.salo-loc-search-input:-webkit-autofill:hover,
+.salo-loc-search-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface-primary, #ffffff) inset !important;
+  -webkit-text-fill-color: var(--text-primary, #1f1b16) !important;
+  transition: background-color 9999s ease-out 0s;
+}
+
 .salo-loc-search-results {
   position: absolute;
   top: calc(100% + 4px);
@@ -52,6 +60,7 @@
 
 .salo-loc-search-item {
   width: 100%;
+  min-height: 44px;
   text-align: left;
   border: none;
   background: transparent;

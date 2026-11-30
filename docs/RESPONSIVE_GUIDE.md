@@ -69,6 +69,10 @@ Defined in `src/styles/variables.css` and `src/styles/responsive.css` (mobile-fi
   - Below `768px`, `.salo-cart-layout` collapses from 2 columns (`1.25fr 0.75fr`) to a single vertical column with clear card separation, `overflow-wrap: anywhere` on restaurant/item names, `44px` stepper/remove targets, and a sticky mobile bottom checkout bar (`.salo-cart-mobile-checkout-bar`) positioned above the `72px` bottom navbar.
 - **Mobile Auth (`LandingPage.css`, `AuthLayout.css`)**:
   - Below `768px`, Sign in, Create account, Forgot password, and Reset password render over a full-screen food-photo background with dark gradient overlay, centered `BrandMark` + tagline above, and a centered rounded card (`max-width: 420px`) inside a `100dvh` scrollable container.
+- **Anchored Suggestion Dropdowns (`useAnchoredDropdown.js`, `SearchableLocationInput.jsx`, `LocationPicker.jsx`, `PhilippineAddressFields.jsx`)**:
+  - **Positioning**: Suggestion lists render via `createPortal(..., document.body)` with `position: fixed; z-index: 1200;` computed from `anchorRef.current.getBoundingClientRect()` so modal `overflow-y: auto` containers never clip them.
+  - **Collision / Flip**: When `spaceBelow < 160px` and `spaceAbove > spaceBelow` (e.g. mobile keyboard open or near a sticky modal footer), the dropdown flips above the input (`bottom: window.innerHeight - rect.top + 4`), capped at `45%` of `visualViewport.height` with internal scroll. Positions recompute on capture-phase `scroll`, `window.resize`, and `visualViewport` `resize`/`scroll`.
+  - **Keyboard & Autofill**: Focused fields call `scrollIntoView({ block: 'center' })` after `120ms`; comboboxes support `ArrowUp`/`ArrowDown`/`Enter`/`Escape` with `role="listbox"`/`role="option"`, `aria-expanded`, and `aria-controls`; address inputs use unique `name` attributes + `autoComplete="off"` + global `:-webkit-autofill` inset shadow overrides to prevent misaligned native autofill popups and bluish backgrounds.
 
 ## 6. How to Avoid Reintroducing Horizontal Overflow
 
