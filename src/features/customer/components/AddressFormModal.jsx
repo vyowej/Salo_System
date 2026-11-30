@@ -312,6 +312,7 @@ export function CustomerAddressForm({
           <input
             id={`${formId}-custom-label`}
             type="text"
+            autoComplete="off"
             className={`salo-form-input ${errors.customLabel ? 'is-invalid' : ''}`}
             placeholder="e.g. Grandma's House, Studio, Beach Condo"
             value={formData.customLabel}

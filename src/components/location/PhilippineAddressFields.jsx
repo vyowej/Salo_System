@@ -111,6 +111,7 @@ export default function PhilippineAddressFields({
               <input
                 id="salo-ph-street"
                 type="text"
+                autoComplete="off"
                 className={`salo-ph-input ${errors.street ? 'is-error' : ''}`}
                 value={mergeLegacyStreetLine(value)}
                 placeholder="e.g. 123 Rizal Street"
@@ -127,6 +128,7 @@ export default function PhilippineAddressFields({
               <input
                 id="salo-ph-postal"
                 type="text"
+                autoComplete="off"
                 inputMode="numeric"
                 maxLength={4}
                 className={`salo-ph-input ${errors.postalCode ? 'is-error' : ''}`}
@@ -145,6 +147,7 @@ export default function PhilippineAddressFields({
               <input
                 id="salo-ph-details"
                 type="text"
+                autoComplete="off"
                 className="salo-ph-input"
                 value={value.notes ?? value.landmark ?? ''}
                 placeholder="e.g. near red gate / church"

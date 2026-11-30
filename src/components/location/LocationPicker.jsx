@@ -227,6 +227,7 @@ export default function LocationPicker({
         <div className="salo-loc-search-wrap">
           <input
             type="text"
+            autoComplete="off"
             className="salo-loc-search-input"
             value={searchQuery}
             placeholder="Search street, barangay, or nearby landmark in the Philippines…"

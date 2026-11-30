@@ -129,37 +129,37 @@ export default function SearchableLocationInput({
             ✕
           </button>
         )}
-      </div>
 
-      {open && !disabled && (
-        <ul id={listId} role="listbox" className="salo-ph-suggestions">
-          {loading ? (
-            <li className="salo-ph-suggestion-empty">Searching…</li>
-          ) : suggestions.length === 0 ? (
-            <li className="salo-ph-suggestion-empty">
-              No matching suggestions. You can keep typing to enter manually.
-            </li>
-          ) : (
-            suggestions.map((item, idx) => {
-              const name = typeof item === 'string' ? item : item.name;
-              return (
-                <li key={`${name}-${idx}`} role="option" aria-selected={idx === activeIndex}>
-                  <button
-                    type="button"
-                    className={`salo-ph-suggestion-item ${idx === activeIndex ? 'is-active' : ''}`}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      handleChoose(item);
-                    }}
-                  >
-                    <span>{name}</span>
-                  </button>
-                </li>
-              );
-            })
-          )}
-        </ul>
-      )}
+        {open && !disabled && (
+          <ul id={listId} role="listbox" className="salo-ph-suggestions">
+            {loading ? (
+              <li className="salo-ph-suggestion-empty">Searching…</li>
+            ) : suggestions.length === 0 ? (
+              <li className="salo-ph-suggestion-empty">
+                No matching suggestions. You can keep typing to enter manually.
+              </li>
+            ) : (
+              suggestions.map((item, idx) => {
+                const name = typeof item === 'string' ? item : item.name;
+                return (
+                  <li key={`${name}-${idx}`} role="option" aria-selected={idx === activeIndex}>
+                    <button
+                      type="button"
+                      className={`salo-ph-suggestion-item ${idx === activeIndex ? 'is-active' : ''}`}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleChoose(item);
+                      }}
+                    >
+                      <span>{name}</span>
+                    </button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        )}
+      </div>
 
       {error ? (
         <span className="salo-ph-error">{error}</span>
