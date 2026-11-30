@@ -834,7 +834,7 @@
 
 .customer-restaurant-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--customer-restaurant-card-min-width, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--customer-restaurant-card-min-width, 300px)), 1fr));
   gap: var(--space-5);
 }
 

@@ -6,6 +6,7 @@
 
 .business-app-page {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg-secondary, #f8f9fa);
   color: var(--text-primary, #171717);
   display: flex;
@@ -409,8 +410,14 @@
 /* Branding uploads */
 .branding-upload-grid {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 180px minmax(0, 1fr);
   gap: var(--space-4, 16px);
+}
+
+@media (max-width: 767px) {
+  .branding-upload-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .branding-item-card {

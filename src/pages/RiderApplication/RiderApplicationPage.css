@@ -9,6 +9,7 @@
 /* Page Container */
 .rider-app-page {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg-secondary, #f8f9fa);
   color: var(--text-primary, #171717);
   display: flex;

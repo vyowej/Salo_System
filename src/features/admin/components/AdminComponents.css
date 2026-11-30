@@ -198,5 +198,24 @@
 @media (max-width: 767px) {
   .admin-data-table-wrap { border-radius: var(--radius-md); }
   .admin-page-header__actions { width: 100%; }
-  .admin-detail-drawer__panel { padding: var(--space-4); }
+  .admin-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+  .admin-tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .admin-detail-drawer {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .admin-detail-drawer__panel {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding: var(--space-4);
+  }
 }
