@@ -374,7 +374,7 @@ test('LandingPage tab switch & showcase carousel: accessibility, pause on hover/
       ),
     );
     assert.match(registerRouteHtml, /salo-auth-switch-indicator is-register/);
-    assert.match(registerRouteHtml, /Create your account/);
+    assert.match(registerRouteHtml, /Sign up/);
     assert.match(registerRouteHtml, /id="register-middle-initial"/);
   } finally {
     await server.close();

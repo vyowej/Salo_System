@@ -148,7 +148,7 @@ export default function RegisterPage({ embedded = false, onSwitch }) {
   const content = (
     <>
       <div className="auth-header">
-        <h1 className="auth-title">Create your account</h1>
+        <h1 className="auth-title">Sign up</h1>
         <p className="auth-subtitle">Join SALO to order food, reserve tables, and gather with family</p>
       </div>
 
@@ -312,7 +312,7 @@ export default function RegisterPage({ embedded = false, onSwitch }) {
           loading={loading}
           style={{ marginTop: 'var(--space-2)' }}
         >
-          Create Account
+          Sign Up
         </Button>
       </form>
 
@@ -339,7 +339,7 @@ export default function RegisterPage({ embedded = false, onSwitch }) {
       subheading="Order from multiple kitchens, reserve tables, and gather over great meals."
       imageSrc="/images/auth/login-food.png"
       imageAlt="Traditional Filipino Feast"
-      badgeText="Create Your Account"
+      badgeText="Sign Up"
     >
       {content}
     </AuthLayout>

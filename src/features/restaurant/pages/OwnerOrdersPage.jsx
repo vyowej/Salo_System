@@ -288,7 +288,7 @@ export default function OwnerOrdersPage() {
                   color: 'inherit', textAlign: 'left', cursor: 'pointer',
                 }}>
                   <span>
-                    <strong style={{ fontFamily: 'monospace' }}>{order.orderReference || order.id}</strong>
+                    <strong style={{ fontFamily: 'var(--font-body)' }}>{order.orderReference || order.id}</strong>
                     {order.orderReference && <small style={{ display: 'block', color: 'var(--text-muted)' }}>Sub-order #{order.id}</small>}
                     <small style={{ display: 'block', color: 'var(--text-muted)', marginTop: 3 }}>{formatDateTime(order.createdAt)}</small>
                   </span>

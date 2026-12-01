@@ -283,8 +283,6 @@
 /* ── Month Calendar Matrix ───────────────────────────────────────── */
 .customer-month-card {
   width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
   background: var(--surface-primary, #ffffff);
   border: 1px solid var(--border-primary, #e2e8f0);
   border-radius: 16px;
@@ -313,7 +311,7 @@
 
 .customer-month-cell {
   min-width: 0;
-  min-height: 62px;
+  min-height: clamp(46px, 6vw, 84px);
   background: var(--surface-primary, #ffffff);
   padding: 6px 8px;
   display: flex;
@@ -621,6 +619,32 @@
   border-color: var(--border-hover, #cbd5e1);
 }
 
+.customer-res-card--compact {
+  padding: var(--space-4) var(--space-5);
+}
+
+.customer-res-card__compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.customer-res-card__compact-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.customer-res-card__avatar--sm {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+
 .customer-res-card__header {
   display: flex;
   align-items: flex-start;
@@ -692,7 +716,7 @@
   background: var(--surface-secondary, #f1f5f9);
   border: 1px solid var(--border-primary, #e2e8f0);
   border-radius: var(--radius-sm, 6px);
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-body);
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -834,12 +858,29 @@
 
 @media (max-width: 768px) {
   .customer-res-header {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
   }
   .customer-cal-nav {
     flex-direction: column;
     align-items: stretch;
+    gap: var(--space-3);
+    padding: 12px 14px;
+  }
+  .customer-cal-nav__view-switcher {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .customer-cal-nav__view-btn {
+    justify-content: center;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .customer-cal-legend {
+    gap: 8px 12px;
+    padding: 10px 14px;
+    font-size: 11px;
   }
   .customer-month-header {
     font-size: 10px;
@@ -852,11 +893,37 @@
   .customer-res-card__details {
     grid-template-columns: 1fr;
   }
+  .customer-res-card--compact {
+    padding: 12px 14px;
+  }
+  .customer-res-card__compact-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 
 @media (max-width: 480px) {
   .customer-res-metrics {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .customer-res-metric-card {
+    padding: 10px 12px;
+    gap: 10px;
+    border-radius: 12px;
+  }
+  .customer-res-metric-card__icon-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .customer-res-metric-card__label {
+    font-size: 10px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .customer-res-metric-card__count {
+    font-size: 1.35rem;
   }
   .customer-month-cell {
     min-height: 40px;

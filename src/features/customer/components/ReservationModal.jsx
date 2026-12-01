@@ -649,7 +649,7 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
 
           <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-5)' }}>
             Booking Reference:{' '}
-            <strong style={{ color: 'var(--accent)', fontFamily: 'monospace' }}>
+            <strong style={{ color: 'var(--accent)', fontFamily: 'var(--font-body)' }}>
               {confirmedReservation.reference || `#${confirmedReservation.id}`}
             </strong>
           </p>

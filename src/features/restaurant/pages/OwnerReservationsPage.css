@@ -476,8 +476,6 @@
 
 .owner-month-grid-card {
   width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
   background: var(--surface-primary, #ffffff);
   border: 1px solid var(--border-primary, #e5e7eb);
   border-radius: var(--card-radius, 16px);
@@ -511,7 +509,7 @@
 
 .owner-month-cell {
   min-width: 0;
-  min-height: 62px;
+  min-height: clamp(48px, 6vw, 84px);
   background: var(--surface-primary, #ffffff);
   padding: 6px 8px;
   display: flex;

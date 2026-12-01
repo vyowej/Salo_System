@@ -8,7 +8,6 @@ import Badge from '../../../components/common/Badge';
 import { StateView } from '../../../components/feedback';
 import { formatDateTimeManila, formatPeso, formatShortOrderId } from '../../../utils/format';
 import {
-  buildOrderTimelineSteps,
   formatOrderStatusText,
   formatPaymentStatusLabel,
 } from '../utils/orderTimeline';
@@ -342,35 +341,6 @@ export default function OrdersPage() {
                     {formatDateTimeManila(order.createdAt)} · {order.fulfillmentSummary} · Payment: {formatPaymentStatusLabel(order.paymentStatus)}
                     {order.riderFirstName ? ` · Rider: ${order.riderFirstName}` : ''}
                   </p>
-                  <div
-                    aria-label="Order status timeline"
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '6px 10px',
-                      margin: '6px 0 8px',
-                      fontSize: '11px',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {buildOrderTimelineSteps(order).map((step, sIdx, arr) => (
-                      <span
-                        key={step.key}
-                        style={{
-                          fontWeight: step.current ? 700 : 500,
-                          color: step.variant === 'error'
-                            ? 'var(--status-error-text)'
-                            : step.reached
-                              ? 'var(--text-primary)'
-                              : 'var(--text-muted)',
-                        }}
-                      >
-                        {step.reached ? '✓ ' : ''}{step.label}
-                        {step.timestamp ? ` (${formatDateTimeManila(step.timestamp)})` : ''}
-                        {sIdx < arr.length - 1 ? ' →' : ''}
-                      </span>
-                    ))}
-                  </div>
                   {order.rejectionReason && (
                     <p style={{ margin: '4px 0 8px', fontSize: 'var(--font-size-xs)', color: 'var(--status-error-text)' }}>
                       Rejection reason: {order.rejectionReason}
@@ -417,7 +387,9 @@ export default function OrdersPage() {
                               size="sm"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                navigate(`/customer/orders/${order.id}/receipt`);
+                                navigate(`/customer/orders/${order.id}/receipt`, {
+                                  state: { from: '/customer/orders' },
+                                });
                               }}
                             >
                               View receipt

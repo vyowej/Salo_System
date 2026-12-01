@@ -182,7 +182,6 @@ export default function RiderLayout({ children }) {
           notificationsSlot={<RiderNotificationsMenu />}
           roleLabel={ROLE_META.rider.label}
           roleTone={ROLE_META.rider.tone}
-          showThemeToggle
           showMobileBrand={false}
           headingExtras={(
             <Link

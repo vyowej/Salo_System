@@ -89,7 +89,7 @@
 }
 
 .status-hero-restaurant {
-  font-family: var(--font-heading, 'Fraunces', serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-2xl, 24px);
   font-weight: 700;
   color: var(--text-primary, #171717);
@@ -193,7 +193,7 @@
 }
 
 .approved-title {
-  font-family: var(--font-heading, 'Fraunces', serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-xl, 20px);
   color: var(--salo-green, #2e7d32);
   margin: 0 0 4px;

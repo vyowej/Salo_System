@@ -1264,5 +1264,14 @@
 
   .customer-restaurant-grid {
     grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+
+  .customer-restaurant-card__cover {
+    height: 144px;
+  }
+
+  .customer-restaurant-card__body {
+    padding: var(--space-3);
   }
 }

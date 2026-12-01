@@ -3,6 +3,26 @@
   overflow: visible;
 }
 
+.profile-menu-bottom-nav {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+
+.profile-menu-bottom-trigger {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.profile-menu-bottom-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 10px;
+}
+
 .profile-menu-topbar {
   display: inline-flex;
   align-items: center;

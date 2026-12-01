@@ -378,7 +378,7 @@ export default function OwnerDashboard() {
                   key={order.id}
                   className="r7-live-grid r7-live-grid--orders r7-live-row"
                 >
-                <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
+                <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontFamily: 'var(--font-body)' }}>
                   {order.orderReference || `#${order.id}`}
                 </span>
                 <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>

@@ -118,7 +118,7 @@
 
 .wizard-step-heading,
 .rider-step-heading {
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-2xl, 24px);
   font-weight: 700;
   color: var(--text-primary, #171717);
@@ -415,7 +415,7 @@
 }
 
 .success-heading {
-  font-family: var(--font-heading, 'Fraunces', serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-xl, 20px);
   color: var(--salo-green, #2e7d32);
   margin: 0;
@@ -782,7 +782,7 @@
 }
 
 .rider-review-val.font-mono {
-  font-family: monospace;
+  font-family: var(--font-body);
 }
 
 /* Agreement Terms & Declarations */
@@ -993,7 +993,7 @@
 }
 
 .rider-success-title {
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-3xl, 28px);
   color: var(--text-primary, #171717);
   margin: 4px 0 var(--space-2, 8px);
@@ -1047,7 +1047,7 @@
 }
 
 .receipt-ref-code {
-  font-family: monospace;
+  font-family: var(--font-body);
   font-size: var(--font-size-base, 15px);
   font-weight: 700;
   color: var(--salo-orange, #f36b2b);

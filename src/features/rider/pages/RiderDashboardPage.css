@@ -204,19 +204,35 @@
 .rider-stats-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--rider-section-gap, 24px);
+  gap: var(--space-3);
 }
 
 @media (min-width: 1024px) {
   .rider-stats-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 640px) {
+  .rider-stats-grid .stat-card,
+  .rider-stats-grid .card {
+    padding: 12px 14px;
+  }
+
+  .rider-stats-grid .stat-value {
+    font-size: var(--font-size-xl);
+  }
+
+  .rider-hero-banner {
+    min-height: 120px;
   }
 }
 
 /* ── 3. Headings & Layout Columns ────────────────────────── */
 .rider-card-title {
   margin: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-heading);
   font-size: var(--font-size-lg);
   font-weight: 600;
   color: var(--text-primary);

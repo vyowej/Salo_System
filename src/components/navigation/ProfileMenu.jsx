@@ -79,13 +79,22 @@ export default function ProfileMenu({
   }, [open, placement]);
 
   const isSidebar = placement === 'sidebar';
+  const isBottomNav = placement === 'bottom-nav';
   const triggerClassName = isSidebar
     ? `profile-menu-trigger ${collapsed ? 'collapsed' : ''} ${open ? 'open' : ''}`.trim()
-    : `topbar-profile-button ${open ? 'open' : ''}`.trim();
-  const avatarClassName = isSidebar ? 'profile-menu-avatar' : 'topbar-avatar';
+    : isBottomNav
+      ? `navigation-mobile-nav-item profile-menu-bottom-trigger ${open ? 'active open' : ''}`.trim()
+      : `topbar-profile-button ${open ? 'open' : ''}`.trim();
+  const avatarClassName = isSidebar
+    ? 'profile-menu-avatar'
+    : isBottomNav
+      ? 'topbar-avatar profile-menu-bottom-avatar'
+      : 'topbar-avatar';
   const containerClassName = isSidebar
     ? 'profile-menu-container'
-    : 'profile-menu-container profile-menu-topbar';
+    : isBottomNav
+      ? 'profile-menu-container profile-menu-bottom-nav'
+      : 'profile-menu-container profile-menu-topbar';
 
   return (
     <div className={containerClassName}>
@@ -104,6 +113,7 @@ export default function ProfileMenu({
             ? <img src={profileAvatar} alt="" />
             : profileInitials}
         </span>
+        {isBottomNav && <span>Profile</span>}
         {isSidebar && !collapsed && (
           <span className="profile-menu-meta">
             <span className="profile-menu-name">{profileName}</span>

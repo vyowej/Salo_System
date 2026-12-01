@@ -110,11 +110,13 @@ export default function CustomerLayout({ children }) {
 
     syncAttentionState();
     window.addEventListener('salo:notificationsUpdated', syncAttentionState);
+    window.addEventListener('salo:reservationsUpdated', syncAttentionState);
 
     return () => {
       window.removeEventListener('salo:notificationsUpdated', syncAttentionState);
+      window.removeEventListener('salo:reservationsUpdated', syncAttentionState);
     };
-  }, [location.pathname]);
+  }, []);
 
   useEffect(() => {
     if (!addressMenuOpen) return undefined;
@@ -384,7 +386,6 @@ export default function CustomerLayout({ children }) {
           headingPrefix={location.pathname.startsWith('/customer/restaurants/') ? <BackButton fallbackTo="/customer" /> : null}
           roleLabel={ROLE_META.customer.label}
           roleTone={ROLE_META.customer.tone}
-          showThemeToggle
           showMobileBrand={false}
           search={topbarSearch}
           profileButton={(
@@ -400,18 +401,6 @@ export default function CustomerLayout({ children }) {
           )}
           actions={
             <>
-              <Link
-                to="/customer/favorites"
-                className="topbar-btn topbar-favorite-action"
-                aria-label="View favorites"
-                title="Favorites"
-                style={{ textDecoration: 'none' }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M12 21s-8.5-4.9-10-9.5C1.2 8.5 3 5 6.8 5c2.1 0 3.3 1.1 4.2 2.5.9-1.4 2.1-2.5 4.2-2.5 3.8 0 5.6 3.5 5.6 6.5C20.5 16.1 12 21 12 21z" />
-                </svg>
-              </Link>
-
               <Link
                 to="/customer/cart"
                 className="topbar-btn topbar-cart-action"
@@ -457,19 +446,6 @@ export default function CustomerLayout({ children }) {
             </Link>
 
             <Link
-              to="/customer/favorites"
-              className={`navigation-mobile-nav-item ${location.pathname === '/customer/favorites' ? 'active' : ''}`}
-              aria-current={location.pathname === '/customer/favorites' ? 'page' : undefined}
-            >
-              <span className="navigation-mobile-nav-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 21s-8.5-4.9-10-9.5C1.2 8.5 3 5 6.8 5c2.1 0 3.3 1.1 4.2 2.5.9-1.4 2.1-2.5 4.2-2.5 3.8 0 5.6 3.5 5.6 6.5C20.5 16.1 12 21 12 21z" />
-                </svg>
-              </span>
-              <span>Favorites</span>
-            </Link>
-
-            <Link
               to="/customer/cart"
               className={`navigation-mobile-nav-item ${location.pathname === '/customer/cart' ? 'active' : ''}`}
               aria-current={location.pathname === '/customer/cart' ? 'page' : undefined}
@@ -507,6 +483,17 @@ export default function CustomerLayout({ children }) {
               )}
               <span>Alerts</span>
             </Link>
+
+            <ProfileMenu
+              placement="bottom-nav"
+              profileName={profileName}
+              profileEmail={profileEmail}
+              profileInitials={profileInitials}
+              profileAvatar={user?.avatar}
+              roleLabel={ROLE_META.customer.label}
+              roleTone={ROLE_META.customer.tone}
+              menuItems={profileMenuItems}
+            />
           </nav>
         )}
       </div>

@@ -185,7 +185,7 @@
 .loc-coords-val {
   color: var(--salo-orange, #f36b2b);
   font-weight: 700;
-  font-family: monospace;
+  font-family: var(--font-body);
 }
 
 .loc-address-preview {

@@ -29,31 +29,30 @@ test('Phase 6: settingsConfig per-mode grouping, order, labels, and UnifiedSetti
     assert.equal(SETTINGS_LABELS.switchAccountButton, 'Switch Mode');
 
     const roles = [
-      { role: 'customer', group: 'Customer Settings', notifLabel: 'Customer Notifications', firstId: 'addresses' },
-      { role: 'restaurant', group: 'Restaurant Settings', notifLabel: 'Restaurant Notifications', firstId: 'business' },
-      { role: 'rider', group: 'Rider Settings', notifLabel: 'Rider Notifications', firstId: 'driver_mode' },
+      { role: 'customer', group: 'Customer', notifLabel: 'Notifications', firstModeId: 'addresses' },
+      { role: 'restaurant', group: 'Restaurant', notifLabel: 'Notifications', firstModeId: 'business' },
+      { role: 'rider', group: 'Rider', notifLabel: 'Notifications', firstModeId: 'driver_mode' },
     ];
 
     for (const cfg of roles) {
       const sections = getSettingsSectionsForRole(cfg.role);
       const ids = sections.map((s) => s.id);
 
-      assert.equal(sections[0].id, cfg.firstId);
-      assert.equal(sections[0].group, cfg.group);
-      assert.equal(sections[0].groupHint, 'Applies to this mode only');
+      // Account group comes first for clean, intuitive navigation
+      const firstThree = sections.slice(0, 3);
+      assert.deepEqual(firstThree.map((s) => s.id), ['account', 'security', 'preferences']);
+      assert.deepEqual(firstThree.map((s) => s.label), ['Profile & Email', 'Password & Security', 'Appearance']);
+      for (const item of firstThree) {
+        assert.equal(item.group, 'Account');
+      }
+
+      const modeSections = sections.slice(3);
+      assert.equal(modeSections[0].id, cfg.firstModeId);
+      assert.equal(modeSections[0].group, cfg.group);
 
       const notif = sections.find((s) => s.id === 'notifications');
       assert.equal(notif.group, cfg.group);
       assert.equal(notif.label, cfg.notifLabel);
-
-      // Account (All Modes) group comes AFTER mode-specific settings
-      const lastThree = sections.slice(-3);
-      assert.deepEqual(lastThree.map((s) => s.id), ['account', 'security', 'preferences']);
-      assert.deepEqual(lastThree.map((s) => s.label), ['Profile & Email', 'Password & Security', 'Display Preferences']);
-      for (const item of lastThree) {
-        assert.equal(item.group, 'Account (All Modes)');
-        assert.equal(item.groupHint, 'Applies to all your SALO modes');
-      }
 
       // No foreign sections
       if (cfg.role !== 'customer') {
@@ -70,20 +69,18 @@ test('Phase 6: settingsConfig per-mode grouping, order, labels, and UnifiedSetti
       }
       assert.equal(ids.includes('terms'), false);
 
-      // UnifiedSettingsShell renders mode title and group hints
+      // UnifiedSettingsShell renders mode title and clean groups
       const html = renderToStaticMarkup(
         React.createElement(UnifiedSettingsShell, {
           eyebrow: `${cfg.role} Mode`,
-          title: cfg.group,
+          title: `${cfg.group} Settings`,
           sections,
-          activeSection: cfg.firstId,
+          activeSection: 'account',
           renderSection: () => React.createElement('div', null, 'Section body'),
         }),
       );
       assert.match(html, new RegExp(cfg.group));
-      assert.match(html, /Applies to this mode only/);
-      assert.match(html, /Applies to all your SALO modes/);
-      assert.match(html, /Account \(All Modes\)/);
+      assert.match(html, /Account/);
     }
 
     // Verify each Settings page sets clear mode title and defaults to first mode section

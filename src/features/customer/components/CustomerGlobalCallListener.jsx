@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import customerService from '../../../services/customerService';
 import { getEcho, subscribeEchoConnectionStatus } from '../../../services/echoService';
 import {
@@ -13,7 +12,6 @@ import IncomingCallModal from './IncomingCallModal';
 const ACTIVE_DELIVERY_STATUSES = new Set(['ready', 'out_for_delivery', 'arrived', 'customer_reached']);
 
 export default function CustomerGlobalCallListener() {
-  const location = useLocation();
   const [activeOrderIds, setActiveOrderIds] = useState([]);
   const [incomingCall, setIncomingCall] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -75,7 +73,7 @@ export default function CustomerGlobalCallListener() {
 
   useEffect(() => {
     syncActiveOrders();
-  }, [syncActiveOrders, location.pathname]);
+  }, [syncActiveOrders]);
 
   // Unlock Web Audio on first user interaction whenever call sounds are permanently enabled
   useEffect(() => {

@@ -283,7 +283,6 @@ export default function OwnerLayout({ children }) {
           notificationsSlot={<OwnerNotificationsMenu />}
           roleLabel={ROLE_META.restaurant.label}
           roleTone={ROLE_META.restaurant.tone}
-          showThemeToggle
           showMobileBrand={false}
           headingExtras={restaurantControl}
           profileButton={(

@@ -26,7 +26,6 @@ const CheckoutPage = lazy(() => import('./features/customer/pages/CheckoutPage')
 const OrdersPage = lazy(() => import('./features/customer/pages/OrdersPage'));
 const OrderDetailPage = lazy(() => import('./features/customer/pages/OrderDetailPage'));
 const OrderReceiptPage = lazy(() => import('./features/orders/pages/OrderReceiptPage'));
-const FavoritesPage = lazy(() => import('./features/customer/pages/FavoritesPage'));
 const NotificationsPage = lazy(() => import('./features/customer/pages/NotificationsPage'));
 const ReservationsPage = lazy(() => import('./features/customer/pages/ReservationsPage'));
 const AddressesPage = lazy(() => import('./features/customer/pages/AddressesPage'));
@@ -145,7 +144,7 @@ function AppShell() {
         description: 'Sign in to your SALO account and continue ordering, booking, and tracking.',
       },
       '/register': {
-        title: 'Create an account | SALO',
+        title: 'Sign up | SALO',
         description: 'Join SALO to order food, reserve tables, and manage restaurant experiences.',
       },
       '/forgot-password': {
@@ -163,10 +162,6 @@ function AppShell() {
       '/customer/orders': {
         title: 'My Orders | SALO Customer',
         description: 'Track active deliveries, check order status, and review recent purchases.',
-      },
-      '/customer/favorites': {
-        title: 'My Favorites | SALO Customer',
-        description: 'Revisit your saved restaurants and favorite food spots.',
       },
       '/customer/notifications': {
         title: 'Notifications | SALO Customer',
@@ -389,7 +384,6 @@ function AppShell() {
             <Route path="/customer/orders" element={<OrdersPage />} />
             <Route path="/customer/orders/:id" element={<OrderDetailPage />} />
             <Route path="/customer/orders/:id/receipt" element={<OrderReceiptPage role="customer" />} />
-            <Route path="/customer/favorites" element={<FavoritesPage />} />
             <Route path="/customer/notifications" element={<NotificationsPage />} />
             <Route path="/customer/reservations" element={<ReservationsPage />} />
             <Route path="/customer/addresses" element={<AddressesPage />} />

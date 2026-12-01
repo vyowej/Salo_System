@@ -100,7 +100,7 @@
 
 .rider-payout-proof .rider-subform-title {
   color: var(--text-primary, #171717);
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-lg, 18px);
   line-height: 1.35;
 }

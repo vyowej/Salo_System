@@ -383,7 +383,7 @@ export default function LandingPage({ initialReducedMotion = false }) {
               className={isRegister ? 'active' : ''}
               onClick={() => !isRegister && switchMode()}
             >
-              Create account
+              Sign up
             </button>
           </div>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import OwnerLayout from '../../../layouts/OwnerLayout';
 import { StateView } from '../../../components/feedback';
@@ -7,6 +7,7 @@ import receiptService from '../../../services/receiptService';
 import OrderReceiptView from '../components/OrderReceiptView';
 
 export default function OrderReceiptPage({ role = 'customer' }) {
+  const location = useLocation();
   const params = useParams();
   const orderId = params.orderId || params.id;
   const [receipt, setReceipt] = useState(null);
@@ -40,16 +41,17 @@ export default function OrderReceiptPage({ role = 'customer' }) {
     };
   }, [orderId, role]);
 
+  const customerBackTo = location.state?.from || '/customer/orders';
   const backTo = role === 'restaurant'
     ? '/restaurant/orders'
     : role === 'rider'
       ? '/rider/history'
-      : `/customer/orders/${orderId}`;
+      : customerBackTo;
   const backLabel = role === 'restaurant'
     ? 'Back to Orders'
     : role === 'rider'
       ? 'Back to Delivery History'
-      : 'Back to Order Details';
+      : (customerBackTo !== '/customer/orders' ? 'Back to Order Details' : 'Back to My Orders');
 
   const content = loading ? (
     <StateView variant="loading" title="Loading receipt..." />

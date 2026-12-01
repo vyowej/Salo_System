@@ -94,7 +94,7 @@ export default function RiderDeliveriesPage() {
     try {
       await riderService.acceptDelivery(orderId);
       window.dispatchEvent(new Event('salo:riderUpdated'));
-      navigate('/rider/deliveries/active');
+      navigate('/rider/map');
     } catch (err) {
       setError(err?.message || 'Unable to accept delivery.');
       await loadAvailable();
@@ -180,7 +180,7 @@ export default function RiderDeliveriesPage() {
                   <div style={{ flex: '1 1 280px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                       <strong>{item.restaurant_name}</strong>
-                      <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                      <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>
                         {item.order_reference || `#${item.order_id}`}
                       </span>
                     </div>

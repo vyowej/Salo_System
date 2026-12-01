@@ -54,7 +54,7 @@
 }
 
 .wizard-step-heading {
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-2xl, 24px);
   font-weight: 700;
   color: var(--text-primary, #171717);
@@ -1105,7 +1105,7 @@
 }
 
 .success-heading {
-  font-family: var(--font-heading, 'Fraunces', serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-xl, 20px);
   color: var(--salo-green, #2e7d32);
   margin: 0;
@@ -1234,7 +1234,7 @@
 }
 
 .review-value.font-mono {
-  font-family: monospace;
+  font-family: var(--font-body);
 }
 
 .review-text-block {
@@ -1295,7 +1295,7 @@
 }
 
 .submission-box-title {
-  font-family: var(--font-heading, 'Fraunces', serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-lg, 18px);
   color: var(--text-primary, #171717);
   margin: 0;
@@ -1393,7 +1393,7 @@
 }
 
 .wizard-success-title {
-  font-family: var(--font-heading, 'Fraunces', serif);
+  font-family: var(--font-heading);
   font-size: var(--font-size-3xl, 30px);
   color: var(--text-primary, #171717);
   margin: 0;
@@ -1443,7 +1443,7 @@
 }
 
 .receipt-ref-code {
-  font-family: monospace;
+  font-family: var(--font-body);
   font-size: var(--font-size-md, 16px);
   color: var(--salo-orange, #f36b2b);
 }

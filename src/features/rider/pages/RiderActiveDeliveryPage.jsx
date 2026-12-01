@@ -170,7 +170,7 @@ export default function RiderActiveDeliveryPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <strong style={{ fontSize: 'var(--font-size-lg)' }}>{delivery.restaurant_name}</strong>
-              <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+              <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>
                 {delivery.order_reference || `#${delivery.order_id}`} · Delivery: {delivery.delivery_status} · Order: {delivery.order_status}
               </div>
             </div>

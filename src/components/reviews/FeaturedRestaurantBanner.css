@@ -70,7 +70,7 @@
 
 .salo-featured-banner__title {
   margin: 0;
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: 24px;
   font-weight: 800;
   color: var(--salo-brown, #5B3A29);

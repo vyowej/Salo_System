@@ -157,7 +157,6 @@ export default function CustomerDashboard() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [favoriteIds, setFavoriteIds] = useState([]);
   const [activeCategory, setActiveCategory] = useState('All');
   const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('q') || '');
   const [activeOrders, setActiveOrders] = useState([]);
@@ -205,9 +204,6 @@ export default function CustomerDashboard() {
   }, [loadRestaurants]);
 
   useEffect(() => {
-    customerService.fetchFavorites()
-      .then((res) => setFavoriteIds(res.favoriteIds))
-      .catch(() => setFavoriteIds([]));
     setActiveOrders(customerService.getOrders());
     Promise.resolve(customerService.getReservations({ tab: 'upcoming', perPage: 5 }))
       .then((res) => {
@@ -221,39 +217,12 @@ export default function CustomerDashboard() {
   }, []);
 
   useEffect(() => {
-    const syncFavorites = () => {
-      customerService.fetchFavorites()
-        .then((res) => setFavoriteIds(res.favoriteIds))
-        .catch(() => {});
-    };
-    window.addEventListener('salo:favoritesUpdated', syncFavorites);
-    return () => window.removeEventListener('salo:favoritesUpdated', syncFavorites);
-  }, []);
-
-  useEffect(() => {
     const nextQuery = new URLSearchParams(location.search).get('q') || '';
     setSearch(nextQuery);
     setPage(1);
   }, [location.search]);
 
   const filteredRestaurants = restaurants;
-
-  const handleToggleFavorite = async (restaurantId, event) => {
-    if (event) event.stopPropagation();
-    const key = String(restaurantId);
-    const currentlyFav = favoriteIds.includes(key);
-    setFavoriteIds((prev) => (currentlyFav ? prev.filter((id) => id !== key) : [...prev, key]));
-    try {
-      if (currentlyFav) {
-        await customerService.removeFavorite(restaurantId);
-      } else {
-        await customerService.addFavorite(restaurantId);
-      }
-      window.dispatchEvent(new Event('salo:favoritesUpdated'));
-    } catch {
-      setFavoriteIds((prev) => (currentlyFav ? [...prev, key] : prev.filter((id) => id !== key)));
-    }
-  };
 
   const isDefaultExploreView = activeCategory === 'All' && !search.trim();
   const spotlightRestaurant =
@@ -474,10 +443,7 @@ export default function CustomerDashboard() {
           ) : (
             <>
               <div className="customer-restaurant-grid">
-                {filteredRestaurants.map((rest, index) => {
-                  const isFav = favoriteIds.includes(rest.id);
-
-                  return (
+                {filteredRestaurants.map((rest, index) => (
                     <article
                       key={rest.id}
                       onClick={() => navigate(`/customer/restaurants/${rest.id}`)}
@@ -494,14 +460,6 @@ export default function CustomerDashboard() {
                           className="customer-restaurant-card__image"
                         />
                         <div className="customer-restaurant-card__scrim" aria-hidden="true" />
-                        <button
-                          type="button"
-                          onClick={(event) => handleToggleFavorite(rest.id, event)}
-                          aria-label={isFav ? 'Remove from favorites' : 'Add to favorites'}
-                          className={`customer-restaurant-card__favorite${isFav ? ' is-favorite' : ''}`}
-                        >
-                          {isFav ? '♥' : '♡'}
-                        </button>
                         {rest.rating != null && rest.reviewCount != null && (
                           <span className="customer-restaurant-card__rating">
                             <span className="customer-restaurant-card__star" aria-hidden="true">★</span>
@@ -571,8 +529,7 @@ export default function CustomerDashboard() {
                         </div>
                       </div>
                     </article>
-                  );
-                })}
+                ))}
               </div>
 
               {pagination.last_page > 1 && (

@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import OwnerLayout from '../../../layouts/OwnerLayout';
-import customerService from '../../../services/customerService';
 import publicRestaurantService from '../../../services/publicRestaurantService';
 import ownerService from '../../../services/ownerService';
 import { useCart } from '../../../hooks/useCart';
@@ -56,7 +55,6 @@ export default function RestaurantDetailPage({ previewMode = false }) {
   const [notFound, setNotFound] = useState(false);
   const [selectedItem, setSelectedItem] = useState(null);
   const [reservationOpen, setReservationOpen] = useState(searchParams.get('tab') === 'reserve');
-  const [isFavorite, setIsFavorite] = useState(false);
   const [menuSearch, setMenuSearch] = useState('');
   const [manualActiveTab, setManualActiveTab] = useState(null);
   const [descExpanded, setDescExpanded] = useState(false);
@@ -85,11 +83,6 @@ export default function RestaurantDetailPage({ previewMode = false }) {
         setRestaurant(null);
       } else {
         setRestaurant(data);
-        if (!previewMode) {
-          customerService.fetchFavorites()
-            .then((res) => setIsFavorite(res.favoriteIds.includes(String(data.id))))
-            .catch(() => setIsFavorite(false));
-        }
       }
     } catch (err) {
       if (err?.status === 404) {
@@ -106,33 +99,6 @@ export default function RestaurantDetailPage({ previewMode = false }) {
   useEffect(() => {
     fetchRest();
   }, [fetchRest]);
-
-  useEffect(() => {
-    const syncFavoriteState = () => {
-      if (!restaurant) return;
-      customerService.fetchFavorites()
-        .then((res) => setIsFavorite(res.favoriteIds.includes(String(restaurant.id))))
-        .catch(() => {});
-    };
-    window.addEventListener('salo:favoritesUpdated', syncFavoriteState);
-    return () => window.removeEventListener('salo:favoritesUpdated', syncFavoriteState);
-  }, [restaurant]);
-
-  const handleToggleFavorite = async () => {
-    if (!restaurant) return;
-    const next = !isFavorite;
-    setIsFavorite(next);
-    try {
-      if (next) {
-        await customerService.addFavorite(restaurant.id);
-      } else {
-        await customerService.removeFavorite(restaurant.id);
-      }
-      window.dispatchEvent(new Event('salo:favoritesUpdated'));
-    } catch {
-      setIsFavorite(!next);
-    }
-  };
 
   // ── Derived restaurant state ───────────────────────────────
   const offersDelivery = restaurant?.fulfillment?.delivery !== false;
@@ -368,17 +334,6 @@ export default function RestaurantDetailPage({ previewMode = false }) {
             className="rdp-hero-cover-img"
           />
           <div className="rdp-hero-scrim" aria-hidden="true" />
-          {!previewMode && (
-            <button
-              type="button"
-              onClick={handleToggleFavorite}
-              className={`rdp-hero-favorite${isFavorite ? ' is-favorite' : ''}`}
-              aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              title={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
-            >
-              {isFavorite ? '♥' : '♡'}
-            </button>
-          )}
         </div>
 
         {/* Info row */}

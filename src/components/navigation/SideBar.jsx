@@ -173,6 +173,29 @@ export default function SideBar({
             />
             <span className="sidebar-logo-wordmark font-display">SALO</span>
           </NavLink>
+          {onToggleCollapse && !mobileOpen && (
+            <button
+              type="button"
+              className="sidebar-collapse-btn sidebar-header-collapse-btn"
+              onClick={() => {
+                hideTooltip();
+                onToggleCollapse();
+              }}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onMouseEnter={(e) => showTooltip(collapsed ? 'Expand sidebar' : 'Collapse sidebar', e)}
+              onMouseLeave={hideTooltip}
+              onFocus={(e) => showTooltip(collapsed ? 'Expand sidebar' : 'Collapse sidebar', e)}
+              onBlur={hideTooltip}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <path d="M9 3v18" />
+                <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
+              </svg>
+            </button>
+          )}
           {mobileOpen && onMobileClose && (
             <button
               type="button"
@@ -264,32 +287,6 @@ export default function SideBar({
                 </svg>
               </span>
               <span className="sidebar-item-label">Log out</span>
-            </button>
-          )}
-
-          {onToggleCollapse && (
-            <button
-              type="button"
-              className="sidebar-item sidebar-collapse-btn"
-              onClick={() => {
-                hideTooltip();
-                onToggleCollapse();
-              }}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-expanded={!collapsed}
-              onMouseEnter={(e) => showTooltip('Expand sidebar', e)}
-              onMouseLeave={hideTooltip}
-              onFocus={(e) => showTooltip('Expand sidebar', e)}
-              onBlur={hideTooltip}
-            >
-              <span className="sidebar-item-icon" aria-hidden="true">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3" />
-                  <path d="M9 3v18" />
-                  <path d={collapsed ? 'M13 10l2 2-2 2' : 'M16 10l-2 2 2 2'} />
-                </svg>
-              </span>
-              <span className="sidebar-item-label">{collapsed ? 'Expand' : 'Collapse'}</span>
             </button>
           )}
         </div>

@@ -4,24 +4,21 @@
  * role-specific sections strictly reflect existing specifications.
  */
 
-const ACCOUNT_WIDE_GROUP = 'Account (All Modes)';
-const ACCOUNT_WIDE_HINT = 'Applies to all your SALO modes';
-const MODE_ONLY_HINT = 'Applies to this mode only';
+const ACCOUNT_GROUP = 'Account';
 
 const COMMON_SECTIONS = [
   {
     id: 'account',
-    group: ACCOUNT_WIDE_GROUP,
-    groupHint: ACCOUNT_WIDE_HINT,
+    group: ACCOUNT_GROUP,
     scope: 'account',
     label: 'Profile & Email',
-    eyebrow: 'Account · All Modes',
+    eyebrow: 'Account',
     title: 'Profile & Email',
-    description: 'Manage your shared profile, email address, and workspaces across all SALO modes.',
+    description: 'Manage your profile details, email address, and active SALO roles.',
   },
   {
     id: 'notifications',
-    group: 'Account',
+    group: ACCOUNT_GROUP,
     label: 'Notifications',
     eyebrow: 'Notifications',
     title: 'Notification Preferences',
@@ -29,23 +26,21 @@ const COMMON_SECTIONS = [
   },
   {
     id: 'security',
-    group: ACCOUNT_WIDE_GROUP,
-    groupHint: ACCOUNT_WIDE_HINT,
+    group: ACCOUNT_GROUP,
     scope: 'account',
     label: 'Password & Security',
-    eyebrow: 'Account · All Modes',
+    eyebrow: 'Security',
     title: 'Password & Security',
-    description: 'Manage your password, sign-in alerts, and active session controls across all modes.',
+    description: 'Manage your password, sign-in alerts, and active sessions.',
   },
   {
     id: 'preferences',
-    group: ACCOUNT_WIDE_GROUP,
-    groupHint: ACCOUNT_WIDE_HINT,
+    group: ACCOUNT_GROUP,
     scope: 'account',
-    label: 'Display Preferences',
-    eyebrow: 'Account · All Modes',
-    title: 'Display Preferences',
-    description: 'Customize your appearance and interface preferences across all modes.',
+    label: 'Appearance',
+    eyebrow: 'Appearance',
+    title: 'Appearance',
+    description: 'Customize theme and display preferences.',
   },
 ];
 
@@ -53,157 +48,142 @@ const ROLE_SPECIFIC_SECTIONS = {
   customer: [
     {
       id: 'addresses',
-      group: 'Customer Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Customer',
       scope: 'mode',
       label: 'Addresses',
-      eyebrow: 'Customer Mode · Delivery',
+      eyebrow: 'Delivery',
       title: 'Saved Addresses',
       description: 'Manage your saved delivery and billing addresses.',
     },
     {
       id: 'contact_numbers',
-      group: 'Customer Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Customer',
       scope: 'mode',
       label: 'Contact Numbers',
-      eyebrow: 'Customer Mode · Delivery',
+      eyebrow: 'Contact',
       title: 'Saved Contact Numbers',
       description: 'Manage your personal, work, and alternate contact numbers.',
     },
     {
       id: 'notifications',
-      group: 'Customer Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Customer',
       scope: 'mode',
-      label: 'Customer Notifications',
-      eyebrow: 'Customer Mode · Notifications',
-      title: 'Customer Notifications',
-      description: 'Choose which order, promo, and reservation updates you receive in Customer mode.',
+      label: 'Notifications',
+      eyebrow: 'Notifications',
+      title: 'Notification Preferences',
+      description: 'Choose which order, promo, and reservation updates you receive.',
     },
     {
       id: 'privacy',
-      group: 'Customer Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Customer',
       scope: 'mode',
-      label: 'Customer Privacy',
-      eyebrow: 'Customer Mode · Privacy',
-      title: 'Customer Privacy & Data',
-      description: 'Control how your customer profile and activity preferences are handled.',
+      label: 'Privacy',
+      eyebrow: 'Privacy',
+      title: 'Privacy & Data',
+      description: 'Control how your profile and activity preferences are handled.',
     },
   ],
   restaurant: [
     {
       id: 'business',
-      group: 'Restaurant Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Restaurant',
       scope: 'mode',
       label: 'Business',
-      eyebrow: 'Restaurant Mode · Availability',
+      eyebrow: 'Availability',
       title: 'Business Availability',
       description: 'Control delivery, pickup, and dine-in availability for your restaurant.',
     },
     {
       id: 'orders',
-      group: 'Restaurant Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Restaurant',
       scope: 'mode',
       label: 'Orders',
-      eyebrow: 'Restaurant Mode · Orders',
+      eyebrow: 'Orders',
       title: 'Fulfillment & Preparation',
       description: 'Configure order fulfillment modes, preparation estimates, and stock deduction.',
     },
     {
       id: 'reservations',
-      group: 'Restaurant Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Restaurant',
       scope: 'mode',
       label: 'Reservations',
-      eyebrow: 'Restaurant Mode · Reservations',
+      eyebrow: 'Reservations',
       title: 'Table Reservations',
       description: 'Set reservation acceptance, time slots, duration, and guest instructions.',
     },
     {
       id: 'payments',
-      group: 'Restaurant Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Restaurant',
       scope: 'mode',
       label: 'Payments',
-      eyebrow: 'Restaurant Mode · Payouts',
+      eyebrow: 'Payouts',
       title: 'Payout & Payment Details',
       description: 'Review your connected payout method and protected payment status.',
     },
     {
       id: 'notifications',
-      group: 'Restaurant Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Restaurant',
       scope: 'mode',
-      label: 'Restaurant Notifications',
-      eyebrow: 'Restaurant Mode · Notifications',
-      title: 'Restaurant Notifications',
-      description: 'Choose which order, reservation, and settlement alerts you receive in Restaurant mode.',
+      label: 'Notifications',
+      eyebrow: 'Notifications',
+      title: 'Notification Preferences',
+      description: 'Choose which order, reservation, and settlement alerts you receive.',
     },
     {
       id: 'verification',
-      group: 'Restaurant Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Restaurant',
       scope: 'mode',
       label: 'Verification & Identity',
-      eyebrow: 'Restaurant Mode · Admin Approval',
+      eyebrow: 'Verification',
       title: 'Verified Business Identity',
-      description: 'Submit sensitive legal name or business type changes for administrator review.',
+      description: 'Submit legal name or business type updates for administrator review.',
     },
   ],
   rider: [
     {
       id: 'driver_mode',
-      group: 'Rider Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Rider',
       scope: 'mode',
       label: 'Driver Mode',
-      eyebrow: 'Rider Mode · Availability',
+      eyebrow: 'Availability',
       title: 'Driver Mode & Availability',
-      description: 'Manage your live availability status and review readiness checks before going online.',
+      description: 'Manage your live availability status and readiness checks.',
     },
     {
       id: 'verification',
-      group: 'Rider Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Rider',
       scope: 'mode',
       label: 'Vehicle & Verification',
-      eyebrow: 'Rider Mode · Admin Approval',
+      eyebrow: 'Verification',
       title: 'Verified Vehicle & Identity',
-      description: 'View approved vehicle details and submit verification change requests for administrator review.',
+      description: 'View approved vehicle details and submit verification change requests.',
     },
     {
       id: 'location',
-      group: 'Rider Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Rider',
       scope: 'mode',
       label: 'Location',
-      eyebrow: 'Rider Mode · Navigation',
+      eyebrow: 'Navigation',
       title: 'Location Guidance',
-      description: 'Review device location permissions and safe route guidance.',
+      description: 'Review device location permissions and route guidance.',
     },
     {
       id: 'notifications',
-      group: 'Rider Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Rider',
       scope: 'mode',
-      label: 'Rider Notifications',
-      eyebrow: 'Rider Mode · Notifications',
-      title: 'Rider Notifications',
-      description: 'Choose which dispatch, earnings, and SMS alerts you receive in Rider mode.',
+      label: 'Notifications',
+      eyebrow: 'Notifications',
+      title: 'Notification Preferences',
+      description: 'Choose which dispatch, earnings, and SMS alerts you receive.',
     },
     {
       id: 'privacy',
-      group: 'Rider Settings',
-      groupHint: MODE_ONLY_HINT,
+      group: 'Rider',
       scope: 'mode',
-      label: 'Rider Privacy & Guidelines',
-      eyebrow: 'Rider Mode · Privacy & Guidelines',
+      label: 'Privacy & Guidelines',
+      eyebrow: 'Privacy',
       title: 'Privacy & Rider Guidelines',
-      description: 'Customer data handling rules and core SALO rider service guidelines.',
+      description: 'Customer data handling rules and SALO rider service guidelines.',
     },
   ],
   admin: [
@@ -262,18 +242,18 @@ export function getSettingsSectionsForRole(role) {
   const roleSpecific = ROLE_SPECIFIC_SECTIONS[role] || [];
   if (role === 'admin') {
     return [
-      COMMON_SECTIONS[0], // Account
-      ...roleSpecific,
+      COMMON_SECTIONS[0], // Profile & Email
+      COMMON_SECTIONS[2], // Password & Security
+      COMMON_SECTIONS[3], // Appearance
       COMMON_SECTIONS[1], // Notifications
-      COMMON_SECTIONS[2], // Security
-      COMMON_SECTIONS[3], // Preferences
+      ...roleSpecific,
     ];
   }
   return [
+    COMMON_SECTIONS[0], // Profile & Email
+    COMMON_SECTIONS[2], // Password & Security
+    COMMON_SECTIONS[3], // Appearance
     ...roleSpecific,
-    COMMON_SECTIONS[0], // Profile & Email (All Modes)
-    COMMON_SECTIONS[2], // Password & Security (All Modes)
-    COMMON_SECTIONS[3], // Display Preferences (All Modes)
   ];
 }
 

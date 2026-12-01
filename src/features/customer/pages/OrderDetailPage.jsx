@@ -769,7 +769,9 @@ export default function OrderDetailPage() {
 
   const subStatus = activeSub?.status || order.overallStatus;
   const statusKey = normalizeOrderStatusKey(subStatus);
+  const isOrderFinalized = ['completed', 'delivered', 'cancelled', 'rejected'].includes(statusKey);
   const fulfillment = String(activeSub?.fulfillment || order.fulfillment || 'delivery').toLowerCase();
+  const showLiveDeliveryMap = fulfillment === 'delivery' && !isOrderFinalized;
   const timelineSteps = buildOrderTimelineSteps({
     ...order,
     fulfillment,
@@ -911,14 +913,16 @@ export default function OrderDetailPage() {
                   ←
                 </Link>
                 <div>
-                  <span className="customer-track-eyebrow">Live Order Tracking</span>
+                  <span className="customer-track-eyebrow">
+                    {isOrderFinalized ? 'Order Summary' : 'Live Order Tracking'}
+                  </span>
                   <h1 className="customer-track-title" title={order.id}>
                     {formatShortOrderId(order.id)}
                   </h1>
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <ReverbStatusBadge />
+                {!isOrderFinalized && <ReverbStatusBadge />}
                 <Badge
                   variant={
                     statusKey === 'completed'
@@ -1218,6 +1222,73 @@ export default function OrderDetailPage() {
               </div>
             )}
 
+            {showLiveDeliveryMap && (
+              <>
+                <div className="customer-track-checkpoints customer-track-checkpoints--stacked" aria-label="Order fulfillment details">
+                  <div className="customer-track-checkpoint is-pickup is-current">
+                    <div className="customer-track-checkpoint__top">
+                      <span>1 · Pickup</span>
+                      <em>{formatOrderStatusText(subStatus, fulfillment)}</em>
+                    </div>
+                    <strong>{tracking?.pickup?.restaurant_name || activeSub?.restaurantName}</strong>
+                    {tracking?.pickup?.address && (
+                      <small>{tracking.pickup.address}</small>
+                    )}
+                    <small>Reference: {tracking?.order_reference || order.orderReference || `#${order.id}`}</small>
+                  </div>
+
+                  <div className="customer-track-checkpoint is-dropoff">
+                    <div className="customer-track-checkpoint__top">
+                      <span>2 · Drop-off</span>
+                      <em>{tracking?.delivery?.status ? formatOrderStatusText(tracking.delivery.status, fulfillment) : formatOrderStatusText(subStatus, fulfillment)}</em>
+                    </div>
+                    <strong>{tracking?.dropoff?.recipient_name || activeSub?.deliveryAddress?.recipientName || 'Delivery Address'}</strong>
+                    <small>{tracking?.dropoff?.address || customerDeliveryAddress || 'Address on file'}</small>
+                    {(tracking?.rider?.name || order.riderFirstName) && (
+                      <small>
+                        Assigned rider: <strong>{tracking?.rider?.name || order.riderFirstName}</strong>
+                        {tracking?.rider?.vehicle_type ? ` (${tracking.rider.vehicle_type}${tracking.rider.plate_number ? ` · ${tracking.rider.plate_number}` : ''})` : ''}
+                      </small>
+                    )}
+                    {(tracking?.dropoff?.notes || activeSub?.deliveryAddress?.notes) && (
+                      <small>Notes: {tracking?.dropoff?.notes || activeSub.deliveryAddress.notes}</small>
+                    )}
+                  </div>
+                </div>
+
+                <div className="customer-track-checkpoint" aria-live="polite">
+                  <div className="customer-track-checkpoint__top">
+                    <span>Live Rider Tracking</span>
+                    <em>
+                      {trackingLoading
+                        ? 'Loading...'
+                        : trackingError
+                          ? 'Unavailable'
+                          : tracking?.rider_location
+                            ? (tracking.rider_location.is_stale ? 'Last known GPS' : 'Live GPS active')
+                            : 'Waiting for GPS'}
+                    </em>
+                  </div>
+                  {trackingLoading ? (
+                    <small>Fetching latest delivery tracking...</small>
+                  ) : trackingError ? (
+                    <small role="alert">{trackingError}</small>
+                  ) : tracking?.rider_location ? (
+                    <small>
+                      GPS: {tracking.rider_location.latitude.toFixed(5)}, {tracking.rider_location.longitude.toFixed(5)} · Updated {formatDateTimeManila(tracking.rider_location.recorded_at)}
+                      {tracking.rider_location.is_stale ? ' (signal may be delayed)' : ''}
+                    </small>
+                  ) : (
+                    <small>
+                      {tracking?.delivery
+                        ? 'Rider GPS coordinates will appear here once the rider starts sharing live location.'
+                        : 'No delivery rider has been assigned yet.'}
+                    </small>
+                  )}
+                </div>
+              </>
+            )}
+
             {/* Customer Action Buttons */}
             <div className="customer-track-actions">
               <div className="customer-track-actions__row">
@@ -1243,91 +1314,60 @@ export default function OrderDetailPage() {
           </div>
         </aside>
 
-        {/* Right Column: Order Fulfillment & Live Tracking Details */}
-        <div className="customer-track-map-column">
-          <div className="customer-track-checkpoints" aria-label="Order fulfillment details">
-            <div className="customer-track-checkpoint is-pickup is-current">
-              <div className="customer-track-checkpoint__top">
-                <span>Restaurant</span>
-                <em>{formatOrderStatusText(subStatus, fulfillment)}</em>
-              </div>
-              <strong>{tracking?.pickup?.restaurant_name || activeSub?.restaurantName}</strong>
-              {tracking?.pickup?.address && (
-                <small>{tracking.pickup.address}</small>
-              )}
-              <small>Reference: {tracking?.order_reference || order.orderReference || `#${order.id}`}</small>
-            </div>
-
-            {fulfillment === 'delivery' ? (
-              <div className="customer-track-checkpoint is-dropoff">
+        {/* Right Column: Full-height Map (when on delivery) or Summary Cards */}
+        <div className={`customer-track-map-column ${showLiveDeliveryMap ? 'is-live-map' : ''}`}>
+          {!showLiveDeliveryMap && (
+            <div className="customer-track-checkpoints" aria-label="Order fulfillment details">
+              <div className="customer-track-checkpoint is-pickup is-current">
                 <div className="customer-track-checkpoint__top">
-                  <span>Delivery Destination</span>
-                  <em>{tracking?.delivery?.status ? formatOrderStatusText(tracking.delivery.status, fulfillment) : formatOrderStatusText(subStatus, fulfillment)}</em>
+                  <span>Restaurant</span>
+                  <em>{formatOrderStatusText(subStatus, fulfillment)}</em>
                 </div>
-                <strong>{tracking?.dropoff?.recipient_name || activeSub?.deliveryAddress?.recipientName || 'Delivery Address'}</strong>
-                <small>{tracking?.dropoff?.address || customerDeliveryAddress || 'Address on file'}</small>
-                {(tracking?.rider?.name || order.riderFirstName) && (
-                  <small>
-                    Assigned rider: <strong>{tracking?.rider?.name || order.riderFirstName}</strong>
-                    {tracking?.rider?.vehicle_type ? ` (${tracking.rider.vehicle_type}${tracking.rider.plate_number ? ` · ${tracking.rider.plate_number}` : ''})` : ''}
-                  </small>
+                <strong>{tracking?.pickup?.restaurant_name || activeSub?.restaurantName}</strong>
+                {tracking?.pickup?.address && (
+                  <small>{tracking.pickup.address}</small>
                 )}
-                {(tracking?.dropoff?.notes || activeSub?.deliveryAddress?.notes) && (
-                  <small>Notes: {tracking?.dropoff?.notes || activeSub.deliveryAddress.notes}</small>
-                )}
+                <small>Reference: {tracking?.order_reference || order.orderReference || `#${order.id}`}</small>
               </div>
-            ) : (
-              <div className="customer-track-checkpoint is-dropoff">
-                <div className="customer-track-checkpoint__top">
-                  <span>Fulfillment</span>
-                  <em>Self-pickup at restaurant</em>
-                </div>
-                <strong>Cash on Pickup ({formatPaymentStatusLabel(order.paymentStatus)})</strong>
-                <small>
-                  {statusKey === 'completed'
-                    ? 'Picked up and completed.'
-                    : statusKey === 'ready'
-                      ? 'Ready for pickup at the restaurant counter.'
-                      : 'We will update this page as your order progresses.'}
-                </small>
-              </div>
-            )}
-          </div>
 
-          {fulfillment === 'delivery' && (
-            <div className="customer-track-checkpoint" aria-live="polite">
-              <div className="customer-track-checkpoint__top">
-                <span>Live Rider Tracking</span>
-                <em>
-                  {trackingLoading
-                    ? 'Loading...'
-                    : trackingError
-                      ? 'Unavailable'
-                      : tracking?.rider_location
-                        ? (tracking.rider_location.is_stale ? 'Last known GPS' : 'Live GPS active')
-                        : 'Waiting for GPS'}
-                </em>
-              </div>
-              {trackingLoading ? (
-                <small>Fetching latest delivery tracking...</small>
-              ) : trackingError ? (
-                <small role="alert">{trackingError}</small>
-              ) : tracking?.rider_location ? (
-                <small>
-                  GPS: {tracking.rider_location.latitude.toFixed(5)}, {tracking.rider_location.longitude.toFixed(5)} · Updated {formatDateTimeManila(tracking.rider_location.recorded_at)}
-                  {tracking.rider_location.is_stale ? ' (signal may be delayed)' : ''}
-                </small>
+              {fulfillment === 'delivery' ? (
+                <div className="customer-track-checkpoint is-dropoff">
+                  <div className="customer-track-checkpoint__top">
+                    <span>Delivery Destination</span>
+                    <em>{tracking?.delivery?.status ? formatOrderStatusText(tracking.delivery.status, fulfillment) : formatOrderStatusText(subStatus, fulfillment)}</em>
+                  </div>
+                  <strong>{tracking?.dropoff?.recipient_name || activeSub?.deliveryAddress?.recipientName || 'Delivery Address'}</strong>
+                  <small>{tracking?.dropoff?.address || customerDeliveryAddress || 'Address on file'}</small>
+                  {(tracking?.rider?.name || order.riderFirstName) && (
+                    <small>
+                      Assigned rider: <strong>{tracking?.rider?.name || order.riderFirstName}</strong>
+                      {tracking?.rider?.vehicle_type ? ` (${tracking.rider.vehicle_type}${tracking.rider.plate_number ? ` · ${tracking.rider.plate_number}` : ''})` : ''}
+                    </small>
+                  )}
+                  {(tracking?.dropoff?.notes || activeSub?.deliveryAddress?.notes) && (
+                    <small>Notes: {tracking?.dropoff?.notes || activeSub.deliveryAddress.notes}</small>
+                  )}
+                </div>
               ) : (
-                <small>
-                  {tracking?.delivery
-                    ? 'Rider GPS coordinates will appear here once the rider starts sharing live location.'
-                    : 'No delivery rider has been assigned yet.'}
-                </small>
+                <div className="customer-track-checkpoint is-dropoff">
+                  <div className="customer-track-checkpoint__top">
+                    <span>Fulfillment</span>
+                    <em>Self-pickup at restaurant</em>
+                  </div>
+                  <strong>Cash on Pickup ({formatPaymentStatusLabel(order.paymentStatus)})</strong>
+                  <small>
+                    {statusKey === 'completed'
+                      ? 'Picked up and completed.'
+                      : statusKey === 'ready'
+                        ? 'Ready for pickup at the restaurant counter.'
+                        : 'We will update this page as your order progresses.'}
+                  </small>
+                </div>
               )}
             </div>
           )}
 
-          {fulfillment === 'delivery' && customerMapState && (customerMapState.pickupMarker || customerMapState.dropoffMarker || customerMapState.riderMarker) && (
+          {showLiveDeliveryMap && customerMapState && (customerMapState.pickupMarker || customerMapState.dropoffMarker || customerMapState.riderMarker) && (
             <div className="customer-track-map-viewport">
               <SharedMap
                 center={customerMapState.center}
@@ -1349,7 +1389,7 @@ export default function OrderDetailPage() {
             </div>
           )}
 
-          {fulfillment === 'delivery' && simulation.canSimulate && (
+          {fulfillment === 'delivery' && !isOrderFinalized && simulation.canSimulate && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <Button
                 variant="outline"
@@ -1367,7 +1407,11 @@ export default function OrderDetailPage() {
 
           {['completed', 'delivered'].includes(statusKey) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <Link to={`/customer/orders/${order.id}/receipt`} style={{ textDecoration: 'none' }}>
+              <Link
+                to={`/customer/orders/${order.id}/receipt`}
+                state={{ from: `/customer/orders/${order.id}` }}
+                style={{ textDecoration: 'none' }}
+              >
                 <Button variant="secondary" size="sm">
                   View receipt
                 </Button>

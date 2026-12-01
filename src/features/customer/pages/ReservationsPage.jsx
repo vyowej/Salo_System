@@ -430,30 +430,6 @@ export default function ReservationsPage() {
   return (
     <CustomerLayout>
       <div className="customer-res-page">
-        {/* ── Page Header ────────────────────────────────────────────── */}
-        <header className="customer-res-header">
-          <div className="customer-res-header__titles">
-            <span className="customer-res-header__badge">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              Calendar-Based Dining
-            </span>
-            <h1 className="customer-res-header__title">Reservations</h1>
-            <p className="customer-res-header__desc">
-              Visually track your dining schedule, monitor live table confirmations, and plan your gatherings on the interactive calendar.
-            </p>
-          </div>
-
-          <div className="customer-res-header__actions">
-            <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
-              <Button variant="primary" size="md">
-                + Book Another Table
-              </Button>
-            </Link>
-          </div>
-        </header>
-
         {error && (
           <div role="alert" className="form-error" style={{ marginBottom: 'var(--space-2)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>{error}</span>
@@ -984,11 +960,11 @@ export default function ReservationsPage() {
                   return (
                     <article
                       key={res.reservationId || res.id}
-                      className="customer-res-card customer-reservation-card brand-card brand-card--green"
+                      className="customer-res-card customer-res-card--compact customer-reservation-card brand-card brand-card--green"
                     >
-                      <div className="customer-res-card__header customer-reservation-card__heading">
+                      <div className="customer-res-card__compact-row">
                         <div className="customer-res-card__title-area">
-                          <div className="customer-res-card__avatar">
+                          <div className="customer-res-card__avatar customer-res-card__avatar--sm">
                             {(res.restaurantName || 'R').charAt(0).toUpperCase()}
                           </div>
                           <div className="customer-res-card__titles">
@@ -1003,44 +979,24 @@ export default function ReservationsPage() {
                               </Badge>
                             </div>
                             <div className="customer-res-card__meta-bar customer-reservation-card__meta">
-                              <span>Booking Ref:</span>
                               <span className="customer-res-card__ref-pill">{refLabel}</span>
                               <span>·</span>
-                              <span>Area: <strong>{res.seatingArea}</strong></span>
+                              <span>{res.date} at {res.time}</span>
+                              <span>·</span>
+                              <span>{res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</span>
                             </div>
                           </div>
                         </div>
 
-                        <div className="customer-res-card__header-right customer-reservation-card__actions">
+                        <div className="customer-res-card__compact-actions">
+                          <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
+                            View Full Details
+                          </Button>
                           {canRequestCancel && (
                             <Button variant="danger-outline" size="sm" onClick={() => handleCancelClick(res)}>
-                              Cancel reservation
+                              Cancel
                             </Button>
                           )}
-                        </div>
-                      </div>
-
-                      <div className="customer-res-card__details customer-reservation-card__details">
-                        <div className="customer-res-detail-item">
-                          <span className="customer-res-detail-item__label"><CalendarIcon size={13} /> Date &amp; Time</span>
-                          <p className="customer-res-detail-item__value">{res.date} at {res.time}</p>
-                        </div>
-                        <div className="customer-res-detail-item">
-                          <span className="customer-res-detail-item__label"><UsersIcon size={13} /> Party Size</span>
-                          <p className="customer-res-detail-item__value">{res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</p>
-                        </div>
-                        <div className="customer-res-detail-item">
-                          <span className="customer-res-detail-item__label"><TableIcon size={13} /> Seating &amp; Table</span>
-                          <p className="customer-res-detail-item__value">
-                            {res.seatingArea}
-                            {res.assignedTable && ` · Table ${res.assignedTable.name || res.assignedTable.id}`}
-                          </p>
-                        </div>
-                        <div className="customer-res-detail-item">
-                          <span className="customer-res-detail-item__label"><CreditCardIcon size={13} /> Reservation fee / payment</span>
-                          <p className="customer-res-detail-item__value">
-                            ₱{Number(res.depositAmount > 0 ? res.depositAmount : res.serviceFee).toLocaleString('en-PH')} · {res.paymentStatus}
-                          </p>
                         </div>
                       </div>
 
@@ -1060,15 +1016,6 @@ export default function ReservationsPage() {
                           Cancelled with paid deposit — not automatically refunded; currently under admin review.
                         </p>
                       )}
-
-                      <div className="customer-res-card__footer">
-                        <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
-                          View Full Details
-                        </Button>
-                        <Link to={`/customer/restaurants/${res.restaurantId || ''}`} style={{ textDecoration: 'none', fontSize: 12, color: 'var(--accent)', fontWeight: 600 }}>
-                          Explore Menu →
-                        </Link>
-                      </div>
                     </article>
                   );
                 })}
@@ -1201,7 +1148,7 @@ export default function ReservationsPage() {
                 </div>
                 <div>
                   <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Booking Reference</span>
-                  <strong style={{ fontFamily: 'monospace' }}>{detailsRes.reference || detailsRes.id}</strong>
+                  <strong style={{ fontFamily: 'var(--font-body)' }}>{detailsRes.reference || detailsRes.id}</strong>
                 </div>
                 <div>
                   <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Date &amp; Arrival Time</span>
@@ -1238,51 +1185,54 @@ export default function ReservationsPage() {
                 )}
               </div>
 
-              {/* Unified Reservation Checkout Summary */}
-              {((Number(checkoutSummary?.checkout_total_amount ?? 0)) > 0 || Number(detailsRes.checkoutTotalAmount || 0) > 0) && (
-                <div style={{ padding: 12, border: '1px solid var(--border-primary)', borderRadius: 10, fontSize: 13, background: 'var(--surface-secondary)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                      Unified Reservation Checkout
-                    </span>
-                    <Badge
-                      variant={
-                        detailsRes.rawStatus === 'confirmed' || detailsRes.depositStatus === 'paid'
-                          ? 'success'
-                          : detailsRes.rawStatus === 'cancelled' || detailsRes.rawStatus === 'expired'
-                            ? 'danger'
-                            : 'warning'
-                      }
-                      size="sm"
-                    >
-                      {detailsRes.rawStatus === 'confirmed' || detailsRes.depositStatus === 'paid'
-                        ? 'Paid'
+              {/* Reservation Invoice / Fee Summary */}
+              <div style={{ padding: 12, border: '1px solid var(--border-primary)', borderRadius: 10, fontSize: 13, background: 'var(--surface-secondary)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                    Reservation Invoice &amp; Payment
+                  </span>
+                  <Badge
+                    variant={
+                      detailsRes.rawStatus === 'confirmed' || detailsRes.depositStatus === 'paid'
+                        ? 'success'
                         : detailsRes.rawStatus === 'cancelled' || detailsRes.rawStatus === 'expired'
-                          ? 'Cancelled'
-                          : 'Online Payment Required'}
-                    </Badge>
-                  </div>
+                          ? 'danger'
+                          : Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0) > 0
+                            ? 'warning'
+                            : 'default'
+                    }
+                    size="sm"
+                  >
+                    {detailsRes.rawStatus === 'confirmed' || detailsRes.depositStatus === 'paid'
+                      ? 'Paid'
+                      : detailsRes.rawStatus === 'cancelled' || detailsRes.rawStatus === 'expired'
+                        ? 'Cancelled'
+                        : Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0) > 0
+                          ? 'Online Payment Required'
+                          : (detailsRes.paymentStatus || 'No Deposit Required')}
+                  </Badge>
+                </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>SALO Booking Fee:</span>
-                      <strong>₱{Number(checkoutSummary?.booking_fee_amount ?? detailsRes.bookingFeeAmount ?? 0).toFixed(2)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Restaurant Table Deposit:</span>
-                      <strong>₱{Number(checkoutSummary?.deposit_amount ?? detailsRes.depositAmount ?? 0).toFixed(2)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Pre-Ordered Food:</span>
-                      <strong>₱{Number(checkoutSummary?.preorder_amount ?? detailsRes.preorderAmount ?? 0).toFixed(2)}</strong>
-                    </div>
-                    <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13, color: 'var(--text-primary)' }}>
-                      <span>Combined Total:</span>
-                      <span style={{ color: 'var(--accent)' }}>
-                        ₱{Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0).toFixed(2)}
-                      </span>
-                    </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>SALO Booking Fee:</span>
+                    <strong>₱{Number(checkoutSummary?.booking_fee_amount ?? detailsRes.bookingFeeAmount ?? 0).toFixed(2)}</strong>
                   </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Restaurant Table Deposit:</span>
+                    <strong>₱{Number(checkoutSummary?.deposit_amount ?? detailsRes.depositAmount ?? 0).toFixed(2)}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>Pre-Ordered Food:</span>
+                    <strong>₱{Number(checkoutSummary?.preorder_amount ?? detailsRes.preorderAmount ?? 0).toFixed(2)}</strong>
+                  </div>
+                  <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13, color: 'var(--text-primary)' }}>
+                    <span>Total Amount:</span>
+                    <span style={{ color: 'var(--accent)' }}>
+                      ₱{Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                </div>
 
                   {(checkoutSummary?.hold_expires_at || detailsRes.holdExpiresAt) && detailsRes.rawStatus === 'awaiting_payment' && (
                     <p style={{ margin: '8px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
@@ -1325,7 +1275,6 @@ export default function ReservationsPage() {
                     </div>
                   )}
                 </div>
-              )}
 
               {/* Legacy Deposit Payment & Refund Status (only when NOT using unified checkout) */}
               {Number(detailsRes.depositAmount || 0) > 0 && !(

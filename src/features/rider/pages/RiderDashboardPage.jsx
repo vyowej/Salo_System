@@ -108,6 +108,7 @@ export default function RiderDashboardPage() {
     }
 
     const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
       refreshAvailableDeliveries({ silent: true });
     }, AVAILABLE_POLL_INTERVAL_MS);
 
@@ -132,7 +133,7 @@ export default function RiderDashboardPage() {
     try {
       await riderService.acceptDelivery(orderId);
       window.dispatchEvent(new Event('salo:riderUpdated'));
-      navigate('/rider/deliveries/active');
+      navigate('/rider/map');
     } catch (err) {
       const status = err?.status ?? err?.response?.status;
       setAcceptError(
@@ -327,7 +328,7 @@ export default function RiderDashboardPage() {
       </section>
 
       {/* ── Stat Cards ────────────────────────────────────────────── */}
-      <section className="rider-stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
+      <section className="rider-stats-grid">
         <StatCard label="Completed today" value={String(completedToday)} tone="green" />
         <StatCard label="Active delivery" value={stats.has_active_delivery ? '1 Active' : 'None'} tone="gold" />
         <StatCard label="Available nearby" value={String(availableDeliveries.length)} tone="brown" />

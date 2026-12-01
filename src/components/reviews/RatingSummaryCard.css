@@ -18,7 +18,7 @@
 
 .salo-rating-summary__title {
   margin: 0;
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: 20px;
   font-weight: 700;
   color: var(--salo-brown, #5B3A29);
@@ -82,7 +82,7 @@
 }
 
 .salo-rating-summary__big-score {
-  font-family: var(--font-heading, 'Fraunces', Georgia, serif);
+  font-family: var(--font-heading);
   font-size: 38px;
   font-weight: 800;
   line-height: 1;

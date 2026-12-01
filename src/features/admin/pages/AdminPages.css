@@ -204,7 +204,7 @@
 }
 
 .admin-audit-code-plain {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-body);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
@@ -309,7 +309,7 @@
 }
 
 .admin-audit-code-inline {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-body);
   font-size: 11px;
   color: var(--text-secondary);
   background: var(--surface-primary);
@@ -338,7 +338,7 @@
 }
 
 .admin-audit-entity-id {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-body);
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
 }
@@ -431,7 +431,7 @@
   margin: 0;
   max-height: 220px;
   overflow: auto;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-body);
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-primary);
@@ -510,7 +510,7 @@
 .admin-status-chip.is-active { color: var(--text-primary); background: var(--bg-secondary); border-color: var(--salo-orange); font-weight: var(--font-weight-semibold); }
 @media (max-width: 900px) { .admin-review-grid { grid-template-columns: 1fr; } }
 
-@media (max-width: 480px) { .admin-dashboard-kpi-grid { grid-template-columns: 1fr; } .admin-dashboard-filterbar__field { flex: 1 1 100%; } }
+@media (max-width: 480px) { .admin-dashboard-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); } .admin-dashboard-kpi-grid > * { padding: 12px; } .admin-dashboard-filterbar__field { flex: 1 1 100%; } }
 .admin-dashboard-chart { display: grid; gap: var(--space-3); }
 .admin-dashboard-chart__row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(60px, 3fr) 40px; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-xs); }
 .admin-dashboard-chart__track { height: 14px; overflow: hidden; background: var(--bg-secondary); border-radius: var(--radius-pill); }

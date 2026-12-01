@@ -1309,7 +1309,7 @@ export default function OwnerReservationsPage() {
                                     )}
                                   </div>
                                   <div className="owner-slot-booking-item__meta">
-                                    <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>{res.reference}</span>
+                                    <span style={{ fontFamily: 'var(--font-body)', fontWeight: 700 }}>{res.reference}</span>
                                     <span>·</span>
                                     <span>
                                       {formatManilaTime(res.reservationStart)}–{formatManilaTime(res.reservationEnd)}
@@ -1464,7 +1464,7 @@ export default function OwnerReservationsPage() {
                             style={{ cursor: 'pointer' }}
                           >
                             <td>
-                              <div style={{ fontFamily: 'monospace', fontWeight: 700 }}>{res.reference}</div>
+                              <div style={{ fontFamily: 'var(--font-body)', fontWeight: 700 }}>{res.reference}</div>
                               <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
                                 {formatManilaTime(res.reservationStart)}–{formatManilaTime(res.reservationEnd)}
                               </div>

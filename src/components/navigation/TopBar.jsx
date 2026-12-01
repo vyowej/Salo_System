@@ -22,7 +22,7 @@ export default function TopBar({
   mobileMenuOpen = false,
   title,
   children,
-  showThemeToggle = true,
+  showThemeToggle = false,
   showMobileBrand = true,
   profileButton,
 }) {
