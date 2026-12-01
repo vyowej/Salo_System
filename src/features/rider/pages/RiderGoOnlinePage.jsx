@@ -6,6 +6,7 @@ import WarningDialog from '../../../components/common/WarningDialog';
 import { Card, CardBody } from '../../../components/common/Card';
 import { StateView as GlobalStateView } from '../../../components/feedback';
 import PageHeader from '../components/PageHeader';
+import locationApiService from '../../../services/locationApiService';
 import riderService from '../../../services/riderService';
 import './RiderGoOnlinePage.css';
 
@@ -56,6 +57,8 @@ function buildRiderLocationPayload(coords) {
 
 export default function RiderGoOnlinePage() {
   const [dashboard, setDashboard] = useState(null);
+  const [zoneCities, setZoneCities] = useState([]);
+  const [selectedZoneCityId, setSelectedZoneCityId] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -67,8 +70,37 @@ export default function RiderGoOnlinePage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await riderService.getDashboard();
+      const [data, areas] = await Promise.all([
+        riderService.getDashboard(),
+        locationApiService.getActiveServiceAreas().catch(() => []),
+      ]);
       setDashboard(data);
+
+      const cityMap = new Map();
+      (Array.isArray(areas) ? areas : []).forEach((area) => {
+        if (area?.city_id && area?.city_name && !cityMap.has(String(area.city_id))) {
+          cityMap.set(String(area.city_id), {
+            city_id: Number(area.city_id),
+            city_name: area.city_name,
+            province_name: area.province_name || '',
+          });
+        }
+      });
+      if (data?.rider?.base_city_id && data?.rider?.base_city && !cityMap.has(String(data.rider.base_city_id))) {
+        cityMap.set(String(data.rider.base_city_id), {
+          city_id: Number(data.rider.base_city_id),
+          city_name: data.rider.base_city,
+          province_name: '',
+        });
+      }
+      const citiesList = Array.from(cityMap.values());
+      setZoneCities(citiesList);
+      setSelectedZoneCityId((prev) => {
+        if (data?.availability?.zone_city_id) return String(data.availability.zone_city_id);
+        if (prev && cityMap.has(String(prev))) return String(prev);
+        if (data?.rider?.base_city_id) return String(data.rider.base_city_id);
+        return citiesList[0]?.city_id ? String(citiesList[0].city_id) : '';
+      });
     } catch (err) {
       setError(err?.message || 'Unable to load availability.');
     } finally {
@@ -98,7 +130,10 @@ export default function RiderGoOnlinePage() {
         await riderService.postRiderLocation(locationPayload);
       }
 
-      await riderService.updateAvailability(nextStatus);
+      await riderService.updateAvailability(
+        nextStatus,
+        nextStatus === 'online' && selectedZoneCityId ? { zoneCityId: Number(selectedZoneCityId) } : {},
+      );
       await load();
       window.dispatchEvent(new Event('salo:riderUpdated'));
       setNotice(
@@ -171,9 +206,49 @@ export default function RiderGoOnlinePage() {
           <div className="rider-go-online-header">
             <div>
               <h2>Driver Mode: {isOnline ? 'Online' : 'Offline'}</h2>
-              <p>Base city: {dashboard?.rider?.base_city || 'Not set'} · Account status: {dashboard?.rider?.rider_status || 'pending'}</p>
+              <p>
+                Base city: {dashboard?.rider?.base_city || 'Not set'} · Account status: {dashboard?.rider?.rider_status || 'pending'}
+                {isOnline && dashboard?.availability?.zone_city_name ? ` · Active zone: ${dashboard.availability.zone_city_name}` : ''}
+              </p>
+              {dashboard?.schedule_eligibility && (
+                <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', marginTop: 4 }}>
+                  Schedule: {dashboard.schedule_eligibility.on_approved_schedule ? 'Within approved shift' : 'Outside preferred shift'}
+                  {dashboard.schedule_eligibility.enforce_rider_schedule ? ' (enforced)' : ' (soft priority)'}
+                </p>
+              )}
             </div>
           </div>
+
+          {!isOnline && zoneCities.length > 0 && (
+            <div style={{ marginBottom: 'var(--space-3)' }}>
+              <label htmlFor="rider-zone-city-select" style={{ display: 'block', fontSize: 'var(--font-size-sm)', fontWeight: 600, marginBottom: 4 }}>
+                Service Zone (City)
+              </label>
+              <select
+                id="rider-zone-city-select"
+                value={selectedZoneCityId}
+                onChange={(e) => setSelectedZoneCityId(e.target.value)}
+                disabled={saving || !isRiderActive}
+                style={{
+                  width: '100%',
+                  maxWidth: 360,
+                  minHeight: 44,
+                  padding: '8px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  border: '1px solid var(--border-primary)',
+                  background: 'var(--surface-primary)',
+                  color: 'var(--text-primary)',
+                  fontSize: 'max(16px, 1rem)',
+                }}
+              >
+                {zoneCities.map((c) => (
+                  <option key={c.city_id} value={String(c.city_id)}>
+                    {c.city_name}{c.province_name ? ` (${c.province_name})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {error && <p role="alert" style={{ color: 'var(--danger, #c62828)' }}>{error}</p>}
           {notice && <p role="status" style={{ color: 'var(--success, #2e7d32)' }}>{notice}</p>}

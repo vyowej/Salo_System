@@ -39,7 +39,7 @@ class RiderFinanceService
             ->where('d.delivery_status', 'delivered')
             ->selectRaw("
                 COUNT(*) as total_deliveries_completed,
-                COALESCE(SUM(CASE WHEN d.rider_compensation > 0 THEN d.rider_compensation ELSE o.delivery_fee END), 0) as total_delivery_earnings,
+                COALESCE(SUM(d.rider_compensation), 0) as total_delivery_earnings,
                 COALESCE(SUM(CASE WHEN d.cod_remittance_status = 'pending' THEN COALESCE(d.cod_amount_collected, 0) ELSE 0 END), 0) as cod_pending_amount,
                 SUM(CASE WHEN d.cod_remittance_status = 'pending' THEN 1 ELSE 0 END) as cod_pending_count,
                 COALESCE(SUM(CASE WHEN d.cod_remittance_status = 'submitted' THEN COALESCE(d.cod_amount_collected, 0) ELSE 0 END), 0) as cod_submitted_amount,
@@ -86,9 +86,7 @@ class RiderFinanceService
             ->get();
 
         $deliveries = $rows->map(static function (object $row): array {
-            $earning = (float) $row->rider_compensation > 0
-                ? (float) $row->rider_compensation
-                : (float) $row->delivery_fee;
+            $earning = (float) $row->rider_compensation;
 
             return [
                 'delivery_id' => (int) $row->delivery_id,

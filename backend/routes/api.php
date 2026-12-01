@@ -399,6 +399,8 @@ Route::prefix('admin')->middleware(['auth', 'role:admin'])->group(function (): v
 
     Route::get('/config/fees', [AdminConfigController::class, 'fees']);
     Route::put('/config/fees', [AdminConfigController::class, 'updateFees'])->middleware('throttle:20,1');
+    Route::get('/config/rider-operations', [AdminConfigController::class, 'riderOperations']);
+    Route::put('/config/rider-operations', [AdminConfigController::class, 'updateRiderOperations'])->middleware('throttle:20,1');
     Route::get('/config/platform', [AdminConfigController::class, 'platformConfig']);
 
     Route::get('/reports/summary', [AdminReportController::class, 'summary']);

@@ -2,6 +2,7 @@
 
 namespace App\Features\Locations\Services;
 
+use App\Features\Riders\Services\RiderService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,10 @@ class RiderTrackingService
 {
     private const ACTIVE_DELIVERY_STATUSES = ['accepted', 'picked_up', 'in_transit'];
     private const STALE_THRESHOLD_SECONDS = 120;
+
+    public function __construct(
+        private readonly ?RiderService $riderService = null,
+    ) {}
 
     /**
      * Record an actual device GPS update from an authenticated rider.
@@ -60,6 +65,8 @@ class RiderTrackingService
             'created_at' => now(),
         ]);
 
+        ($this->riderService ?? app(RiderService::class))->refreshOnlineTtlIfOnline((int) $rider->rider_id);
+
         return [
             'recorded' => true,
             'rider_location_id' => $id,
@@ -83,7 +90,7 @@ class RiderTrackingService
         $delivery = $this->loadDeliverySummary($orderId);
         $riderLocation = $this->loadLatestActiveRiderLocation($delivery);
 
-        return $this->formatTrackingPayload($order, $delivery, $riderLocation);
+        return $this->formatTrackingPayload($order, $delivery, $riderLocation, $isAdmin);
     }
 
     private function requireActiveRider(User $user): object
@@ -242,8 +249,27 @@ class RiderTrackingService
      * @param  array<string, mixed>|null  $riderLocation
      * @return array<string, mixed>
      */
-    private function formatTrackingPayload(object $order, ?object $delivery, ?array $riderLocation): array
+    private function formatTrackingPayload(object $order, ?object $delivery, ?array $riderLocation, bool $isAdmin = false): array
     {
+        $riderPayload = null;
+        if ($delivery && $delivery->rider_id) {
+            $firstName = trim((string) ($delivery->rider_first_name ?? ''));
+            $fullName = trim($firstName.' '.($delivery->rider_last_name ?? ''));
+
+            $riderPayload = $isAdmin
+                ? [
+                    'name' => $fullName !== '' ? $fullName : 'Rider',
+                    'first_name' => $firstName !== '' ? $firstName : 'Rider',
+                    'vehicle_type' => $delivery->vehicle_type,
+                    'plate_number' => $delivery->plate_number,
+                ]
+                : [
+                    'name' => $firstName !== '' ? $firstName : 'Rider',
+                    'first_name' => $firstName !== '' ? $firstName : 'Rider',
+                    'vehicle_type' => $delivery->vehicle_type,
+                ];
+        }
+
         return [
             'order_id' => (int) $order->order_id,
             'order_reference' => $order->order_reference,
@@ -272,11 +298,7 @@ class RiderTrackingService
                 'delivered_at' => $delivery->delivered_at,
                 'failed_at' => $delivery->failed_at,
             ] : null,
-            'rider' => ($delivery && $delivery->rider_id) ? [
-                'name' => trim(($delivery->rider_first_name ?? '') . ' ' . ($delivery->rider_last_name ?? '')),
-                'vehicle_type' => $delivery->vehicle_type,
-                'plate_number' => $delivery->plate_number,
-            ] : null,
+            'rider' => $riderPayload,
             'rider_location' => $riderLocation,
         ];
     }

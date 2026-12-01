@@ -567,4 +567,205 @@ class PlatformSettingsService
 
         return $this->getFeesConfig();
     }
+
+    /**
+     * Load R1 rider compensation and schedule-enforcement settings from platform_settings,
+     * falling back to config/salo.php.
+     *
+     * @return array{
+     *   base_pay: string,
+     *   base_pay_cents: int,
+     *   base_distance_km: float,
+     *   per_extra_km_pay: string,
+     *   per_extra_km_pay_cents: int,
+     *   max_pay: string,
+     *   max_pay_cents: int,
+     *   enforce_rider_schedule: bool,
+     *   source: string,
+     *   updated_at: string|null
+     * }
+     */
+    public function getRiderOperationsSettings(): array
+    {
+        $basePay = (string) config('salo.riders.base_pay', '35.00');
+        $baseDist = (float) config('salo.riders.base_distance_km', 2.0);
+        $extraPay = (string) config('salo.riders.per_extra_km_pay', '8.00');
+        $maxPay = (string) config('salo.riders.max_pay', '120.00');
+        $enforceSchedule = (bool) config('salo.dispatch.enforce_rider_schedule', false);
+
+        $rows = DB::table('platform_settings')
+            ->whereIn('setting_key', [
+                'riders.base_pay',
+                'riders.base_distance_km',
+                'riders.per_extra_km_pay',
+                'riders.max_pay',
+                'dispatch.enforce_rider_schedule',
+            ])
+            ->get(['setting_key', 'setting_value', 'value_type', 'updated_at']);
+
+        $map = $rows->keyBy('setting_key');
+
+        if ($row = $map->get('riders.base_pay')) {
+            $basePay = Money::fromCents(Money::toCents((string) $row->setting_value));
+        }
+        if ($row = $map->get('riders.base_distance_km')) {
+            $baseDist = max(0.1, (float) $row->setting_value);
+        }
+        if ($row = $map->get('riders.per_extra_km_pay')) {
+            $extraPay = Money::fromCents(Money::toCents((string) $row->setting_value));
+        }
+        if ($row = $map->get('riders.max_pay')) {
+            $maxPay = Money::fromCents(Money::toCents((string) $row->setting_value));
+        }
+        if ($row = $map->get('dispatch.enforce_rider_schedule')) {
+            $enforceSchedule = (bool) $this->castValue((string) $row->setting_value, (string) $row->value_type);
+        }
+
+        $basePayCents = Money::toCents($basePay);
+        $extraPayCents = Money::toCents($extraPay);
+        $maxPayCents = max($basePayCents, Money::toCents($maxPay));
+
+        return [
+            'base_pay' => Money::fromCents($basePayCents),
+            'base_pay_cents' => $basePayCents,
+            'base_distance_km' => round($baseDist, 2),
+            'per_extra_km_pay' => Money::fromCents($extraPayCents),
+            'per_extra_km_pay_cents' => $extraPayCents,
+            'max_pay' => Money::fromCents($maxPayCents),
+            'max_pay_cents' => $maxPayCents,
+            'enforce_rider_schedule' => $enforceSchedule,
+            'source' => $rows->isNotEmpty() ? 'platform_settings' : 'config_default',
+            'updated_at' => $rows->max('updated_at'),
+        ];
+    }
+
+    /**
+     * Validate and persist R1 rider operations settings (Admin only).
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function updateRiderOperationsSettings(User $admin, array $input, mixed $reason, ?Request $request = null): array
+    {
+        $current = $this->getRiderOperationsSettings();
+        $errors = [];
+
+        $rawBase = $input['base_pay'] ?? $current['base_pay'];
+        $baseStr = is_scalar($rawBase) ? trim((string) $rawBase) : '';
+        $baseCents = $current['base_pay_cents'];
+        if ($baseStr === '' || preg_match('/^\d+(?:\.\d{1,2})?$/', $baseStr) !== 1) {
+            $errors['base_pay'] = ['Base rider pay must be a non-negative amount with up to 2 decimal places.'];
+        } else {
+            $baseCents = Money::toCents($baseStr);
+            if ($baseCents < 0 || $baseCents > 50000) {
+                $errors['base_pay'] = ['Base rider pay must be between 0.00 and 500.00 PHP.'];
+            }
+        }
+
+        $rawDist = $input['base_distance_km'] ?? $current['base_distance_km'];
+        $distStr = is_scalar($rawDist) ? trim((string) $rawDist) : '';
+        $distVal = $current['base_distance_km'];
+        if ($distStr === '' || ! is_numeric($distStr) || (float) $distStr <= 0 || (float) $distStr > 50) {
+            $errors['base_distance_km'] = ['Base distance must be greater than 0 and at most 50 km.'];
+        } else {
+            $distVal = round((float) $distStr, 2);
+        }
+
+        $rawExtra = $input['per_extra_km_pay'] ?? $current['per_extra_km_pay'];
+        $extraStr = is_scalar($rawExtra) ? trim((string) $rawExtra) : '';
+        $extraCents = $current['per_extra_km_pay_cents'];
+        if ($extraStr === '' || preg_match('/^\d+(?:\.\d{1,2})?$/', $extraStr) !== 1) {
+            $errors['per_extra_km_pay'] = ['Per-extra-km pay must be a non-negative amount with up to 2 decimal places.'];
+        } else {
+            $extraCents = Money::toCents($extraStr);
+            if ($extraCents < 0 || $extraCents > 20000) {
+                $errors['per_extra_km_pay'] = ['Per-extra-km pay must be between 0.00 and 200.00 PHP.'];
+            }
+        }
+
+        $rawMax = $input['max_pay'] ?? $current['max_pay'];
+        $maxStr = is_scalar($rawMax) ? trim((string) $rawMax) : '';
+        $maxCents = $current['max_pay_cents'];
+        if ($maxStr === '' || preg_match('/^\d+(?:\.\d{1,2})?$/', $maxStr) !== 1) {
+            $errors['max_pay'] = ['Maximum rider pay must be a non-negative amount with up to 2 decimal places.'];
+        } else {
+            $maxCents = Money::toCents($maxStr);
+            if ($maxCents < $baseCents || $maxCents > 100000) {
+                $errors['max_pay'] = ['Maximum rider pay must be at least the base pay and at most 1,000.00 PHP.'];
+            }
+        }
+
+        $enforceSchedule = $current['enforce_rider_schedule'];
+        if (array_key_exists('enforce_rider_schedule', $input)) {
+            $parsedBool = filter_var($input['enforce_rider_schedule'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsedBool === null) {
+                $errors['enforce_rider_schedule'] = ['Schedule enforcement flag must be a boolean.'];
+            } else {
+                $enforceSchedule = $parsedBool;
+            }
+        }
+
+        $cleanReason = is_scalar($reason) ? trim((string) $reason) : '';
+        if (mb_strlen($cleanReason) < 5 || mb_strlen($cleanReason) > 255) {
+            $errors['reason'] = ['A reason between 5 and 255 characters is required.'];
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $newValues = [
+            'base_pay' => Money::fromCents($baseCents),
+            'base_distance_km' => (string) $distVal,
+            'per_extra_km_pay' => Money::fromCents($extraCents),
+            'max_pay' => Money::fromCents($maxCents),
+            'enforce_rider_schedule' => $enforceSchedule,
+        ];
+
+        $oldValues = [
+            'base_pay' => $current['base_pay'],
+            'base_distance_km' => (string) $current['base_distance_km'],
+            'per_extra_km_pay' => $current['per_extra_km_pay'],
+            'max_pay' => $current['max_pay'],
+            'enforce_rider_schedule' => $current['enforce_rider_schedule'],
+        ];
+
+        DB::transaction(function () use ($admin, $oldValues, $newValues, $cleanReason, $request): void {
+            $now = now();
+            $entries = [
+                'riders.base_pay' => [$newValues['base_pay'], 'decimal', 'riders', 'Base rider compensation up to base distance (PHP).'],
+                'riders.base_distance_km' => [$newValues['base_distance_km'], 'decimal', 'riders', 'Base distance covered by base rider pay (km).'],
+                'riders.per_extra_km_pay' => [$newValues['per_extra_km_pay'], 'decimal', 'riders', 'Additional rider compensation per extra km (PHP).'],
+                'riders.max_pay' => [$newValues['max_pay'], 'decimal', 'riders', 'Maximum rider compensation per delivery order (PHP).'],
+                'dispatch.enforce_rider_schedule' => [$newValues['enforce_rider_schedule'] ? 'true' : 'false', 'boolean', 'dispatch', 'Whether riders must be inside their approved schedule to go online.'],
+            ];
+
+            foreach ($entries as $key => [$val, $type, $group, $desc]) {
+                DB::table('platform_settings')->updateOrInsert(
+                    ['setting_key' => $key],
+                    [
+                        'setting_value' => $val,
+                        'value_type' => $type,
+                        'setting_group' => $group,
+                        'description' => $desc,
+                        'updated_by' => $admin->user_id,
+                        'updated_at' => $now,
+                    ],
+                );
+            }
+
+            $this->auditLogService->record(
+                actorUserId: (int) $admin->user_id,
+                action: 'platform_rider_operations.updated',
+                entityType: 'platform_settings',
+                entityId: 'riders.base_pay',
+                oldValues: $oldValues,
+                newValues: $newValues,
+                reason: $cleanReason,
+                request: $request,
+            );
+        });
+
+        return $this->getRiderOperationsSettings();
+    }
 }

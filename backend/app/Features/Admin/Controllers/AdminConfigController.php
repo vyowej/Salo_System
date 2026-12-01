@@ -78,4 +78,51 @@ class AdminConfigController extends Controller
             'items' => [],
         ], 'No additional platform settings are configurable yet.');
     }
+
+    public function riderOperations(PlatformSettingsService $settings): JsonResponse
+    {
+        $config = $settings->getRiderOperationsSettings();
+
+        return ApiResponse::success([
+            'base_pay' => (float) $config['base_pay'],
+            'base_pay_formatted' => $config['base_pay'],
+            'base_distance_km' => (float) $config['base_distance_km'],
+            'per_extra_km_pay' => (float) $config['per_extra_km_pay'],
+            'per_extra_km_pay_formatted' => $config['per_extra_km_pay'],
+            'max_pay' => (float) $config['max_pay'],
+            'max_pay_formatted' => $config['max_pay'],
+            'enforce_rider_schedule' => (bool) $config['enforce_rider_schedule'],
+            'source' => $config['source'],
+            'updated_at' => $config['updated_at'],
+        ], 'Rider operations configuration retrieved successfully.');
+    }
+
+    public function updateRiderOperations(Request $request, PlatformSettingsService $settings): JsonResponse
+    {
+        $config = $settings->updateRiderOperationsSettings(
+            admin: $request->user(),
+            input: $request->only([
+                'base_pay',
+                'base_distance_km',
+                'per_extra_km_pay',
+                'max_pay',
+                'enforce_rider_schedule',
+            ]),
+            reason: $request->input('reason'),
+            request: $request,
+        );
+
+        return ApiResponse::success([
+            'base_pay' => (float) $config['base_pay'],
+            'base_pay_formatted' => $config['base_pay'],
+            'base_distance_km' => (float) $config['base_distance_km'],
+            'per_extra_km_pay' => (float) $config['per_extra_km_pay'],
+            'per_extra_km_pay_formatted' => $config['per_extra_km_pay'],
+            'max_pay' => (float) $config['max_pay'],
+            'max_pay_formatted' => $config['max_pay'],
+            'enforce_rider_schedule' => (bool) $config['enforce_rider_schedule'],
+            'source' => $config['source'],
+            'updated_at' => $config['updated_at'],
+        ], 'Rider operations configuration updated successfully.');
+    }
 }

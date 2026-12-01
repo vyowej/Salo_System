@@ -288,4 +288,27 @@ return [
         'unreachable_ordering_ban_hours' => max(1, (int) env('UNREACHABLE_ORDERING_BAN_HOURS', 24)),
         'message_max_length' => max(50, (int) env('CONNECT_MESSAGE_MAX_LENGTH', 500)),
     ],
+
+    'riders' => [
+        // Default fallback values; runtime policy overrides live in platform_settings.
+        'base_pay' => (string) env('SALO_RIDER_BASE_PAY', '35.00'),
+        'base_distance_km' => max(0.1, (float) env('SALO_RIDER_BASE_DISTANCE_KM', 2.0)),
+        'per_extra_km_pay' => (string) env('SALO_RIDER_PER_EXTRA_KM_PAY', '8.00'),
+        'max_pay' => (string) env('SALO_RIDER_MAX_PAY', '120.00'),
+        'online_ttl_seconds' => max(60, (int) env('SALO_RIDER_ONLINE_TTL_SECONDS', 600)),
+        // Asia/Manila shift windows corresponding to riders.preferred_shifts SET values.
+        'shift_windows' => [
+            'breakfast' => ['06:00', '10:00'],
+            'lunch' => ['10:00', '14:00'],
+            'afternoon' => ['14:00', '17:00'],
+            'dinner' => ['17:00', '21:00'],
+            'late_night' => ['21:00', '02:00'],
+            'flexible' => ['00:00', '24:00'],
+        ],
+    ],
+
+    'dispatch' => [
+        // Soft schedule enforcement by default; runtime override in platform_settings.
+        'enforce_rider_schedule' => filter_var(env('SALO_DISPATCH_ENFORCE_RIDER_SCHEDULE', false), FILTER_VALIDATE_BOOLEAN),
+    ],
 ];

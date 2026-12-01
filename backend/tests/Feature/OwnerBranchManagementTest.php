@@ -273,6 +273,8 @@ class OwnerBranchManagementTest extends TestCase
             'barangay' => 'Loyola Heights',
             'street' => '55 Katipunan Ave',
             'postal_code' => '1108',
+            'latitude' => 14.6350,
+            'longitude' => 121.0740,
         ];
 
         // 1. Staff/Manager denied (403)
@@ -364,14 +366,18 @@ class OwnerBranchManagementTest extends TestCase
         ]))->assertStatus(422)
             ->assertJsonValidationErrors(['offers_delivery']);
 
-        // 8. Latitude / longitude validation: both or neither, and ranges enforced
-        $this->actingAs($owner)->postJson('/api/restaurant/branches', array_merge($basePayload, [
+        // 8. Latitude / longitude validation: both required, and ranges enforced
+        $noLngPayload = $basePayload;
+        unset($noLngPayload['longitude']);
+        $this->actingAs($owner)->postJson('/api/restaurant/branches', array_merge($noLngPayload, [
             'branch_name' => 'Lat Only Branch',
             'latitude' => 14.6500,
         ]))->assertStatus(422)
             ->assertJsonValidationErrors(['longitude']);
 
-        $this->actingAs($owner)->postJson('/api/restaurant/branches', array_merge($basePayload, [
+        $noLatPayload = $basePayload;
+        unset($noLatPayload['latitude']);
+        $this->actingAs($owner)->postJson('/api/restaurant/branches', array_merge($noLatPayload, [
             'branch_name' => 'Lng Only Branch',
             'longitude' => 121.0500,
         ]))->assertStatus(422)
@@ -404,6 +410,8 @@ class OwnerBranchManagementTest extends TestCase
             'city' => 'Quezon City',
             'barangay' => 'Diliman',
             'street' => '88 Maginhawa St',
+            'latitude' => 14.6450,
+            'longitude' => 121.0600,
         ])->assertStatus(201);
         $branchId = (int) $res->json('data.branch.restaurant_id');
 
@@ -465,6 +473,8 @@ class OwnerBranchManagementTest extends TestCase
             'city' => 'Quezon City',
             'barangay' => 'Diliman',
             'street' => '77 Katipunan Ave',
+            'latitude' => 14.6480,
+            'longitude' => 121.0710,
         ])->assertStatus(201);
         $branchId = (int) $branchRes->json('data.branch.restaurant_id');
         $branchItemId = (int) DB::table('menu_items')->where('restaurant_id', $branchId)->value('menu_item_id');

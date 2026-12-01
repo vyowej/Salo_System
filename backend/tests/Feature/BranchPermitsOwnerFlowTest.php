@@ -102,6 +102,8 @@ class BranchPermitsOwnerFlowTest extends TestCase
             'city' => 'Taguig',
             'barangay' => 'Fort Bonifacio',
             'street' => '5th Ave',
+            'latitude' => 14.5500,
+            'longitude' => 121.0500,
             'offers_delivery' => 1,
             'offers_pickup' => 1,
         ];

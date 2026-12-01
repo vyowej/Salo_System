@@ -49,7 +49,7 @@ export default function CheckoutPage() {
     setItemAddress,
     clearCart,
   } = useCart();
-  const { addresses, loading: addressesLoading, addAddress } = useAddresses();
+  const { addresses, loading: addressesLoading, addAddress, updateAddress } = useAddresses();
   const {
     contactNumbers,
     defaultContactNumber,
@@ -107,8 +107,12 @@ export default function CheckoutPage() {
     setRestaurantAddress(subOrder.restaurantId, nextAddress);
   };
 
+  const [editingLegacyAddress, setEditingLegacyAddress] = useState(null);
+
   const handleModalSaveAddress = async (newAddrPayload) => {
-    const saved = await addAddress(newAddrPayload);
+    const saved = editingLegacyAddress?.id
+      ? await updateAddress(editingLegacyAddress.id, newAddrPayload)
+      : await addAddress(newAddrPayload);
     if (targetForNewAddress && saved) {
       if (Array.isArray(targetForNewAddress.itemIds) && targetForNewAddress.itemIds.length > 0) {
         targetForNewAddress.itemIds.forEach((cartItemId) => setItemAddress(cartItemId, saved));
@@ -686,6 +690,38 @@ export default function CheckoutPage() {
                           <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                             {formatFormalAddress(group.deliveryAddress)}
                           </p>
+                          {(group.deliveryAddress.lat == null || group.deliveryAddress.lng == null) && (
+                            <div role="status" style={{
+                              marginTop: 6,
+                              padding: '6px 10px',
+                              borderRadius: 'var(--radius-sm)',
+                              background: 'var(--status-warning-bg, #fff8e1)',
+                              color: 'var(--status-warning-text, #7c5800)',
+                              fontSize: 'var(--font-size-xs)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 8,
+                              flexWrap: 'wrap',
+                            }}>
+                              <span>Map pin not set on this saved address. Confirm pin for accurate routing.</span>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingLegacyAddress(group.deliveryAddress);
+                                  setTargetForNewAddress({
+                                    restaurantId: group.restaurantId,
+                                    itemIds: group.addressMode === 'multiple' ? group.items.map((i) => i.cartItemId) : null,
+                                  });
+                                  setFormModalOpen(true);
+                                }}
+                              >
+                                Confirm map pin
+                              </Button>
+                            </div>
+                          )}
                           {group.deliveryAddress.notes && (
                             <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)', fontStyle: 'italic' }}>
                               Rider Note: {group.deliveryAddress.notes}
@@ -1172,8 +1208,10 @@ export default function CheckoutPage() {
         onClose={() => {
           setFormModalOpen(false);
           setTargetForNewAddress(null);
+          setEditingLegacyAddress(null);
         }}
         onSave={handleModalSaveAddress}
+        initialData={editingLegacyAddress}
         existingAddresses={addresses}
       />
 

@@ -101,7 +101,7 @@ test('RiderGoOnlinePage uses riderService.postRiderLocation before going online 
   assert.match(source, /if \(saving\) return;/);
 
   const postIdx = source.indexOf('await riderService.postRiderLocation');
-  const availIdx = source.indexOf('await riderService.updateAvailability(nextStatus)');
+  const availIdx = source.indexOf('await riderService.updateAvailability(');
   const noticeIdx = source.lastIndexOf('setNotice(');
   assert.ok(postIdx > 0 && availIdx > postIdx && noticeIdx > availIdx);
 });

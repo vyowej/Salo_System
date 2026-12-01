@@ -43,8 +43,15 @@ export const riderService = {
     return response?.data?.profile ?? null;
   },
 
-  async updateAvailability(status) {
-    const response = await apiClient.patch('/rider/availability', { status });
+  async updateAvailability(status, options = {}) {
+    const payload = { status };
+    if (options?.zoneCityId !== undefined && options?.zoneCityId !== null && options?.zoneCityId !== '') {
+      payload.zone_city_id = Number(options.zoneCityId);
+    }
+    if (options?.stopAfterCurrentTrip !== undefined) {
+      payload.stop_after_current_trip = Boolean(options.stopAfterCurrentTrip);
+    }
+    const response = await apiClient.patch('/rider/availability', payload);
     return response?.data?.availability ?? null;
   },
 

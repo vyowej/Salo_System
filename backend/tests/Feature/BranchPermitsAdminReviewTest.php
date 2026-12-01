@@ -84,6 +84,8 @@ class BranchPermitsAdminReviewTest extends TestCase
             'city' => 'Makati',
             'barangay' => 'Bel-Air',
             'street' => '123 Ayala Ave',
+            'latitude' => 14.5547,
+            'longitude' => 121.0244,
             'offers_delivery' => 1,
             'offers_pickup' => 1,
         ];

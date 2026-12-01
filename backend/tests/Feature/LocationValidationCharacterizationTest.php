@@ -190,6 +190,8 @@ class LocationValidationCharacterizationTest extends TestCase
             'barangay' => 'Carmen',
             'street' => '123 Rizal St',
             'postal_code' => '9000',
+            'latitude' => 8.4810,
+            'longitude' => 124.6420,
             'is_default' => true,
         ]);
         $storeRes->assertStatus(201)

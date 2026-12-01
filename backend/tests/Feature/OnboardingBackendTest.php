@@ -70,6 +70,8 @@ class OnboardingBackendTest extends TestCase
                 'house_number' => 'Unit 2B',
                 'postal_code' => '1101',
                 'landmark' => 'Near Quezon Hall',
+                'latitude' => 14.6549,
+                'longitude' => 121.0645,
             ]);
 
         $createRes->assertStatus(201)

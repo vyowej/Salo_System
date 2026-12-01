@@ -9,6 +9,7 @@ use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Services\DeliveryFeeCalculator;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Restaurants\Services\OwnerInventoryService;
+use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -35,6 +36,8 @@ class RiderDeliveryService
         private readonly FileStorageService $fileStorageService,
         private readonly OwnerInventoryService $ownerInventoryService,
         private readonly OrderConnectService $connectService,
+        private readonly ?RiderCompensationCalculator $compensationCalculator = null,
+        private readonly ?PlatformSettingsService $platformSettingsService = null,
     ) {}
 
     public function requireActiveRider(User $user): object
@@ -56,6 +59,8 @@ class RiderDeliveryService
         if (! $this->riderService->isOnline($riderId)) {
             abort(403, 'Forbidden: go online to view available deliveries.');
         }
+
+        $this->riderService->refreshOnlineTtlIfOnline($riderId);
 
         if ($this->hasUnfinishedDelivery($riderId)) {
             abort(403, 'Forbidden: finish your current delivery before viewing new deliveries.');
@@ -223,6 +228,7 @@ class RiderDeliveryService
     public function getCurrentDelivery(User $user): ?array
     {
         $rider = $this->requireActiveRider($user);
+        $this->riderService->refreshOnlineTtlIfOnline((int) $rider->rider_id);
 
         $row = $this->baseAssignedDeliveryQuery((int) $rider->rider_id)
             ->whereIn('d.delivery_status', ['accepted', 'picked_up'])
@@ -347,9 +353,7 @@ class RiderDeliveryService
             ->get();
 
         $deliveries = $rows->map(static function (object $row): array {
-            $earning = (float) $row->rider_compensation > 0
-                ? (float) $row->rider_compensation
-                : (float) $row->delivery_fee;
+            $earning = (float) $row->rider_compensation;
 
             return [
                 'delivery_id' => (int) $row->delivery_id,
@@ -526,6 +530,21 @@ class RiderDeliveryService
                 throw new ConflictHttpException('Order is not ready for delivery assignment.');
             }
 
+            $restaurantAddr = DB::table('restaurants as r')
+                ->leftJoin('addresses as a', 'a.address_id', '=', 'r.address_id')
+                ->where('r.restaurant_id', $order->restaurant_id)
+                ->first(['a.latitude', 'a.longitude']);
+
+            $compSettings = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
+            $compResult = ($this->compensationCalculator ?? app(RiderCompensationCalculator::class))->calculate(
+                restaurantLat: $restaurantAddr?->latitude !== null ? (float) $restaurantAddr->latitude : null,
+                restaurantLng: $restaurantAddr?->longitude !== null ? (float) $restaurantAddr->longitude : null,
+                deliveryLat: $order->delivery_latitude !== null ? (float) $order->delivery_latitude : null,
+                deliveryLng: $order->delivery_longitude !== null ? (float) $order->delivery_longitude : null,
+                settings: $compSettings,
+            );
+            $riderCompensation = $compResult['compensation'];
+
             $existing = DB::table('deliveries')
                 ->where('order_id', $orderId)
                 ->lockForUpdate()
@@ -546,6 +565,7 @@ class RiderDeliveryService
                     ->update([
                         'rider_id' => $riderId,
                         'delivery_status' => 'accepted',
+                        'rider_compensation' => $riderCompensation,
                         'assigned_at' => $existing->assigned_at ?? $now,
                         'accepted_at' => $now,
                         'updated_at' => $now,
@@ -557,7 +577,7 @@ class RiderDeliveryService
                     entityType: 'deliveries',
                     entityId: (int) $existing->delivery_id,
                     oldValues: ['delivery_status' => $previousStatus],
-                    newValues: ['delivery_status' => 'accepted', 'order_id' => $orderId, 'rider_id' => $riderId],
+                    newValues: ['delivery_status' => 'accepted', 'order_id' => $orderId, 'rider_id' => $riderId, 'rider_compensation' => $riderCompensation],
                     request: $request,
                 );
 
@@ -572,6 +592,7 @@ class RiderDeliveryService
                     'order_id' => $orderId,
                     'rider_id' => $riderId,
                     'delivery_status' => 'accepted',
+                    'rider_compensation' => $riderCompensation,
                     'assigned_at' => $now,
                     'accepted_at' => $now,
                     'created_at' => $now,
@@ -590,7 +611,7 @@ class RiderDeliveryService
                 entityType: 'deliveries',
                 entityId: $deliveryId,
                 oldValues: ['delivery_status' => null],
-                newValues: ['delivery_status' => 'accepted', 'order_id' => $orderId, 'rider_id' => $riderId],
+                newValues: ['delivery_status' => 'accepted', 'order_id' => $orderId, 'rider_id' => $riderId, 'rider_compensation' => $riderCompensation],
                 request: $request,
             );
 
@@ -1107,6 +1128,7 @@ class RiderDeliveryService
                 'd.order_id',
                 'd.rider_id',
                 'd.delivery_status',
+                'd.rider_compensation',
                 'd.cod_amount_collected',
                 'd.cod_collected_at',
                 'd.cod_remittance_status',
@@ -1212,6 +1234,7 @@ class RiderDeliveryService
             'customer_phone' => $orderEnded ? null : ($row->delivery_phone ?: $row->customer_phone),
             'subtotal_amount' => (float) $row->subtotal_amount,
             'delivery_fee' => (float) $row->delivery_fee,
+            'rider_compensation' => (float) ($row->rider_compensation ?? 0),
             'order_total' => (float) $row->total_amount,
             'payment_method' => $paymentMethod,
             'payment_status' => $paymentStatus,

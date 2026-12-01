@@ -2,15 +2,18 @@
 
 namespace App\Features\Riders\Services;
 
+use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
 use App\Support\Storage\StoragePurpose;
 use App\Support\WorkspaceAccessResolver;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class RiderService
@@ -25,6 +28,7 @@ class RiderService
         private readonly AuditLogService $auditLogService,
         private readonly WorkspaceAccessResolver $workspaceAccessResolver,
         private readonly FileStorageService $fileStorageService,
+        private readonly ?PlatformSettingsService $platformSettingsService = null,
     ) {}
 
     /**
@@ -33,7 +37,9 @@ class RiderService
     public function getDashboard(User $user): array
     {
         $rider = $this->requireRiderRecord($user);
+        $this->refreshOnlineTtlIfOnline((int) $rider->rider_id);
         $availability = $this->getAvailabilityState((int) $rider->rider_id);
+        $riderOps = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
 
         $todayStart = now('Asia/Manila')->startOfDay()->utc();
         $completedToday = DB::table('deliveries')
@@ -62,6 +68,10 @@ class RiderService
         return [
             'rider' => $this->formatRiderProfile($user, $rider, $availability),
             'availability' => $availability,
+            'schedule_eligibility' => [
+                'on_approved_schedule' => $this->isRiderOnApprovedSchedule($rider),
+                'enforce_rider_schedule' => (bool) $riderOps['enforce_rider_schedule'],
+            ],
             'stats' => [
                 'completed_today' => $completedToday,
                 'has_active_delivery' => $activeDelivery !== null,
@@ -134,8 +144,13 @@ class RiderService
     /**
      * @return array<string, mixed>
      */
-    public function updateAvailability(User $user, string $status, Request $request): array
-    {
+    public function updateAvailability(
+        User $user,
+        string $status,
+        Request $request,
+        ?int $zoneCityId = null,
+        ?bool $stopAfterCurrentTrip = null,
+    ): array {
         $rider = $this->workspaceAccessResolver->requireActiveRider(
             user: $user,
             inactiveAccountMessage: 'Only active riders with an active account can change online availability.',
@@ -154,21 +169,58 @@ class RiderService
         }
 
         $previous = $this->getAvailabilityState((int) $rider->rider_id);
-        $nextState = [
-            'status' => $status,
-            'is_online' => $status === 'online',
-            'updated_at' => now()->toIso8601String(),
-        ];
+        $now = CarbonImmutable::now();
 
-        Cache::forever($this->availabilityKey((int) $rider->rider_id), $nextState);
+        if ($status === 'online') {
+            $riderOps = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
+            if ((bool) $riderOps['enforce_rider_schedule'] && ! $this->isRiderOnApprovedSchedule($rider, $now)) {
+                abort(403, 'Forbidden: you can only go online during your approved schedule.');
+            }
+
+            $resolvedCityId = $zoneCityId ?? (int) ($previous['zone_city_id'] ?? $rider->base_city_id);
+            $city = $this->resolveActiveZoneCity($resolvedCityId);
+
+            $ttlSeconds = $this->onlineTtlSeconds();
+            $expiresAt = $now->addSeconds($ttlSeconds);
+
+            $nextState = [
+                'status' => 'online',
+                'is_online' => true,
+                'zone_city_id' => (int) $city->city_id,
+                'zone_city_name' => (string) $city->city_name,
+                'stop_after_current_trip' => $stopAfterCurrentTrip ?? (bool) ($previous['stop_after_current_trip'] ?? false),
+                'updated_at' => $now->toIso8601String(),
+                'expires_at' => $expiresAt->toIso8601String(),
+            ];
+
+            Cache::put($this->availabilityKey((int) $rider->rider_id), $nextState, $expiresAt);
+        } else {
+            $nextState = [
+                'status' => $status,
+                'is_online' => false,
+                'zone_city_id' => null,
+                'zone_city_name' => null,
+                'stop_after_current_trip' => false,
+                'updated_at' => $now->toIso8601String(),
+                'expires_at' => null,
+            ];
+
+            Cache::put($this->availabilityKey((int) $rider->rider_id), $nextState, $now->addDays(7));
+        }
 
         $this->auditLogService->record(
             actorUserId: (int) $user->user_id,
             action: 'rider_availability_changed',
             entityType: 'riders',
             entityId: $rider->rider_id,
-            oldValues: ['status' => $previous['status']],
-            newValues: ['status' => $status],
+            oldValues: [
+                'status' => $previous['status'],
+                'zone_city_id' => $previous['zone_city_id'] ?? null,
+            ],
+            newValues: [
+                'status' => $status,
+                'zone_city_id' => $nextState['zone_city_id'],
+            ],
             request: $request,
         );
 
@@ -195,6 +247,108 @@ class RiderService
         return ($state['status'] ?? 'offline') === 'online';
     }
 
+    public function refreshOnlineTtlIfOnline(int $riderId): void
+    {
+        $state = $this->getAvailabilityState($riderId);
+        if (($state['status'] ?? 'offline') !== 'online') {
+            return;
+        }
+
+        $now = CarbonImmutable::now();
+        $ttlSeconds = $this->onlineTtlSeconds();
+        $expiresAt = $now->addSeconds($ttlSeconds);
+
+        $state['updated_at'] = $now->toIso8601String();
+        $state['expires_at'] = $expiresAt->toIso8601String();
+
+        Cache::put($this->availabilityKey($riderId), $state, $expiresAt);
+    }
+
+    public function isRiderOnApprovedSchedule(object $rider, ?CarbonImmutable $at = null): bool
+    {
+        $manilaNow = ($at ?? CarbonImmutable::now())->setTimezone('Asia/Manila');
+        $dayKey = strtolower($manilaNow->format('D'));
+
+        $daysRaw = trim((string) ($rider->available_days ?? ''));
+        if ($daysRaw !== '') {
+            $days = array_filter(array_map('trim', explode(',', strtolower($daysRaw))));
+            if ($days !== [] && ! in_array($dayKey, $days, true)) {
+                return false;
+            }
+        }
+
+        $shiftsRaw = trim((string) ($rider->preferred_shifts ?? ''));
+        if ($shiftsRaw === '') {
+            return true;
+        }
+
+        $shifts = array_filter(array_map('trim', explode(',', strtolower($shiftsRaw))));
+        if ($shifts === [] || in_array('flexible', $shifts, true)) {
+            return true;
+        }
+
+        $windows = (array) config('salo.riders.shift_windows', []);
+        $currentHm = $manilaNow->format('H:i');
+
+        foreach ($shifts as $shift) {
+            $range = $windows[$shift] ?? null;
+            if (! is_array($range) || count($range) < 2) {
+                continue;
+            }
+
+            [$start, $end] = [$range[0], $range[1]];
+            if ($start <= $end) {
+                if ($currentHm >= $start && $currentHm <= $end) {
+                    return true;
+                }
+            } else {
+                // Overnight window (e.g., 21:00 - 02:00)
+                if ($currentHm >= $start || $currentHm <= $end) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function resolveActiveZoneCity(int $cityId): object
+    {
+        $city = DB::table('cities')
+            ->where('city_id', $cityId)
+            ->first(['city_id', 'province_id', 'city_name']);
+
+        if (! $city) {
+            throw ValidationException::withMessages([
+                'zone_city_id' => ['Selected service zone city does not exist.'],
+            ]);
+        }
+
+        $isCovered = DB::table('platform_service_areas')
+            ->where('is_active', 1)
+            ->where(function ($q) use ($city): void {
+                $q->where('city_id', $city->city_id)
+                    ->orWhere(function ($provWide) use ($city): void {
+                        $provWide->where('province_id', $city->province_id)
+                            ->whereNull('city_id');
+                    });
+            })
+            ->exists();
+
+        if (! $isCovered) {
+            throw ValidationException::withMessages([
+                'zone_city_id' => ['Selected city is not an active SALO service area.'],
+            ]);
+        }
+
+        return $city;
+    }
+
+    private function onlineTtlSeconds(): int
+    {
+        return max(60, (int) config('salo.riders.online_ttl_seconds', 600));
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -203,13 +357,43 @@ class RiderService
         $cached = Cache::get($this->availabilityKey($riderId));
 
         if (is_array($cached) && isset($cached['status'])) {
-            return $cached;
+            if ($cached['status'] === 'online' && ! empty($cached['expires_at'])) {
+                $expiresAt = CarbonImmutable::parse((string) $cached['expires_at']);
+                if ($expiresAt->lte(CarbonImmutable::now())) {
+                    $expiredState = [
+                        'status' => 'offline',
+                        'is_online' => false,
+                        'zone_city_id' => null,
+                        'zone_city_name' => null,
+                        'stop_after_current_trip' => false,
+                        'updated_at' => $cached['updated_at'] ?? null,
+                        'expires_at' => null,
+                    ];
+                    Cache::forget($this->availabilityKey($riderId));
+
+                    return $expiredState;
+                }
+            }
+
+            return [
+                'status' => (string) $cached['status'],
+                'is_online' => $cached['status'] === 'online',
+                'zone_city_id' => $cached['zone_city_id'] ?? null,
+                'zone_city_name' => $cached['zone_city_name'] ?? null,
+                'stop_after_current_trip' => (bool) ($cached['stop_after_current_trip'] ?? false),
+                'updated_at' => $cached['updated_at'] ?? null,
+                'expires_at' => $cached['expires_at'] ?? null,
+            ];
         }
 
         return [
             'status' => 'offline',
             'is_online' => false,
+            'zone_city_id' => null,
+            'zone_city_name' => null,
+            'stop_after_current_trip' => false,
             'updated_at' => null,
+            'expires_at' => null,
         ];
     }
 

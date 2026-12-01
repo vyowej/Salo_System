@@ -79,6 +79,10 @@ class RiderController extends Controller
             user: $request->user(),
             status: (string) $validated['status'],
             request: $request,
+            zoneCityId: isset($validated['zone_city_id']) ? (int) $validated['zone_city_id'] : null,
+            stopAfterCurrentTrip: array_key_exists('stop_after_current_trip', $validated)
+                ? (bool) $validated['stop_after_current_trip']
+                : null,
         );
 
         return ApiResponse::success(

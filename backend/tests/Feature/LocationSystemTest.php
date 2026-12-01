@@ -418,6 +418,8 @@ class LocationSystemTest extends TestCase
             'city' => 'Cagayan de Oro City',
             'barangay' => 'Carmen',
             'street' => '1st St',
+            'latitude' => 8.4810,
+            'longitude' => 124.6420,
         ])->assertStatus(201);
         $this->actingAs($customer)->postJson('/api/customer/addresses', [
             'label' => 'Office',
@@ -425,6 +427,8 @@ class LocationSystemTest extends TestCase
             'city' => 'Cagayan de Oro City',
             'barangay' => 'Lapasan',
             'street' => '2nd St',
+            'latitude' => 8.4850,
+            'longitude' => 124.6550,
         ])->assertStatus(201);
 
         DB::flushQueryLog();

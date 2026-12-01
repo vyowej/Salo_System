@@ -226,13 +226,43 @@ class CheckoutService
                                     $accountHolderName = (string) $user->username;
                                 }
 
+                                $fallbackLat = $addressRow->latitude;
+                                $fallbackLng = $addressRow->longitude;
+                                if ($fallbackLat === null || $fallbackLng === null) {
+                                    $areaCenter = DB::table('platform_service_areas as psa')
+                                        ->join('provinces as p', 'p.province_id', '=', 'psa.province_id')
+                                        ->leftJoin('cities as c', 'c.city_id', '=', 'psa.city_id')
+                                        ->leftJoin('barangays as b', 'b.barangay_id', '=', 'psa.barangay_id')
+                                        ->where('psa.is_active', 1)
+                                        ->whereNotNull('psa.center_latitude')
+                                        ->whereNotNull('psa.center_longitude')
+                                        ->whereRaw('LOWER(p.province_name) = ?', [mb_strtolower((string) $addressRow->province_name)])
+                                        ->where(function ($q) use ($addressRow): void {
+                                            $q->whereNull('psa.city_id')
+                                                ->orWhereRaw('LOWER(c.city_name) = ?', [mb_strtolower((string) $addressRow->city_name)]);
+                                        })
+                                        ->where(function ($q) use ($addressRow): void {
+                                            $q->whereNull('psa.barangay_id')
+                                                ->orWhereRaw('LOWER(b.barangay_name) = ?', [mb_strtolower((string) $addressRow->barangay_name)]);
+                                        })
+                                        ->orderByRaw('CASE WHEN psa.barangay_id IS NOT NULL THEN 0 WHEN psa.city_id IS NOT NULL THEN 1 ELSE 2 END')
+                                        ->first(['psa.center_latitude', 'psa.center_longitude']);
+
+                                    if ($areaCenter) {
+                                        $fallbackLat = $areaCenter->center_latitude;
+                                        $fallbackLng = $areaCenter->center_longitude;
+                                    }
+                                }
+
                                 $addressSnapshot = [
                                     'address_id' => (int) $addressRow->address_id,
                                     'recipient_name' => mb_substr($accountHolderName, 0, 150),
                                     'phone' => $contactPhone,
                                     'address_text' => AddressFormatter::format($addressRow),
-                                    'latitude' => $addressRow->latitude,
-                                    'longitude' => $addressRow->longitude,
+                                    'latitude' => $fallbackLat,
+                                    'longitude' => $fallbackLng,
+                                    'fee_latitude' => $addressRow->latitude,
+                                    'fee_longitude' => $addressRow->longitude,
                                     'notes' => $deliveryNotes,
                                 ];
                             }
@@ -446,8 +476,8 @@ class CheckoutService
                 $calc = $this->deliveryFeeCalculator->calculate(
                     restaurantLat: $restaurantAddress?->latitude !== null ? (float) $restaurantAddress->latitude : null,
                     restaurantLng: $restaurantAddress?->longitude !== null ? (float) $restaurantAddress->longitude : null,
-                    deliveryLat: isset($addressSnapshot['latitude']) ? (float) $addressSnapshot['latitude'] : null,
-                    deliveryLng: isset($addressSnapshot['longitude']) ? (float) $addressSnapshot['longitude'] : null,
+                    deliveryLat: isset($addressSnapshot['fee_latitude']) ? (float) $addressSnapshot['fee_latitude'] : null,
+                    deliveryLng: isset($addressSnapshot['fee_longitude']) ? (float) $addressSnapshot['fee_longitude'] : null,
                     settings: $feeSettings,
                     fulfillment: $fulfillment,
                 );

@@ -20,6 +20,8 @@ class UpdateRiderAvailabilityRequest extends FormRequest
     {
         return [
             'status' => ['required', 'string', Rule::in(RiderService::AVAILABILITY_STATUSES)],
+            'zone_city_id' => ['nullable', 'integer', 'min:1'],
+            'stop_after_current_trip' => ['sometimes', 'boolean'],
         ];
     }
 }

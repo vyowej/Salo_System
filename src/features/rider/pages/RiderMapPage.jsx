@@ -38,10 +38,19 @@ export default function RiderMapPage() {
   const arrivedTriggeredRef = useRef(null);
   const prevConnectionStatusRef = useRef('disconnected');
 
-  const simulation = useDeliverySimulation({
+  const isDevSimulationEnabled = Boolean(import.meta.env?.DEV);
+  const rawSimulation = useDeliverySimulation({
     path: routeSummary?.path,
     distanceMeters: routeSummary?.distanceMeters,
   });
+  const simulation = isDevSimulationEnabled
+    ? rawSimulation
+    : {
+        ...rawSimulation,
+        canSimulate: false,
+        isSimulating: false,
+        hasCompletedSimulation: false,
+      };
 
   const mergeConnectState = useCallback((state) => {
     if (!state) return;
@@ -586,36 +595,6 @@ export default function RiderMapPage() {
                   </div>
                 )}
 
-                <div className="rider-map-route-timeline">
-                  <div className={`rider-map-timeline-item is-pickup ${!isPickedUp ? 'is-active' : ''}`}>
-                    <div className="rider-map-timeline-marker" aria-hidden="true">1</div>
-                    <div className="rider-map-timeline-content">
-                      <div className="rider-map-timeline-topline">
-                        <span className="rider-map-timeline-label">Pickup</span>
-                      </div>
-                      <p className="rider-map-timeline-title">{delivery.restaurant_name}</p>
-                      <p className="rider-map-timeline-address">{delivery.pickup_address_text}</p>
-                    </div>
-                  </div>
-
-                  <div className={`rider-map-timeline-item is-dropoff ${isPickedUp ? 'is-active' : ''}`}>
-                    <div className="rider-map-timeline-marker" aria-hidden="true">2</div>
-                    <div className="rider-map-timeline-content">
-                      <div className="rider-map-timeline-topline">
-                        <span className="rider-map-timeline-label">Drop-off</span>
-                        {delivery.customer_phone && !isCancelled && !isDelivered && (
-                          <span className="rider-map-mini-call">{delivery.customer_phone}</span>
-                        )}
-                      </div>
-                      <p className="rider-map-timeline-title">{delivery.customer_name}</p>
-                      <p className="rider-map-timeline-address">{delivery.dropoff_address_text}</p>
-                      {delivery.delivery_notes && (
-                        <p className="rider-map-timeline-note">Note: {delivery.delivery_notes}</p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
                 <div className="rider-map-finance-grid">
                   <div className="rider-map-finance-box is-cod">
                     <span>{delivery.requires_cod_collection ? 'Collect COD' : 'Payment'}</span>
@@ -805,13 +784,6 @@ export default function RiderMapPage() {
                       {connectBusy ? 'Sending call…' : callButtonLabel}
                     </Button>
                   )}
-
-                  <Link to="/rider/deliveries/active">
-                    <Button variant="outline" size="sm" fullWidth>Manage delivery steps</Button>
-                  </Link>
-                  <Button variant="outline" size="sm" fullWidth onClick={() => refreshOrderState(delivery.order_id)}>
-                    Refresh delivery
-                  </Button>
                 </div>
 
                 <OrderChatPanel
@@ -826,6 +798,35 @@ export default function RiderMapPage() {
 
           <section className="rider-map-canvas-column" aria-label="Delivery map">
             <div className="rider-map-viewport">
+              <div className="rider-map-route-overlay">
+                <div className={`rider-map-timeline-item is-pickup ${!isPickedUp ? 'is-active' : ''}`}>
+                  <div className="rider-map-timeline-marker" aria-hidden="true">1</div>
+                  <div className="rider-map-timeline-content">
+                    <div className="rider-map-timeline-topline">
+                      <span className="rider-map-timeline-label">Pickup</span>
+                    </div>
+                    <p className="rider-map-timeline-title">{delivery.restaurant_name}</p>
+                    <p className="rider-map-timeline-address" title={delivery.pickup_address_text}>{delivery.pickup_address_text}</p>
+                  </div>
+                </div>
+
+                <div className={`rider-map-timeline-item is-dropoff ${isPickedUp ? 'is-active' : ''}`}>
+                  <div className="rider-map-timeline-marker" aria-hidden="true">2</div>
+                  <div className="rider-map-timeline-content">
+                    <div className="rider-map-timeline-topline">
+                      <span className="rider-map-timeline-label">Drop-off</span>
+                      {delivery.customer_phone && !isCancelled && !isDelivered && (
+                        <span className="rider-map-mini-call">{delivery.customer_phone}</span>
+                      )}
+                    </div>
+                    <p className="rider-map-timeline-title">{delivery.customer_name}</p>
+                    <p className="rider-map-timeline-address" title={delivery.dropoff_address_text}>{delivery.dropoff_address_text}</p>
+                    {delivery.delivery_notes && (
+                      <p className="rider-map-timeline-note" title={delivery.delivery_notes}>Note: {delivery.delivery_notes}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
               <SharedMap
                 center={mapState.center}
                 zoom={15}

@@ -70,8 +70,8 @@ class SubmitRestaurantApplicationRequest extends FormRequest
             'building_name' => ['nullable', 'string', 'max:150'],
             'landmark' => ['nullable', 'string', 'max:500'],
             'postal_code' => ['nullable', 'string', 'regex:/^[0-9]{4}$/'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
 
             'delivery_radius' => ['nullable', 'numeric', 'min:0.5', 'max:100'],
             'offers_delivery' => ['required', 'boolean'],
@@ -120,8 +120,8 @@ class SubmitRestaurantApplicationRequest extends FormRequest
             'branches.*.building_name' => ['nullable', 'string', 'max:150'],
             'branches.*.landmark' => ['nullable', 'string', 'max:500'],
             'branches.*.postal_code' => ['nullable', 'string', 'regex:/^[0-9]{4}$/'],
-            'branches.*.latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'branches.*.longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'branches.*.latitude' => ['required_with:branches', 'numeric', 'between:-90,90'],
+            'branches.*.longitude' => ['required_with:branches', 'numeric', 'between:-180,180'],
             'branches.*.permit_required_locally' => ['nullable', 'boolean'],
             'branches.*.permit_exemption_reason' => ['nullable', 'string', 'max:500'],
         ];

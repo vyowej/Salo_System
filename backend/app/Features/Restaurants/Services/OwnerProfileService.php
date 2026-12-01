@@ -277,6 +277,10 @@ class OwnerProfileService
             ? (bool) $validated['accepting_reservations']
             : (bool) $restaurant->accepting_reservations;
 
+        if ($acceptingOrders) {
+            $this->ensureRestaurantHasCoordinates($restaurant);
+        }
+
         DB::transaction(function () use ($targetId, $restaurant, $acceptingOrders, $acceptingReservations, $user, $request): void {
             DB::table('restaurants')->where('restaurant_id', $targetId)->update([
                 'accepting_orders' => $acceptingOrders ? 1 : 0,
@@ -304,6 +308,19 @@ class OwnerProfileService
         $fresh = DB::table('restaurants')->where('restaurant_id', $targetId)->first();
 
         return $this->formatProfile($fresh);
+    }
+
+    private function ensureRestaurantHasCoordinates(object $restaurant): void
+    {
+        $addr = DB::table('addresses')
+            ->where('address_id', $restaurant->address_id)
+            ->first(['latitude', 'longitude']);
+
+        if (! $addr || $addr->latitude === null || $addr->longitude === null) {
+            throw ValidationException::withMessages([
+                'accepting_orders' => ['Please set your restaurant map pin coordinates before accepting orders.'],
+            ]);
+        }
     }
 
     /**
@@ -800,6 +817,13 @@ class OwnerProfileService
         }
         if ($crossErrors !== []) {
             throw ValidationException::withMessages($crossErrors);
+        }
+
+        $nextAcceptingOrders = array_key_exists('accepting_orders', $validated)
+            ? (bool) $validated['accepting_orders']
+            : (bool) $restaurant->accepting_orders;
+        if ($nextAcceptingOrders && array_key_exists('accepting_orders', $validated)) {
+            $this->ensureRestaurantHasCoordinates($restaurant);
         }
 
         $updates = [
