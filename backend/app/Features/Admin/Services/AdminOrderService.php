@@ -606,13 +606,24 @@ class AdminOrderService
                 ]);
 
             // Void any open delivery row if not already terminal
-            DB::table('deliveries')
+            $delivery = DB::table('deliveries')
                 ->where('order_id', $orderId)
-                ->whereNotIn('delivery_status', ['delivered', 'failed', 'cancelled'])
-                ->update([
-                    'delivery_status' => 'cancelled',
-                    'updated_at' => $now,
-                ]);
+                ->lockForUpdate()
+                ->first();
+
+            if ($delivery && ! in_array($delivery->delivery_status, ['delivered', 'failed', 'cancelled'], true)) {
+                DB::table('deliveries')
+                    ->where('delivery_id', $delivery->delivery_id)
+                    ->update([
+                        'delivery_status' => 'cancelled',
+                        'updated_at' => $now,
+                    ]);
+            }
+
+            if ($delivery && $delivery->batch_id !== null) {
+                app(\App\Features\Riders\Services\RouteExecutionService::class)
+                    ->syncBatchTerminalState((int) $delivery->batch_id);
+            }
 
             // Cancel unpaid pending payments for this sub-order (if not shared or single-order)
             $refund = $this->refundService->refundOrderIfPaid(

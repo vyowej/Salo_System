@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -11,6 +12,21 @@ use Tests\TestCase;
 class RiderDeliveryTest extends TestCase
 {
     use DatabaseTransactions;
+
+    private function completePickupViaRoute(User $rider, int $orderId): \Illuminate\Testing\TestResponse
+    {
+        $this->actingAs($rider)
+            ->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])
+            ->assertOk();
+
+        return $this->actingAs($rider)
+            ->postJson('/api/rider/route/stops/1/pickup', [
+                'order_id' => $orderId,
+                'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
+                'expected_route_version' => 1,
+            ])
+            ->assertOk();
+    }
 
     private function createUser(string $role = 'customer', string $prefix = 'r9b', string $firstName = 'Rider'): User
     {
@@ -427,14 +443,20 @@ class RiderDeliveryTest extends TestCase
         // Another rider -> 404
         $this->actingAs($rider2)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertStatus(404);
 
-        // Picked-up succeeds
-        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/picked-up")
-            ->assertOk()
-            ->assertJsonPath('data.delivery.delivery_status', 'picked_up')
-            ->assertJsonPath('data.delivery.order_status', 'out_for_delivery');
-
-        // Repeated picked-up -> 409
+        // Legacy picked-up bypass is blocked -> 409
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertStatus(409);
+
+        // Route pickup verification succeeds
+        $this->completePickupViaRoute($rider1, $orderId)
+            ->assertJsonPath('data.route.stops.0.delivery_status', 'picked_up')
+            ->assertJsonPath('data.route.stops.0.order_status', 'out_for_delivery');
+
+        // Repeated route pickup with stale route_version -> 409 ROUTE_VERSION_CHANGED
+        $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
+            'order_id' => $orderId,
+            'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
+            'expected_route_version' => 1,
+        ])->assertStatus(409);
 
         // Delivered before customer_reached -> 409
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
@@ -477,7 +499,7 @@ class RiderDeliveryTest extends TestCase
         $beforeRefunds = DB::table('payments')->where('payment_type', 'refund')->count();
 
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$codOrderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$codOrderId}/picked-up")->assertOk();
+        $this->completePickupViaRoute($rider, $codOrderId);
         $this->actingAs($rider)->postJson("/api/rider/orders/{$codOrderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$codOrderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$codOrderId}/call/respond", ['action' => 'accept'])->assertOk();
@@ -511,7 +533,7 @@ class RiderDeliveryTest extends TestCase
 
         [, $orderId, $paymentId] = $this->createReadyDeliveryOrder($owner, $buyer, 'delivery', 'ready', 'cash', 'pending');
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertOk();
+        $this->completePickupViaRoute($rider, $orderId);
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
@@ -535,7 +557,7 @@ class RiderDeliveryTest extends TestCase
 
         [, $orderId, $paymentId] = $this->createReadyDeliveryOrder($owner, $buyer, 'delivery', 'ready', 'cash', 'pending');
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertOk();
+        $this->completePickupViaRoute($rider, $orderId);
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
@@ -558,7 +580,7 @@ class RiderDeliveryTest extends TestCase
 
         [, $orderId, $paymentId] = $this->createReadyDeliveryOrder($owner, $buyer, 'delivery', 'ready', 'cash', 'pending');
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertOk();
+        $this->completePickupViaRoute($rider, $orderId);
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
@@ -581,7 +603,7 @@ class RiderDeliveryTest extends TestCase
 
         [, $cardOrderId, $cardPaymentId] = $this->createReadyDeliveryOrder($owner, $buyer, 'delivery', 'ready', 'card', 'paid');
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$cardOrderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$cardOrderId}/picked-up")->assertOk();
+        $this->completePickupViaRoute($rider, $cardOrderId);
         $this->actingAs($rider)->postJson("/api/rider/orders/{$cardOrderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$cardOrderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$cardOrderId}/call/respond", ['action' => 'accept'])->assertOk();
@@ -606,7 +628,7 @@ class RiderDeliveryTest extends TestCase
 
         $this->actingAs($rider)->patchJson('/api/rider/availability', ['status' => 'online'])->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertOk();
+        $this->completePickupViaRoute($rider, $orderId);
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();

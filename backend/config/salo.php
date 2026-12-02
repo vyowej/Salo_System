@@ -311,4 +311,18 @@ return [
         // Soft schedule enforcement by default; runtime override in platform_settings.
         'enforce_rider_schedule' => filter_var(env('SALO_DISPATCH_ENFORCE_RIDER_SCHEDULE', false), FILTER_VALIDATE_BOOLEAN),
     ],
+
+    'routing' => [
+        'road_factor' => max(1.0, (float) env('SALO_ROUTING_ROAD_FACTOR', 1.35)),
+        'gps_freshness_seconds' => max(10, (int) env('SALO_ROUTING_GPS_FRESHNESS_SECONDS', 120)),
+        'pickup_dwell_minutes' => max(0, (int) env('SALO_ROUTING_PICKUP_DWELL_MINUTES', 3)),
+        'dropoff_dwell_minutes' => max(0, (int) env('SALO_ROUTING_DROPOFF_DWELL_MINUTES', 4)),
+        'vehicle_speed_kmh' => [
+            'motorcycle' => 22.0,
+            'e_bike' => 15.0,
+            'e_scooter' => 15.0,
+            'bicycle' => 12.0,
+            'walking' => 4.5,
+        ],
+    ],
 ];

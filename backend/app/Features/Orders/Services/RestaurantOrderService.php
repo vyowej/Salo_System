@@ -101,6 +101,7 @@ class RestaurantOrderService
                 'o.cancellation_reason',
                 'o.rejected_at',
                 'o.placed_at',
+                'd.pickup_arrived_at',
                 'd.delivered_at',
                 'ru.first_name as rider_first_name',
                 'cu.phone_number as customer_phone',
@@ -153,6 +154,7 @@ class RestaurantOrderService
                 'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
                 'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
                 'pickup_code' => $this->resolvePickupCodeForRow($row),
+                'pickup_arrived_at' => OrderTimestampFormatter::toManilaIso($row->pickup_arrived_at ?? null),
                 'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
                 'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
                 'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),
@@ -193,7 +195,7 @@ class RestaurantOrderService
             ->where('o.order_id', $orderId)
             ->where('o.restaurant_id', $targetId)
             ->whereNull('o.reservation_id')
-            ->select(['o.*', 'd.delivered_at', 'ru.first_name as rider_first_name', 'cu.phone_number as customer_phone'])
+            ->select(['o.*', 'd.pickup_arrived_at', 'd.delivered_at', 'ru.first_name as rider_first_name', 'cu.phone_number as customer_phone'])
             ->first();
 
         if (! $row) {
@@ -244,6 +246,7 @@ class RestaurantOrderService
             'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
             'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
             'pickup_code' => $this->resolvePickupCodeForRow($row),
+            'pickup_arrived_at' => OrderTimestampFormatter::toManilaIso($row->pickup_arrived_at ?? null),
             'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
             'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
             'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),

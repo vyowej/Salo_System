@@ -379,9 +379,15 @@ test('Step 9b riderService, admin activation, rider UI states, and no fake remit
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
-      if (url.endsWith('/rider/deliveries/91/picked-up')) {
+      if (url.endsWith('/rider/route/stops/1/arrive')) {
         return new Response(
-          JSON.stringify({ success: true, data: { delivery: { order_id: 91, delivery_status: 'picked_up', order_status: 'out_for_delivery' } } }),
+          JSON.stringify({ success: true, data: { idempotent_replay: false, route: { batch_id: 1, route_version: 1, current_stop_seq: 1 } } }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.endsWith('/rider/route/stops/1/pickup')) {
+        return new Response(
+          JSON.stringify({ success: true, data: { idempotent_replay: false, route: { batch_id: 1, route_version: 2, current_stop_seq: 2 } } }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
@@ -403,7 +409,8 @@ test('Step 9b riderService, admin activation, rider UI states, and no fake remit
     const avail = await riderService.getAvailableDeliveries();
     assert.equal(avail.deliveries[0].order_id, 91);
     assert.equal((await riderService.acceptDelivery(91)).delivery_status, 'accepted');
-    assert.equal((await riderService.markPickedUp(91)).delivery_status, 'picked_up');
+    assert.equal((await riderService.arriveAtStop(1, 1)).route.current_stop_seq, 1);
+    assert.equal((await riderService.verifyPickup(1, { orderId: 91, pickupCode: '1234', expectedRouteVersion: 1 })).route.current_stop_seq, 2);
     assert.equal((await riderService.markDelivered(91, 229)).payment_status, 'paid');
     assert.equal((await adminApiService.activateRider(12)).rider_status, 'active');
 
@@ -427,8 +434,9 @@ test('Step 9b riderService, admin activation, rider UI states, and no fake remit
     assert.equal(deliveriesSrc.includes('localStorage'), false);
     assert.ok(deliveriesSrc.includes('Accept'));
     assert.ok(deliveriesSrc.includes('acceptingId !== null'));
-    assert.ok(activeSrc.includes('Picked Up'));
-    assert.ok(activeSrc.includes('Delivered'));
+    assert.ok(activeSrc.includes('Verify Pickup Code'));
+    assert.ok(activeSrc.includes('Verify Delivery PIN'));
+    assert.ok(activeSrc.includes('Complete Delivery'));
     assert.ok(activeSrc.includes('amount_to_collect'));
     assert.ok(activeSrc.includes('disabled={submitting'));
     assert.ok(dashboardSrc.includes('Awaiting activation'));

@@ -43,6 +43,7 @@ use App\Features\Reservations\Controllers\OwnerReservationController;
 use App\Features\Reservations\Controllers\OwnerTableController;
 use App\Features\Reservations\Controllers\ReservationAvailabilityController;
 use App\Features\Restaurants\Controllers\CustomerFavoriteController;
+use App\Features\Riders\Controllers\RiderRouteController;
 use App\Features\Restaurants\Controllers\OwnerBranchController;
 use App\Features\Restaurants\Controllers\OwnerInventoryController;
 use App\Features\Restaurants\Controllers\OwnerMenuController;
@@ -180,6 +181,10 @@ Route::prefix('rider')->middleware('auth')->group(function (): void {
         Route::delete('/change-requests/{id}', [RiderChangeRequestController::class, 'destroy'])->whereNumber('id');
         Route::get('/change-requests/{id}/documents/{index}', [RiderChangeRequestController::class, 'document'])->whereNumber(['id', 'index']);
 
+        Route::get('/route/current', [RiderRouteController::class, 'current']);
+        Route::post('/route/stops/{seq}/arrive', [RiderRouteController::class, 'arrive'])->whereNumber('seq');
+        Route::post('/route/stops/{seq}/pickup', [RiderRouteController::class, 'pickup'])->whereNumber('seq');
+
         Route::get('/deliveries/available', [RiderDeliveryController::class, 'available']);
         Route::get('/deliveries/current', [RiderDeliveryController::class, 'current']);
         Route::get('/deliveries/history', [RiderDeliveryController::class, 'history']);
@@ -193,6 +198,7 @@ Route::prefix('rider')->middleware('auth')->group(function (): void {
 
         Route::get('/orders/{id}', [RiderConnectController::class, 'showOrder'])->whereNumber('id');
         Route::post('/orders/{id}/arrive', [RiderConnectController::class, 'arrive'])->whereNumber('id');
+        Route::post('/orders/{id}/verify-pin', [RiderRouteController::class, 'verifyPin'])->whereNumber('id');
         Route::post('/orders/{id}/call/start', [RiderConnectController::class, 'startCall'])->whereNumber('id');
         Route::post('/orders/{id}/deliver', [RiderConnectController::class, 'deliver'])->whereNumber('id');
 

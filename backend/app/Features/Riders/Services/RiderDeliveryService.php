@@ -10,6 +10,7 @@ use App\Features\Orders\Services\DeliveryFeeCalculator;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Restaurants\Services\OwnerInventoryService;
 use App\Features\Reviews\Services\PlatformSettingsService;
+use App\Features\Riders\Exceptions\RouteVersionChangedException;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -38,6 +39,7 @@ class RiderDeliveryService
         private readonly OrderConnectService $connectService,
         private readonly ?RiderCompensationCalculator $compensationCalculator = null,
         private readonly ?PlatformSettingsService $platformSettingsService = null,
+        private readonly ?RouteExecutionService $routeExecutionService = null,
     ) {}
 
     public function requireActiveRider(User $user): object
@@ -494,7 +496,7 @@ class RiderDeliveryService
             abort(403, 'Forbidden: go online before accepting a delivery.');
         }
 
-        DB::transaction(function () use ($user, $riderId, $orderId, $request): void {
+        DB::transaction(function () use ($user, $rider, $riderId, $orderId, $request): void {
             $order = DB::table('orders')
                 ->where('order_id', $orderId)
                 ->lockForUpdate()
@@ -532,8 +534,11 @@ class RiderDeliveryService
 
             $restaurantAddr = DB::table('restaurants as r')
                 ->leftJoin('addresses as a', 'a.address_id', '=', 'r.address_id')
+                ->leftJoin('barangays as b', 'b.barangay_id', '=', 'a.barangay_id')
                 ->where('r.restaurant_id', $order->restaurant_id)
-                ->first(['a.latitude', 'a.longitude']);
+                ->first(['a.latitude', 'a.longitude', 'b.city_id']);
+
+            $zoneCityId = (int) ($restaurantAddr?->city_id ?? $rider->base_city_id);
 
             $compSettings = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
             $compResult = ($this->compensationCalculator ?? app(RiderCompensationCalculator::class))->calculate(
@@ -560,11 +565,25 @@ class RiderDeliveryService
 
                 $now = now();
                 $previousStatus = (string) $existing->delivery_status;
+                $batchId = (int) DB::table('delivery_batches')->insertGetId([
+                    'rider_id' => $riderId,
+                    'zone_city_id' => $zoneCityId,
+                    'batch_status' => 'accepted',
+                    'route_version' => 1,
+                    'current_stop_seq' => 1,
+                    'accepted_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+
                 DB::table('deliveries')
                     ->where('delivery_id', $existing->delivery_id)
                     ->update([
+                        'batch_id' => $batchId,
                         'rider_id' => $riderId,
                         'delivery_status' => 'accepted',
+                        'pickup_seq' => 1,
+                        'dropoff_seq' => 2,
                         'rider_compensation' => $riderCompensation,
                         'assigned_at' => $existing->assigned_at ?? $now,
                         'accepted_at' => $now,
@@ -577,7 +596,13 @@ class RiderDeliveryService
                     entityType: 'deliveries',
                     entityId: (int) $existing->delivery_id,
                     oldValues: ['delivery_status' => $previousStatus],
-                    newValues: ['delivery_status' => 'accepted', 'order_id' => $orderId, 'rider_id' => $riderId, 'rider_compensation' => $riderCompensation],
+                    newValues: [
+                        'delivery_status' => 'accepted',
+                        'batch_id' => $batchId,
+                        'order_id' => $orderId,
+                        'rider_id' => $riderId,
+                        'rider_compensation' => $riderCompensation,
+                    ],
                     request: $request,
                 );
 
@@ -587,11 +612,25 @@ class RiderDeliveryService
             }
 
             $now = now();
+            $batchId = (int) DB::table('delivery_batches')->insertGetId([
+                'rider_id' => $riderId,
+                'zone_city_id' => $zoneCityId,
+                'batch_status' => 'accepted',
+                'route_version' => 1,
+                'current_stop_seq' => 1,
+                'accepted_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
             try {
                 $deliveryId = (int) DB::table('deliveries')->insertGetId([
                     'order_id' => $orderId,
+                    'batch_id' => $batchId,
                     'rider_id' => $riderId,
                     'delivery_status' => 'accepted',
+                    'pickup_seq' => 1,
+                    'dropoff_seq' => 2,
                     'rider_compensation' => $riderCompensation,
                     'assigned_at' => $now,
                     'accepted_at' => $now,
@@ -611,7 +650,13 @@ class RiderDeliveryService
                 entityType: 'deliveries',
                 entityId: $deliveryId,
                 oldValues: ['delivery_status' => null],
-                newValues: ['delivery_status' => 'accepted', 'order_id' => $orderId, 'rider_id' => $riderId, 'rider_compensation' => $riderCompensation],
+                newValues: [
+                    'delivery_status' => 'accepted',
+                    'batch_id' => $batchId,
+                    'order_id' => $orderId,
+                    'rider_id' => $riderId,
+                    'rider_compensation' => $riderCompensation,
+                ],
                 request: $request,
             );
 
@@ -635,61 +680,18 @@ class RiderDeliveryService
         $rider = $this->requireActiveRider($user);
         $riderId = (int) $rider->rider_id;
 
-        DB::transaction(function () use ($user, $riderId, $orderId, $request): void {
-            $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-            $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
+        $delivery = DB::table('deliveries')
+            ->where('order_id', $orderId)
+            ->where('rider_id', $riderId)
+            ->first(['delivery_id']);
 
-            if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
-                throw new NotFoundHttpException('Delivery not found.');
-            }
+        if (! $delivery) {
+            throw new NotFoundHttpException('Delivery not found.');
+        }
 
-            if ($delivery->delivery_status !== 'accepted' || $order->order_status !== 'ready') {
-                throw new ConflictHttpException(
-                    "Cannot mark picked up from delivery status '{$delivery->delivery_status}' and order status '{$order->order_status}'."
-                );
-            }
-
-            $now = now();
-            DB::table('deliveries')
-                ->where('delivery_id', $delivery->delivery_id)
-                ->update([
-                    'delivery_status' => 'picked_up',
-                    'picked_up_at' => $now,
-                    'updated_at' => $now,
-                ]);
-
-            DB::table('orders')
-                ->where('order_id', $orderId)
-                ->update([
-                    'order_status' => 'out_for_delivery',
-                    'updated_at' => $now,
-                ]);
-
-            $this->auditLogService->record(
-                actorUserId: (int) $user->user_id,
-                action: 'rider_delivery_picked_up',
-                entityType: 'deliveries',
-                entityId: (int) $delivery->delivery_id,
-                oldValues: ['delivery_status' => 'accepted', 'order_status' => 'ready'],
-                newValues: ['delivery_status' => 'picked_up', 'order_status' => 'out_for_delivery'],
-                request: $request,
-            );
-
-            $riderFirstName = trim((string) ($user->first_name ?? '')) ?: 'Your rider';
-            $this->notificationService->notifyUser(
-                userId: (int) $order->customer_id,
-                workspace: 'customer',
-                type: 'order_out_for_delivery',
-                title: "Order {$order->order_reference} is out for delivery",
-                body: "{$riderFirstName} picked up your order from {$order->restaurant_name} and is on the way.",
-                relatedEntityType: 'order',
-                relatedEntityId: $orderId,
-            );
-        });
-
-        $row = $this->baseAssignedDeliveryQuery($riderId)->where('d.order_id', $orderId)->first();
-
-        return $this->formatAssignedDelivery($row);
+        throw new ConflictHttpException(
+            'Direct pickup bypass is disabled. Mark arrival at stop 1 (POST /api/rider/route/stops/1/arrive) and verify the pickup code (POST /api/rider/route/stops/1/pickup).'
+        );
     }
 
     /**
@@ -698,7 +700,14 @@ class RiderDeliveryService
      * @param  array<string, mixed>  $pod
      * @return array<string, mixed>
      */
-    public function markDelivered(User $user, int $orderId, mixed $collectedAmount, Request $request, array $pod = []): array
+    public function markDelivered(
+        User $user,
+        int $orderId,
+        mixed $collectedAmount,
+        Request $request,
+        array $pod = [],
+        ?int $expectedRouteVersion = null,
+    ): array
     {
         $rider = $this->requireActiveRider($user);
         $riderId = (int) $rider->rider_id;
@@ -768,12 +777,26 @@ class RiderDeliveryService
                 $proofLat,
                 $proofLng,
                 $storedProofPath,
+                $expectedRouteVersion,
             ): void {
+                $activeBatch = DB::table('delivery_batches')
+                    ->where('rider_id', $riderId)
+                    ->whereIn('batch_status', ['accepted', 'in_progress', 'paused_emergency'])
+                    ->orderByDesc('batch_id')
+                    ->lockForUpdate()
+                    ->first();
+
                 $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
                 $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
 
                 if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
                     throw new NotFoundHttpException('Delivery not found.');
+                }
+
+                if ($expectedRouteVersion !== null && $activeBatch && (int) $activeBatch->batch_id === (int) $delivery->batch_id) {
+                    if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
+                        throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
+                    }
                 }
 
                 if ($delivery->delivery_status !== 'picked_up' || $order->order_status !== 'customer_reached') {
@@ -870,6 +893,9 @@ class RiderDeliveryService
                         'updated_at' => $now,
                     ]);
 
+                ($this->routeExecutionService ?? app(RouteExecutionService::class))
+                    ->syncBatchTerminalState($delivery->batch_id ? (int) $delivery->batch_id : null);
+
                 $this->ownerInventoryService->deductStockForOrderIfConfigured($orderId, (int) $user->user_id);
 
                 $this->auditLogService->record(
@@ -916,6 +942,7 @@ class RiderDeliveryService
         string $failureReason,
         ?string $deliveryNotes,
         Request $request,
+        ?int $expectedRouteVersion = null,
     ): array {
         $rider = $this->requireActiveRider($user);
         $riderId = (int) $rider->rider_id;
@@ -937,12 +964,25 @@ class RiderDeliveryService
             ]);
         }
 
-        DB::transaction(function () use ($user, $riderId, $orderId, $trimmedReason, $trimmedNotes, $request): void {
+        DB::transaction(function () use ($user, $riderId, $orderId, $trimmedReason, $trimmedNotes, $request, $expectedRouteVersion): void {
+            $activeBatch = DB::table('delivery_batches')
+                ->where('rider_id', $riderId)
+                ->whereIn('batch_status', ['accepted', 'in_progress', 'paused_emergency'])
+                ->orderByDesc('batch_id')
+                ->lockForUpdate()
+                ->first();
+
             $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
             $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
 
             if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
                 throw new NotFoundHttpException('Delivery not found.');
+            }
+
+            if ($expectedRouteVersion !== null && $activeBatch && (int) $activeBatch->batch_id === (int) $delivery->batch_id) {
+                if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
+                    throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
+                }
             }
 
             if (! in_array($delivery->delivery_status, ['accepted', 'picked_up'], true)
@@ -977,6 +1017,9 @@ class RiderDeliveryService
                     'order_status' => 'failed',
                     'updated_at' => $now,
                 ]);
+
+            ($this->routeExecutionService ?? app(RouteExecutionService::class))
+                ->syncBatchTerminalState($delivery->batch_id ? (int) $delivery->batch_id : null);
 
             $this->auditLogService->record(
                 actorUserId: (int) $user->user_id,
@@ -1117,6 +1160,7 @@ class RiderDeliveryService
         return DB::table('deliveries as d')
             ->join('orders as o', 'o.order_id', '=', 'd.order_id')
             ->join('restaurants as r', 'r.restaurant_id', '=', 'o.restaurant_id')
+            ->leftJoin('delivery_batches as dbatch', 'dbatch.batch_id', '=', 'd.batch_id')
             ->leftJoin('addresses as ra', 'ra.address_id', '=', 'r.address_id')
             ->leftJoin('barangays as rb', 'rb.barangay_id', '=', 'ra.barangay_id')
             ->leftJoin('cities as rc', 'rc.city_id', '=', 'rb.city_id')
@@ -1126,6 +1170,13 @@ class RiderDeliveryService
             ->select([
                 'd.delivery_id',
                 'd.order_id',
+                'd.batch_id',
+                'd.pickup_seq',
+                'd.dropoff_seq',
+                'd.pickup_arrived_at',
+                'dbatch.batch_status',
+                'dbatch.route_version',
+                'dbatch.current_stop_seq',
                 'd.rider_id',
                 'd.delivery_status',
                 'd.rider_compensation',
@@ -1269,6 +1320,13 @@ class RiderDeliveryService
             'max_wait_requests' => $connectState['max_wait_requests'],
             'unread_messages_count' => $unreadMessages,
             'server_now' => $connectState['server_now'],
+            'batch_summary' => $row->batch_id !== null ? [
+                'batch_id' => (int) $row->batch_id,
+                'batch_status' => $row->batch_status ?? null,
+                'current_stop_seq' => $row->current_stop_seq !== null ? (int) $row->current_stop_seq : 1,
+                'total_stops' => 2,
+                'route_version' => $row->route_version !== null ? (int) $row->route_version : 1,
+            ] : null,
         ];
     }
 

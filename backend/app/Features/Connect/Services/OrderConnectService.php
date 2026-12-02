@@ -760,6 +760,11 @@ class OrderConnectService
                 ]);
         }
 
+        if ($delivery && $delivery->batch_id !== null) {
+            app(\App\Features\Riders\Services\RouteExecutionService::class)
+                ->syncBatchTerminalState((int) $delivery->batch_id);
+        }
+
         DB::table('users')
             ->where('user_id', $order->customer_id)
             ->update([

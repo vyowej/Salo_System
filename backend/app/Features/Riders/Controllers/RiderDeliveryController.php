@@ -25,8 +25,13 @@ class RiderDeliveryController extends Controller
 
     public function current(Request $request): JsonResponse
     {
+        $delivery = $this->riderDeliveryService->getCurrentDelivery($request->user());
+
         return ApiResponse::success(
-            data: ['delivery' => $this->riderDeliveryService->getCurrentDelivery($request->user())],
+            data: [
+                'delivery' => $delivery,
+                'batch_summary' => $delivery['batch_summary'] ?? null,
+            ],
             message: 'Current delivery retrieved.',
         );
     }
@@ -71,6 +76,7 @@ class RiderDeliveryController extends Controller
 
     public function delivered(Request $request, int $orderId): JsonResponse
     {
+        $expectedVersion = $request->input('expected_route_version');
         $delivery = $this->riderDeliveryService->markDelivered(
             user: $request->user(),
             orderId: $orderId,
@@ -83,6 +89,7 @@ class RiderDeliveryController extends Controller
                 'proof_latitude' => $request->input('proof_latitude'),
                 'proof_longitude' => $request->input('proof_longitude'),
             ],
+            expectedRouteVersion: is_numeric($expectedVersion) ? (int) $expectedVersion : null,
         );
 
         return ApiResponse::success(
@@ -93,12 +100,14 @@ class RiderDeliveryController extends Controller
 
     public function fail(Request $request, int $orderId): JsonResponse
     {
+        $expectedVersion = $request->input('expected_route_version');
         $delivery = $this->riderDeliveryService->markFailed(
             user: $request->user(),
             orderId: $orderId,
             failureReason: (string) $request->input('failure_reason', ''),
             deliveryNotes: $request->input('delivery_notes'),
             request: $request,
+            expectedRouteVersion: is_numeric($expectedVersion) ? (int) $expectedVersion : null,
         );
 
         return ApiResponse::success(

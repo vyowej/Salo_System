@@ -1,70 +1,212 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import Badge from '../../../components/common/Badge';
 import Button from '../../../components/common/Button';
 import { Card, CardBody } from '../../../components/common/Card';
 import { StateView as GlobalStateView } from '../../../components/feedback';
 import PageHeader from '../components/PageHeader';
 import riderService from '../../../services/riderService';
+import {
+  deriveRouteStops,
+  extractRouteErrorMessage,
+  isFourDigitCode,
+  isRouteVersionChangedError,
+  sanitizeFourDigitInput,
+} from '../utils/riderRouteState';
 import { formatDateTimeManila, formatPeso } from '../../../utils/format';
 
 export default function RiderActiveDeliveryPage() {
+  const [route, setRoute] = useState(null);
   const [delivery, setDelivery] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+
+  const [pickupCode, setPickupCode] = useState('');
+  const [deliveryPin, setDeliveryPin] = useState('');
+
   const [codConfirmed, setCodConfirmed] = useState(false);
   const [recipientName, setRecipientName] = useState('');
   const [podNotes, setPodNotes] = useState('');
   const [proofPhoto, setProofPhoto] = useState(null);
+
   const [showFailPanel, setShowFailPanel] = useState(false);
   const [failureReason, setFailureReason] = useState('');
   const [failNotes, setFailNotes] = useState('');
+
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const loadCurrent = useCallback(async () => {
-    setLoading(true);
+  const requestSeqRef = useRef(0);
+
+  const loadCurrent = useCallback(async ({ silent = false } = {}) => {
+    const reqId = ++requestSeqRef.current;
+    if (!silent) {
+      setLoading(true);
+    }
     setError('');
+
     try {
-      const current = await riderService.getCurrentDelivery();
-      setDelivery(current);
+      const [currentRoute, currentDelivery] = await Promise.all([
+        riderService.getCurrentRoute(),
+        riderService.getCurrentDelivery(),
+      ]);
+
+      if (reqId !== requestSeqRef.current) return;
+
+      setRoute(currentRoute);
+      setDelivery(currentDelivery);
       setCodConfirmed(false);
-      setRecipientName(current?.customer_name || '');
+      setRecipientName(currentDelivery?.customer_name || '');
       setPodNotes('');
       setProofPhoto(null);
       setShowFailPanel(false);
       setFailureReason('');
       setFailNotes('');
     } catch (err) {
-      setError(err?.message || 'Unable to load current delivery.');
+      if (reqId !== requestSeqRef.current) return;
+      setError(extractRouteErrorMessage(err, 'Unable to load current route.'));
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current && !silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadCurrent();
+    const handleRefresh = () => loadCurrent({ silent: true });
+    window.addEventListener('salo:riderUpdated', handleRefresh);
+    window.addEventListener('focus', handleRefresh);
+    return () => {
+      window.removeEventListener('salo:riderUpdated', handleRefresh);
+      window.removeEventListener('focus', handleRefresh);
+    };
   }, [loadCurrent]);
 
-  const handlePickedUp = async () => {
-    if (!delivery || submitting) return;
+  const {
+    pickupStop,
+    dropoffStop,
+    currentStopSeq,
+    routeVersion,
+    isPickupPhase,
+    isDropoffPhase,
+    isPickupArrived,
+    isPickupCompleted,
+    isDropoffArrived,
+    isCustomerReached,
+    isDestinationApproximate,
+    isOriginGpsStale,
+  } = deriveRouteStops(route);
+
+  const handleStaleRouteRecovery = useCallback(async () => {
+    await loadCurrent({ silent: true });
+    setPickupCode('');
+    setDeliveryPin('');
+    setError('Route was updated on the server. Your view has been refreshed — please continue from the current stop.');
+  }, [loadCurrent]);
+
+  const handleArriveStop = async (seq) => {
+    if (!route || routeVersion === null || submitting) return;
     setSubmitting(true);
     setError('');
     setNotice('');
     try {
-      const updated = await riderService.markPickedUp(delivery.order_id);
-      setDelivery(updated);
-      setNotice('Order marked as picked up (Out for delivery).');
+      const result = await riderService.arriveAtStop(seq, routeVersion);
+      if (result?.route) {
+        setRoute(result.route);
+      } else {
+        await loadCurrent({ silent: true });
+      }
+      setNotice(
+        seq === 1
+          ? 'Arrival at restaurant confirmed. Ask staff for the 4-digit pickup code.'
+          : 'Arrival at customer drop-off confirmed. Ask the customer for their 4-digit delivery PIN.',
+      );
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
-      setError(err?.message || 'Unable to mark delivery as picked up.');
+      if (isRouteVersionChangedError(err)) {
+        await handleStaleRouteRecovery();
+      } else {
+        setError(extractRouteErrorMessage(err, 'Unable to mark arrival at stop.'));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyPickup = async (e) => {
+    e.preventDefault();
+    if (!route || !pickupStop || routeVersion === null || submitting) return;
+    if (!isFourDigitCode(pickupCode)) {
+      setError('Enter the 4-digit numeric pickup code from the restaurant.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await riderService.verifyPickup(1, {
+        orderId: pickupStop.order_id,
+        pickupCode,
+        expectedRouteVersion: routeVersion,
+      });
+      setPickupCode('');
+      if (result?.route) {
+        setRoute(result.route);
+      }
+      await loadCurrent({ silent: true });
+      setNotice('Pickup verified! Order is now out for delivery — proceed to customer drop-off.');
+      window.dispatchEvent(new Event('salo:riderUpdated'));
+    } catch (err) {
+      if (isRouteVersionChangedError(err)) {
+        await handleStaleRouteRecovery();
+      } else {
+        setError(extractRouteErrorMessage(err, 'Unable to verify pickup code.'));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyDeliveryPin = async (e) => {
+    e.preventDefault();
+    if (!route || !dropoffStop || routeVersion === null || submitting) return;
+    if (!isFourDigitCode(deliveryPin)) {
+      setError('Enter the 4-digit numeric delivery PIN from the customer.');
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await riderService.verifyDeliveryPin(dropoffStop.order_id, {
+        deliveryPin,
+        expectedRouteVersion: routeVersion,
+      });
+      setDeliveryPin('');
+      if (result?.route) {
+        setRoute(result.route);
+      }
+      await loadCurrent({ silent: true });
+      setNotice('Delivery PIN verified! Complete proof of delivery and cash collection below.');
+      window.dispatchEvent(new Event('salo:riderUpdated'));
+    } catch (err) {
+      if (isRouteVersionChangedError(err)) {
+        await handleStaleRouteRecovery();
+      } else {
+        setError(extractRouteErrorMessage(err, 'Unable to verify delivery PIN.'));
+      }
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleDelivered = async () => {
-    if (!delivery || submitting) return;
-    if (delivery.requires_cod_collection && !codConfirmed) {
+    const activeOrderId = dropoffStop?.order_id ?? delivery?.order_id;
+    if (!activeOrderId || submitting || !isCustomerReached) return;
+    if (delivery?.requires_cod_collection && !codConfirmed) {
       setError(`Confirm exact cash collection of ${formatPeso(delivery.amount_to_collect)} before marking delivered.`);
       return;
     }
@@ -73,17 +215,23 @@ export default function RiderActiveDeliveryPage() {
     setError('');
     setNotice('');
     try {
-      const collected = delivery.requires_cod_collection ? delivery.amount_to_collect : null;
-      const updated = await riderService.markDelivered(delivery.order_id, collected, {
+      const collected = delivery?.requires_cod_collection ? delivery.amount_to_collect : null;
+      const updated = await riderService.markDelivered(activeOrderId, collected, {
         recipientName: recipientName.trim(),
         deliveryNotes: podNotes.trim(),
         proofPhoto,
+        expectedRouteVersion: routeVersion,
       });
       setDelivery(updated);
+      setRoute(null);
       setNotice('Delivery completed! You can now accept another delivery.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
-      setError(err?.message || 'Unable to mark delivery as delivered.');
+      if (isRouteVersionChangedError(err)) {
+        await handleStaleRouteRecovery();
+      } else {
+        setError(extractRouteErrorMessage(err, 'Unable to mark delivery as delivered.'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -91,7 +239,8 @@ export default function RiderActiveDeliveryPage() {
 
   const handleReportFailed = async (e) => {
     e.preventDefault();
-    if (!delivery || submitting) return;
+    const activeOrderId = dropoffStop?.order_id ?? pickupStop?.order_id ?? delivery?.order_id;
+    if (!activeOrderId || submitting) return;
     if (failureReason.trim().length < 5) {
       setError('Provide a failure reason (at least 5 characters).');
       return;
@@ -102,16 +251,22 @@ export default function RiderActiveDeliveryPage() {
     setNotice('');
     try {
       const updated = await riderService.markFailed(
-        delivery.order_id,
+        activeOrderId,
         failureReason.trim(),
         failNotes.trim(),
+        routeVersion,
       );
       setDelivery(updated);
+      setRoute(null);
       setShowFailPanel(false);
       setNotice('Delivery marked as failed and escalated to operations.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
-      setError(err?.message || 'Unable to report failed delivery.');
+      if (isRouteVersionChangedError(err)) {
+        await handleStaleRouteRecovery();
+      } else {
+        setError(extractRouteErrorMessage(err, 'Unable to report failed delivery.'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -120,21 +275,21 @@ export default function RiderActiveDeliveryPage() {
   if (loading) {
     return (
       <div className="rider-page-shell">
-        <PageHeader title="Active delivery" subtitle="Step-by-step pickup and drop-off workflow." eyebrow="Dispatch" />
-        <GlobalStateView state="loading" title="Loading current delivery..." />
+        <PageHeader title="Active delivery" subtitle="Follow the system-planned stop sequence." eyebrow="Route Runner" />
+        <GlobalStateView state="loading" title="Loading current route..." />
       </div>
     );
   }
 
-  if (!delivery) {
+  if (!route && !delivery) {
     return (
       <div className="rider-page-shell">
-        <PageHeader title="Active delivery" subtitle="Step-by-step pickup and drop-off workflow." eyebrow="Dispatch" />
+        <PageHeader title="Active delivery" subtitle="Follow the system-planned stop sequence." eyebrow="Route Runner" />
         {error && <p role="alert" style={{ color: 'var(--status-error-text)' }}>{error}</p>}
         <GlobalStateView
           state="empty"
-          title="No active delivery"
-          description="Accept a ready order from Available deliveries to start."
+          title="No active route"
+          description="Accept a ready order from Available deliveries to start a route."
           action={
             <Link to="/rider/deliveries">
               <Button variant="primary" size="sm">View available deliveries</Button>
@@ -145,14 +300,24 @@ export default function RiderActiveDeliveryPage() {
     );
   }
 
-  const isAccepted = delivery.delivery_status === 'accepted';
-  const isPickedUp = delivery.delivery_status === 'picked_up';
-  const isDelivered = delivery.delivery_status === 'delivered';
-  const isFailed = delivery.delivery_status === 'failed';
+  const orderId = dropoffStop?.order_id ?? pickupStop?.order_id ?? delivery?.order_id;
+  const orderRef = dropoffStop?.order_reference ?? pickupStop?.order_reference ?? delivery?.order_reference ?? `#${orderId}`;
+  const isDelivered = delivery?.delivery_status === 'delivered';
+  const isFailed = delivery?.delivery_status === 'failed';
+  const canFail = Boolean(route) && !isDelivered && !isFailed;
 
   return (
     <div className="rider-page-shell">
-      <PageHeader title="Active delivery" subtitle="Step-by-step pickup and drop-off workflow." eyebrow="Dispatch" />
+      <PageHeader
+        title="Active delivery"
+        subtitle="Follow the system-planned stop sequence."
+        eyebrow="Route Runner"
+        actions={(
+          <Link to="/rider/map">
+            <Button variant="secondary" size="sm">Open live map</Button>
+          </Link>
+        )}
+      />
 
       {error && (
         <div role="alert" style={{ marginBottom: 'var(--space-4)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-error-bg)', color: 'var(--status-error-text)' }}>
@@ -165,107 +330,314 @@ export default function RiderActiveDeliveryPage() {
         </div>
       )}
 
-      <Card>
-        <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      {route && isOriginGpsStale && (
+        <div role="status" style={{ marginBottom: 'var(--space-4)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-warning-bg, #fff8e1)', color: 'var(--status-warning-text, #795548)', border: '1px solid var(--border-primary)' }}>
+          <strong>GPS signal stale (&gt;120s):</strong> Live origin and ETAs are paused until your GPS updates.
+        </div>
+      )}
+
+      {route && (
+        <Card style={{ marginBottom: 'var(--space-4)' }}>
+          <CardBody style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
-              <strong style={{ fontSize: 'var(--font-size-lg)' }}>{delivery.restaurant_name}</strong>
-              <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', fontFamily: 'var(--font-body)' }}>
-                {delivery.order_reference || `#${delivery.order_id}`} · Delivery: {delivery.delivery_status} · Order: {delivery.order_status}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 'var(--font-size-md)' }}>{orderRef}</strong>
+                <Badge variant="info" size="sm">
+                  Stop {currentStopSeq ?? 1} of {route.total_stops ?? 2}
+                </Badge>
+                <Badge variant="neutral" size="sm">
+                  Route v{routeVersion ?? 1}
+                </Badge>
+              </div>
+              <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', marginTop: 4 }}>
+                Batch #{route.batch_id} · {route.zone_city?.city_name || 'Assigned zone'} · Compensation: {formatPeso(pickupStop?.rider_compensation ?? delivery?.rider_compensation ?? 0)}
               </div>
             </div>
-            <strong>{formatPeso(delivery.order_total)}</strong>
-          </div>
+            {delivery && <strong>{formatPeso(delivery.order_total)}</strong>}
+          </CardBody>
+        </Card>
+      )}
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-4)' }}>
-            <div>
-              <h3 style={{ margin: '0 0 6px', fontSize: 'var(--font-size-sm)' }}>Pickup</h3>
-              <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>{delivery.pickup_address_text}</p>
-              {delivery.accepted_at && <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>Accepted: {formatDateTimeManila(delivery.accepted_at)}</p>}
-              {delivery.picked_up_at && <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>Picked up: {formatDateTimeManila(delivery.picked_up_at)}</p>}
+      {route && pickupStop && (
+        <Card style={{ marginBottom: 'var(--space-4)', borderColor: isPickupPhase ? 'var(--accent-primary, #e65100)' : undefined }}>
+          <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  Stop 1 — Restaurant Pickup
+                </span>
+                <h3 style={{ margin: '2px 0 0', fontSize: 'var(--font-size-md)' }}>{pickupStop.location_name}</h3>
+              </div>
+              <Badge variant={isPickupCompleted ? 'success' : isPickupArrived ? 'info' : isPickupPhase ? 'warning' : 'neutral'} size="sm">
+                {pickupStop.stop_status}
+              </Badge>
             </div>
 
-            <div>
-              <h3 style={{ margin: '0 0 6px', fontSize: 'var(--font-size-sm)' }}>Drop-off & Customer</h3>
-              <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>{delivery.customer_name}</p>
-              {delivery.customer_phone && <p style={{ margin: '2px 0', fontSize: 'var(--font-size-xs)' }}>{delivery.customer_phone}</p>}
-              <p style={{ margin: '2px 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>{delivery.dropoff_address_text}</p>
-              {delivery.delivery_notes && <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>Notes: {delivery.delivery_notes}</p>}
-              {delivery.delivered_at && <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>Delivered: {formatDateTimeManila(delivery.delivered_at)}</p>}
-            </div>
-          </div>
+            <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
+              {pickupStop.address_text}
+            </p>
 
-          <div>
-            <h3 style={{ margin: '0 0 6px', fontSize: 'var(--font-size-sm)' }}>Items</h3>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+              {pickupStop.distance_meters !== null && pickupStop.distance_meters !== undefined && (
+                <span>Est. {(pickupStop.distance_meters / 1000).toFixed(2)} km</span>
+              )}
+              {pickupStop.estimated_travel_minutes !== null && pickupStop.estimated_travel_minutes !== undefined && (
+                <span>~{pickupStop.estimated_travel_minutes} min travel</span>
+              )}
+              {pickupStop.arrived_at && <span>Arrived: {formatDateTimeManila(pickupStop.arrived_at)}</span>}
+              {pickupStop.completed_at && <span>Picked up: {formatDateTimeManila(pickupStop.completed_at)}</span>}
+            </div>
+
+            {pickupStop.navigation_url && isPickupPhase && (
+              <div>
+                <a href={pickupStop.navigation_url} target="_blank" rel="noopener noreferrer">
+                  <Button variant="secondary" size="sm">Navigate to Restaurant</Button>
+                </a>
+              </div>
+            )}
+
+            {isPickupPhase && !isPickupArrived && (
+              <div>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={submitting}
+                  loading={submitting}
+                  onClick={() => handleArriveStop(1)}
+                >
+                  I&apos;ve Arrived at Restaurant
+                </Button>
+              </div>
+            )}
+
+            {isPickupPhase && isPickupArrived && (
+              <form onSubmit={handleVerifyPickup} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-secondary)', border: '1px solid var(--border-primary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--font-size-sm)', fontWeight: 600 }}>
+                  <span>Enter 4-digit Restaurant Pickup Code</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    value={pickupCode}
+                    disabled={submitting}
+                    onChange={(e) => setPickupCode(sanitizeFourDigitInput(e.target.value))}
+                    placeholder="e.g. 0421"
+                    style={{ padding: '12px', fontSize: '1.25rem', letterSpacing: '0.35em', textAlign: 'center', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
+                  />
+                </label>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={submitting || !isFourDigitCode(pickupCode)}
+                  loading={submitting}
+                >
+                  Verify Pickup Code
+                </Button>
+              </form>
+            )}
+          </CardBody>
+        </Card>
+      )}
+
+      {route && dropoffStop && (
+        <Card style={{ marginBottom: 'var(--space-4)', borderColor: isDropoffPhase ? 'var(--accent-primary, #e65100)' : undefined }}>
+          <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <div>
+                <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  Stop 2 — Customer Drop-off
+                </span>
+                <h3 style={{ margin: '2px 0 0', fontSize: 'var(--font-size-md)' }}>{dropoffStop.location_name}</h3>
+              </div>
+              <Badge variant={isCustomerReached ? 'success' : isDropoffArrived ? 'info' : isDropoffPhase ? 'warning' : 'neutral'} size="sm">
+                {dropoffStop.stop_status}
+              </Badge>
+            </div>
+
+            {isDestinationApproximate && (
+              <div role="status" style={{ padding: 'var(--space-2) var(--space-3)', borderRadius: 'var(--radius-sm)', background: 'var(--status-warning-bg, #fff8e1)', color: 'var(--status-warning-text, #795548)', fontSize: 'var(--font-size-xs)' }}>
+                <strong>Approximate map pin:</strong> Original address coordinates are unavailable. Rely on the written address below.
+              </div>
+            )}
+
+            <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', fontWeight: 500 }}>
+              {dropoffStop.address_text}
+            </p>
+            {delivery?.customer_phone && (
+              <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                Phone: {delivery.customer_phone}
+              </p>
+            )}
+            {dropoffStop.delivery_notes && (
+              <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                Notes: {dropoffStop.delivery_notes}
+              </p>
+            )}
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+              {dropoffStop.distance_meters !== null && dropoffStop.distance_meters !== undefined && (
+                <span>Est. {(dropoffStop.distance_meters / 1000).toFixed(2)} km</span>
+              )}
+              {dropoffStop.estimated_travel_minutes !== null && dropoffStop.estimated_travel_minutes !== undefined && (
+                <span>~{dropoffStop.estimated_travel_minutes} min travel</span>
+              )}
+              {dropoffStop.arrived_at && <span>Arrived: {formatDateTimeManila(dropoffStop.arrived_at)}</span>}
+            </div>
+
+            {dropoffStop.navigation_url && isDropoffPhase && (
+              <div>
+                <a href={dropoffStop.navigation_url} target="_blank" rel="noopener noreferrer">
+                  <Button variant="secondary" size="sm">
+                    {isDestinationApproximate ? 'Search Address in Maps' : 'Navigate to Customer'}
+                  </Button>
+                </a>
+              </div>
+            )}
+
+            {isDropoffPhase && !isDropoffArrived && !isCustomerReached && (
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={submitting}
+                loading={submitting}
+                onClick={() => handleArriveStop(2)}
+              >
+                I&apos;ve Arrived at Customer
+              </Button>
+            )}
+
+            {isDropoffPhase && isDropoffArrived && !isCustomerReached && (
+              <form onSubmit={handleVerifyDeliveryPin} style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-secondary)', border: '1px solid var(--border-primary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 'var(--font-size-sm)', fontWeight: 600 }}>
+                  <span>Enter 4-digit Customer Delivery PIN</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    value={deliveryPin}
+                    disabled={submitting}
+                    onChange={(e) => setDeliveryPin(sanitizeFourDigitInput(e.target.value))}
+                    placeholder="e.g. 8392"
+                    style={{ padding: '12px', fontSize: '1.25rem', letterSpacing: '0.35em', textAlign: 'center', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
+                  />
+                </label>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={submitting || !isFourDigitCode(deliveryPin)}
+                  loading={submitting}
+                >
+                  Verify Delivery PIN
+                </Button>
+                <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                  Need to call or message the customer? <Link to="/rider/map">Open Live Map &amp; SALO Connect</Link>.
+                </div>
+              </form>
+            )}
+
+            {isDropoffPhase && isCustomerReached && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--surface-secondary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700 }}>
+                    Proof of Delivery (POD)
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
+                      <span>Recipient name</span>
+                      <input
+                        type="text"
+                        value={recipientName}
+                        disabled={submitting}
+                        onChange={(e) => setRecipientName(e.target.value)}
+                        placeholder="Who received the order?"
+                        style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
+                      />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
+                      <span>POD photo (optional, JPG/PNG/WebP)</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={submitting}
+                        onChange={(e) => setProofPhoto(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </div>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
+                    <span>Drop-off notes (optional)</span>
+                    <textarea
+                      rows={2}
+                      value={podNotes}
+                      disabled={submitting}
+                      onChange={(e) => setPodNotes(e.target.value)}
+                      placeholder="Left at reception, handed directly, etc."
+                      style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
+                    />
+                  </label>
+                </div>
+
+                {delivery?.requires_cod_collection && (
+                  <div style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--surface-secondary)' }}>
+                    <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700, marginBottom: 6 }}>
+                      Cash on Delivery to collect: {formatPeso(delivery.amount_to_collect)}
+                    </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--font-size-xs)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={codConfirmed}
+                        disabled={submitting}
+                        onChange={(e) => setCodConfirmed(e.target.checked)}
+                      />
+                      <span>I confirm I collected the exact amount of {formatPeso(delivery.amount_to_collect)} in cash.</span>
+                    </label>
+                  </div>
+                )}
+
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={submitting || (delivery?.requires_cod_collection && !codConfirmed)}
+                  loading={submitting}
+                  onClick={handleDelivered}
+                >
+                  Complete Delivery
+                </Button>
+              </div>
+            )}
+          </CardBody>
+        </Card>
+      )}
+
+      {delivery?.items?.length > 0 && (
+        <Card style={{ marginBottom: 'var(--space-4)' }}>
+          <CardBody>
+            <h3 style={{ margin: '0 0 8px', fontSize: 'var(--font-size-sm)' }}>Order Items</h3>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
-              {(delivery.items || []).map((item) => (
+              {delivery.items.map((item) => (
                 <li key={item.order_item_id}>
                   {item.quantity}× {item.item_name} — {formatPeso(item.line_total)}
                 </li>
               ))}
             </ul>
-          </div>
+          </CardBody>
+        </Card>
+      )}
 
-          {isPickedUp && (
-            <div style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--surface-secondary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700 }}>
-                Proof of Delivery (POD)
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10 }}>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
-                  <span>Recipient name</span>
-                  <input
-                    type="text"
-                    value={recipientName}
-                    disabled={submitting}
-                    onChange={(e) => setRecipientName(e.target.value)}
-                    placeholder="Who received the order?"
-                    style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
-                  />
-                </label>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
-                  <span>POD photo (optional, JPG/PNG/WebP)</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={submitting}
-                    onChange={(e) => setProofPhoto(e.target.files?.[0] || null)}
-                  />
-                </label>
-              </div>
-              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
-                <span>Drop-off notes (optional)</span>
-                <textarea
-                  rows={2}
-                  value={podNotes}
-                  disabled={submitting}
-                  onChange={(e) => setPodNotes(e.target.value)}
-                  placeholder="Left at reception, handed directly, etc."
-                  style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
-                />
-              </label>
-            </div>
-          )}
-
-          {isPickedUp && delivery.requires_cod_collection && (
-            <div style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-primary)', background: 'var(--surface-secondary)' }}>
-              <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700, marginBottom: 6 }}>
-                Cash on Delivery to collect: {formatPeso(delivery.amount_to_collect)}
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--font-size-xs)', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={codConfirmed}
-                  disabled={submitting}
-                  onChange={(e) => setCodConfirmed(e.target.checked)}
-                />
-                <span>I confirm I collected the exact amount of {formatPeso(delivery.amount_to_collect)} in cash.</span>
-              </label>
-            </div>
-          )}
-
-          {showFailPanel && (isAccepted || isPickedUp) && (
-            <form onSubmit={handleReportFailed} style={{ padding: 'var(--space-3) var(--space-4)', borderRadius: 'var(--radius-md)', border: '1px solid var(--status-error-bg)', background: 'var(--surface-secondary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {showFailPanel && canFail && (
+        <Card style={{ marginBottom: 'var(--space-4)' }}>
+          <CardBody>
+            <form onSubmit={handleReportFailed} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700 }}>Report Failed Delivery</div>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
                 <span>Failure reason *</span>
@@ -300,59 +672,45 @@ export default function RiderActiveDeliveryPage() {
                 </Button>
               </div>
             </form>
-          )}
+          </CardBody>
+        </Card>
+      )}
 
-          {isDelivered && (delivery.recipient_name || delivery.has_proof_photo || delivery.proof_delivery_notes) && (
-            <div style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--surface-secondary)', fontSize: 'var(--font-size-xs)' }}>
-              <strong>Proof of Delivery recorded:</strong>{' '}
-              {delivery.recipient_name ? `Received by ${delivery.recipient_name}` : 'Recorded'}
-              {delivery.has_proof_photo ? ' · Photo attached' : ''}
-              {delivery.proof_delivery_notes ? ` · ${delivery.proof_delivery_notes}` : ''}
-            </div>
-          )}
+      {canFail && !showFailPanel && (
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Button variant="danger" size="sm" disabled={submitting} onClick={() => setShowFailPanel(true)}>
+            Report Failed Delivery
+          </Button>
+        </div>
+      )}
 
-          {isFailed && (
-            <div style={{ padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-error-bg)', color: 'var(--status-error-text)', fontSize: 'var(--font-size-xs)' }}>
-              <strong>Failed delivery:</strong> {delivery.failure_reason || 'Reported failed'}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {isAccepted && (
-              <Button variant="primary" disabled={submitting} loading={submitting} onClick={handlePickedUp}>
-                Picked Up
-              </Button>
+      {(isDelivered || isFailed) && (
+        <Card>
+          <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {isDelivered && (
+              <div style={{ fontSize: 'var(--font-size-sm)' }}>
+                <strong>Delivery completed.</strong>{' '}
+                {delivery.recipient_name ? `Received by ${delivery.recipient_name}` : ''}
+              </div>
             )}
-            {isPickedUp && (
-              <Button
-                variant="primary"
-                disabled={submitting || (delivery.requires_cod_collection && !codConfirmed)}
-                loading={submitting}
-                onClick={handleDelivered}
-              >
-                Delivered
-              </Button>
+            {isFailed && (
+              <div style={{ fontSize: 'var(--font-size-sm)', color: 'var(--status-error-text)' }}>
+                <strong>Failed delivery:</strong> {delivery.failure_reason || 'Reported failed'}
+              </div>
             )}
-            {(isAccepted || isPickedUp) && !showFailPanel && (
-              <Button variant="danger" disabled={submitting} onClick={() => setShowFailPanel(true)}>
-                Report Failed
-              </Button>
-            )}
-            {(isDelivered || isFailed) && (
-              <>
-                {isDelivered && (
-                  <Link to={`/rider/deliveries/${delivery.order_id}/receipt`}>
-                    <Button variant="secondary">View receipt</Button>
-                  </Link>
-                )}
-                <Link to="/rider/deliveries">
-                  <Button variant="primary">Find next delivery</Button>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              {isDelivered && (
+                <Link to={`/rider/deliveries/${delivery.order_id}/receipt`}>
+                  <Button variant="secondary">View receipt</Button>
                 </Link>
-              </>
-            )}
-          </div>
-        </CardBody>
-      </Card>
+              )}
+              <Link to="/rider/deliveries">
+                <Button variant="primary">Find next delivery</Button>
+              </Link>
+            </div>
+          </CardBody>
+        </Card>
+      )}
     </div>
   );
 }

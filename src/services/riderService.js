@@ -73,6 +73,42 @@ export const riderService = {
     return response?.data?.delivery ?? null;
   },
 
+  async getCurrentRoute() {
+    const response = await apiClient.get('/rider/route/current');
+    return response?.data?.route ?? null;
+  },
+
+  async arriveAtStop(seq, expectedRouteVersion, coords = {}) {
+    const payload = {
+      expected_route_version: expectedRouteVersion,
+    };
+    if (coords?.latitude !== undefined && coords?.latitude !== null) {
+      payload.latitude = coords.latitude;
+    }
+    if (coords?.longitude !== undefined && coords?.longitude !== null) {
+      payload.longitude = coords.longitude;
+    }
+    const response = await apiClient.post(`/rider/route/stops/${encodeURIComponent(seq)}/arrive`, payload);
+    return response?.data ?? null;
+  },
+
+  async verifyPickup(seq, { orderId, pickupCode, expectedRouteVersion }) {
+    const response = await apiClient.post(`/rider/route/stops/${encodeURIComponent(seq)}/pickup`, {
+      order_id: orderId,
+      pickup_code: String(pickupCode ?? '').trim(),
+      expected_route_version: expectedRouteVersion,
+    });
+    return response?.data ?? null;
+  },
+
+  async verifyDeliveryPin(orderId, { deliveryPin, expectedRouteVersion }) {
+    const response = await apiClient.post(`/rider/orders/${encodeURIComponent(orderId)}/verify-pin`, {
+      delivery_pin: String(deliveryPin ?? '').trim(),
+      expected_route_version: expectedRouteVersion,
+    });
+    return response?.data ?? null;
+  },
+
   async getOrder(orderId) {
     const response = await apiClient.get(`/rider/orders/${encodeURIComponent(orderId)}`);
     return response?.data?.order ?? null;
@@ -120,11 +156,6 @@ export const riderService = {
     return response?.data ?? null;
   },
 
-  async markPickedUp(orderId) {
-    const response = await apiClient.post(`/rider/deliveries/${encodeURIComponent(orderId)}/picked-up`, {});
-    return response?.data?.delivery ?? null;
-  },
-
   async markDelivered(orderId, collectedAmount = null, pod = {}) {
     const hasFile = typeof File !== 'undefined' && pod?.proofPhoto instanceof File;
     let payload;
@@ -141,6 +172,9 @@ export const riderService = {
       if (pod.proofLongitude !== undefined && pod.proofLongitude !== null) {
         payload.append('proof_longitude', String(pod.proofLongitude));
       }
+      if (pod.expectedRouteVersion !== undefined && pod.expectedRouteVersion !== null) {
+        payload.append('expected_route_version', String(pod.expectedRouteVersion));
+      }
       payload.append('proof_photo', pod.proofPhoto);
     } else {
       payload = {};
@@ -149,17 +183,24 @@ export const riderService = {
       }
       if (pod?.recipientName) payload.recipient_name = pod.recipientName;
       if (pod?.deliveryNotes) payload.delivery_notes = pod.deliveryNotes;
+      if (pod?.expectedRouteVersion !== undefined && pod?.expectedRouteVersion !== null) {
+        payload.expected_route_version = pod.expectedRouteVersion;
+      }
     }
 
     const response = await apiClient.post(`/rider/deliveries/${encodeURIComponent(orderId)}/delivered`, payload);
     return response?.data?.delivery ?? null;
   },
 
-  async markFailed(orderId, failureReason, deliveryNotes = '') {
-    const response = await apiClient.post(`/rider/deliveries/${encodeURIComponent(orderId)}/fail`, {
+  async markFailed(orderId, failureReason, deliveryNotes = '', expectedRouteVersion = null) {
+    const payload = {
       failure_reason: failureReason,
       delivery_notes: deliveryNotes || undefined,
-    });
+    };
+    if (expectedRouteVersion !== null && expectedRouteVersion !== undefined) {
+      payload.expected_route_version = expectedRouteVersion;
+    }
+    const response = await apiClient.post(`/rider/deliveries/${encodeURIComponent(orderId)}/fail`, payload);
     return response?.data?.delivery ?? null;
   },
 
