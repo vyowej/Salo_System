@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import {
+  createStaleRecoveryController,
   deriveRouteStops,
   extractRouteErrorMessage,
   isFourDigitCode,
@@ -207,9 +208,79 @@ test('no active frontend source file calls legacy /picked-up and route UI preser
   assert.match(activeSrc, /verifyPickup/);
   assert.match(activeSrc, /verifyDeliveryPin/);
   assert.match(activeSrc, /isRouteVersionChangedError/);
+  assert.match(activeSrc, /staleRefreshFailed/);
+  assert.match(activeSrc, /Refresh Route/);
+  assert.match(activeSrc, /requestSeqRef/);
   assert.match(activeSrc, /isOriginGpsStale/);
   assert.match(activeSrc, /isDestinationApproximate/);
   assert.match(activeSrc, /Proof of Delivery/);
   assert.match(activeSrc, /requires_cod_collection/);
   assert.match(activeSrc, /markFailed/);
+
+  assert.match(mapSrc, /handleStaleRouteRecovery/);
+  assert.match(mapSrc, /staleRefreshFailed/);
+  assert.match(mapSrc, /Refresh Route/);
+  assert.match(mapSrc, /requestSeqRef/);
+});
+
+test('createStaleRecoveryController handles failed refresh, manual recovery, duplicate prevention, and late async responses', async () => {
+  let fetchCount = 0;
+  let shouldFailFetch = false;
+
+  const ctrl = createStaleRecoveryController({
+    fetchLatest: async () => {
+      fetchCount += 1;
+      if (shouldFailFetch) {
+        throw new ApiError('Network error', 503, {});
+      }
+      return { batch_id: 1, route_version: fetchCount + 1, current_stop_seq: 2 };
+    },
+  });
+
+  await ctrl.refresh();
+  assert.equal(ctrl.getState().route.route_version, 2);
+
+  // Trigger 409 ROUTE_VERSION_CHANGED while fetchLatest fails -> staleRefreshFailed = true, codes cleared, mutations blocked
+  ctrl.setCodes('0421', '8392');
+  shouldFailFetch = true;
+  let mutationCalls = 0;
+  const staleRes = await ctrl.runMutation(async () => {
+    mutationCalls += 1;
+    throw new ApiError('Stale', 409, { code: 'ROUTE_VERSION_CHANGED' });
+  });
+
+  assert.equal(staleRes.stale, true);
+  assert.equal(staleRes.refreshed, false);
+  assert.equal(mutationCalls, 1); // No automatic replay
+  assert.equal(ctrl.getState().staleRefreshFailed, true);
+  assert.equal(ctrl.getState().route.route_version, 2); // Old route retained visibly
+  assert.equal(ctrl.getState().pickupCode, '');
+  assert.equal(ctrl.getState().deliveryPin, '');
+  assert.match(ctrl.getState().error, /refreshing the latest route failed/i);
+
+  // Subsequent mutations blocked while staleRefreshFailed = true
+  const blockedRes = await ctrl.runMutation(async () => {
+    mutationCalls += 1;
+    return {};
+  });
+  assert.equal(blockedRes.blocked, true);
+  assert.equal(mutationCalls, 1);
+
+  // Manual refresh succeeds -> clears staleRefreshFailed and updates route_version
+  shouldFailFetch = false;
+  const recovered = await ctrl.refresh();
+  assert.equal(recovered, true);
+  assert.equal(ctrl.getState().staleRefreshFailed, false);
+  assert.equal(ctrl.getState().route.route_version, 4);
+
+  // Duplicate concurrent submission prevented while busy
+  let resolveSlow;
+  const slowPromise = ctrl.runMutation(() => new Promise((r) => {
+    resolveSlow = r;
+  }));
+  const dupRes = await ctrl.runMutation(async () => ({}));
+  assert.equal(dupRes.blocked, true);
+  resolveSlow({ route: { batch_id: 1, route_version: 5 } });
+  await slowPromise;
+  assert.equal(ctrl.getState().route.route_version, 5);
 });

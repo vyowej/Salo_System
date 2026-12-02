@@ -168,6 +168,7 @@ class PodFailedDeliveryAndCodRemittanceTest extends TestCase
             'recipient_name' => 'Juan Dela Cruz',
             'delivery_notes' => 'Handed at lobby guardhouse',
             'proof_photo' => $proofFile,
+            'expected_route_version' => 2,
         ]);
 
         $deliveredRes->assertOk()
@@ -251,6 +252,7 @@ class PodFailedDeliveryAndCodRemittanceTest extends TestCase
         $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/fail", [
             'failure_reason' => 'Customer unreachable after 3 calls',
             'delivery_notes' => 'Gate locked, no answer',
+            'expected_route_version' => 2,
         ])->assertOk()
             ->assertJsonPath('data.delivery.delivery_status', 'failed')
             ->assertJsonPath('data.delivery.order_status', 'failed');
@@ -272,6 +274,7 @@ class PodFailedDeliveryAndCodRemittanceTest extends TestCase
         $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
         $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/fail", [
             'failure_reason' => 'Customer refused order at door',
+            'expected_route_version' => 1,
         ])->assertOk();
 
         $this->actingAs($admin)->postJson("/api/admin/disputes/{$orderId}/resolve", [

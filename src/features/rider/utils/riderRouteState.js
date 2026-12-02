@@ -80,3 +80,80 @@ export function deriveRouteStops(route) {
     isOriginGpsStale: Boolean(route?.origin_gps_stale),
   };
 }
+
+export function createStaleRecoveryController({ fetchLatest, onStateChange }) {
+  let reqSeq = 0;
+  let route = null;
+  let staleRefreshFailed = false;
+  let busy = false;
+  let pickupCode = '';
+  let deliveryPin = '';
+  let error = '';
+
+  const emit = () => {
+    if (onStateChange) {
+      onStateChange({ route, staleRefreshFailed, busy, pickupCode, deliveryPin, error });
+    }
+  };
+
+  async function refresh() {
+    const id = ++reqSeq;
+    try {
+      const latest = await fetchLatest();
+      if (id !== reqSeq) return true;
+      route = latest;
+      staleRefreshFailed = false;
+      error = '';
+      emit();
+      return true;
+    } catch (err) {
+      if (id !== reqSeq) return false;
+      error = extractRouteErrorMessage(err, 'Unable to refresh route.');
+      emit();
+      return false;
+    }
+  }
+
+  async function runMutation(fn) {
+    if (busy || staleRefreshFailed) return { blocked: true };
+    busy = true;
+    emit();
+    try {
+      const res = await fn(route?.route_version ?? null);
+      if (res?.route) {
+        route = res.route;
+      }
+      pickupCode = '';
+      deliveryPin = '';
+      busy = false;
+      emit();
+      return { ok: true, res };
+    } catch (err) {
+      busy = false;
+      if (isRouteVersionChangedError(err)) {
+        pickupCode = '';
+        deliveryPin = '';
+        const refreshed = await refresh();
+        staleRefreshFailed = !refreshed;
+        error = refreshed
+          ? 'Route was updated on the server. Your view has been refreshed — please continue from the current stop.'
+          : 'Route version is stale and refreshing the latest route failed. Tap Refresh Route before continuing.';
+        emit();
+        return { stale: true, refreshed };
+      }
+      error = extractRouteErrorMessage(err);
+      emit();
+      return { ok: false, error };
+    }
+  }
+
+  return {
+    getState: () => ({ route, staleRefreshFailed, busy, pickupCode, deliveryPin, error }),
+    setCodes: (p, d) => {
+      pickupCode = sanitizeFourDigitInput(p);
+      deliveryPin = sanitizeFourDigitInput(d);
+    },
+    refresh,
+    runMutation,
+  };
+}

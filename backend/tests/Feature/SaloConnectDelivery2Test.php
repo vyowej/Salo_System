@@ -219,7 +219,7 @@ class SaloConnectDelivery2Test extends TestCase
 
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/deliver", ['collected_amount' => 229.00])->assertOk();
+        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/deliver", ['collected_amount' => 229.00, 'expected_route_version' => 2])->assertOk();
 
         $this->actingAs($rider)->getJson("/api/rider/orders/{$orderId}")
             ->assertOk()

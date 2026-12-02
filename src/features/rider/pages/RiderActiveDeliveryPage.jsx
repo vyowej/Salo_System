@@ -35,6 +35,7 @@ export default function RiderActiveDeliveryPage() {
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [staleRefreshFailed, setStaleRefreshFailed] = useState(false);
 
   const requestSeqRef = useRef(0);
 
@@ -51,10 +52,11 @@ export default function RiderActiveDeliveryPage() {
         riderService.getCurrentDelivery(),
       ]);
 
-      if (reqId !== requestSeqRef.current) return;
+      if (reqId !== requestSeqRef.current) return true;
 
       setRoute(currentRoute);
       setDelivery(currentDelivery);
+      setStaleRefreshFailed(false);
       setCodConfirmed(false);
       setRecipientName(currentDelivery?.customer_name || '');
       setPodNotes('');
@@ -62,9 +64,11 @@ export default function RiderActiveDeliveryPage() {
       setShowFailPanel(false);
       setFailureReason('');
       setFailNotes('');
+      return true;
     } catch (err) {
-      if (reqId !== requestSeqRef.current) return;
+      if (reqId !== requestSeqRef.current) return false;
       setError(extractRouteErrorMessage(err, 'Unable to load current route.'));
+      return false;
     } finally {
       if (reqId === requestSeqRef.current && !silent) {
         setLoading(false);
@@ -99,14 +103,20 @@ export default function RiderActiveDeliveryPage() {
   } = deriveRouteStops(route);
 
   const handleStaleRouteRecovery = useCallback(async () => {
-    await loadCurrent({ silent: true });
     setPickupCode('');
     setDeliveryPin('');
-    setError('Route was updated on the server. Your view has been refreshed — please continue from the current stop.');
+    const refreshed = await loadCurrent({ silent: true });
+    if (refreshed) {
+      setStaleRefreshFailed(false);
+      setError('Route was updated on the server. Your view has been refreshed — please continue from the current stop.');
+    } else {
+      setStaleRefreshFailed(true);
+      setError('Route version is stale and refreshing the latest route failed. Tap Refresh Route before continuing.');
+    }
   }, [loadCurrent]);
 
   const handleArriveStop = async (seq) => {
-    if (!route || routeVersion === null || submitting) return;
+    if (!route || routeVersion === null || actionBlocked) return;
     setSubmitting(true);
     setError('');
     setNotice('');
@@ -136,7 +146,7 @@ export default function RiderActiveDeliveryPage() {
 
   const handleVerifyPickup = async (e) => {
     e.preventDefault();
-    if (!route || !pickupStop || routeVersion === null || submitting) return;
+    if (!route || !pickupStop || routeVersion === null || actionBlocked) return;
     if (!isFourDigitCode(pickupCode)) {
       setError('Enter the 4-digit numeric pickup code from the restaurant.');
       return;
@@ -171,7 +181,7 @@ export default function RiderActiveDeliveryPage() {
 
   const handleVerifyDeliveryPin = async (e) => {
     e.preventDefault();
-    if (!route || !dropoffStop || routeVersion === null || submitting) return;
+    if (!route || !dropoffStop || routeVersion === null || actionBlocked) return;
     if (!isFourDigitCode(deliveryPin)) {
       setError('Enter the 4-digit numeric delivery PIN from the customer.');
       return;
@@ -205,7 +215,7 @@ export default function RiderActiveDeliveryPage() {
 
   const handleDelivered = async () => {
     const activeOrderId = dropoffStop?.order_id ?? delivery?.order_id;
-    if (!activeOrderId || submitting || !isCustomerReached) return;
+    if (!activeOrderId || actionBlocked || !isCustomerReached) return;
     if (delivery?.requires_cod_collection && !codConfirmed) {
       setError(`Confirm exact cash collection of ${formatPeso(delivery.amount_to_collect)} before marking delivered.`);
       return;
@@ -302,6 +312,7 @@ export default function RiderActiveDeliveryPage() {
 
   const orderId = dropoffStop?.order_id ?? pickupStop?.order_id ?? delivery?.order_id;
   const orderRef = dropoffStop?.order_reference ?? pickupStop?.order_reference ?? delivery?.order_reference ?? `#${orderId}`;
+  const actionBlocked = submitting || staleRefreshFailed;
   const isDelivered = delivery?.delivery_status === 'delivered';
   const isFailed = delivery?.delivery_status === 'failed';
   const canFail = Boolean(route) && !isDelivered && !isFailed;
@@ -320,8 +331,13 @@ export default function RiderActiveDeliveryPage() {
       />
 
       {error && (
-        <div role="alert" style={{ marginBottom: 'var(--space-4)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-error-bg)', color: 'var(--status-error-text)' }}>
-          {error}
+        <div role="alert" style={{ marginBottom: 'var(--space-4)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-error-bg)', color: 'var(--status-error-text)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span>{error}</span>
+          {staleRefreshFailed && (
+            <Button variant="secondary" size="sm" disabled={submitting} onClick={() => loadCurrent()}>
+              Refresh Route
+            </Button>
+          )}
         </div>
       )}
       {notice && (
@@ -402,7 +418,7 @@ export default function RiderActiveDeliveryPage() {
                   variant="primary"
                   size="lg"
                   fullWidth
-                  disabled={submitting}
+                  disabled={submitting || staleRefreshFailed}
                   loading={submitting}
                   onClick={() => handleArriveStop(1)}
                 >
@@ -433,7 +449,7 @@ export default function RiderActiveDeliveryPage() {
                   variant="primary"
                   size="lg"
                   fullWidth
-                  disabled={submitting || !isFourDigitCode(pickupCode)}
+                  disabled={submitting || staleRefreshFailed || !isFourDigitCode(pickupCode)}
                   loading={submitting}
                 >
                   Verify Pickup Code
@@ -504,7 +520,7 @@ export default function RiderActiveDeliveryPage() {
                 variant="primary"
                 size="lg"
                 fullWidth
-                disabled={submitting}
+                disabled={submitting || staleRefreshFailed}
                 loading={submitting}
                 onClick={() => handleArriveStop(2)}
               >
@@ -534,7 +550,7 @@ export default function RiderActiveDeliveryPage() {
                   variant="primary"
                   size="lg"
                   fullWidth
-                  disabled={submitting || !isFourDigitCode(deliveryPin)}
+                  disabled={submitting || staleRefreshFailed || !isFourDigitCode(deliveryPin)}
                   loading={submitting}
                 >
                   Verify Delivery PIN
@@ -607,7 +623,7 @@ export default function RiderActiveDeliveryPage() {
                   variant="primary"
                   size="lg"
                   fullWidth
-                  disabled={submitting || (delivery?.requires_cod_collection && !codConfirmed)}
+                  disabled={submitting || staleRefreshFailed || (delivery?.requires_cod_collection && !codConfirmed)}
                   loading={submitting}
                   onClick={handleDelivered}
                 >

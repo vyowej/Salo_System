@@ -420,7 +420,11 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.idempotent_replay', true);
 
-        // Invalid PIN fails & audited; valid PIN transitions arrived -> customer_reached
+        // Invalid PIN fails & audited; missing expected_route_version fails 422; valid PIN transitions arrived -> customer_reached
+        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
+            'delivery_pin' => $deliveryPin,
+        ])->assertStatus(422);
+
         $wrongPin = $deliveryPin === '9999' ? '9998' : '9999';
         $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
             'delivery_pin' => $wrongPin,
@@ -441,6 +445,16 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
             'expected_route_version' => 3,
         ])->assertOk()
             ->assertJsonPath('data.idempotent_replay', true);
+
+        // Delivery completion requires expected_route_version on active batch & rejects stale version
+        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
+            'collected_amount' => 299.00,
+        ])->assertStatus(422);
+
+        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
+            'collected_amount' => 299.00,
+            'expected_route_version' => 2,
+        ])->assertStatus(409)->assertJsonPath('code', 'ROUTE_VERSION_CHANGED');
 
         // Complete delivery -> batch_status = completed, completed_at set, rider released
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
@@ -471,6 +485,16 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$failOrderId}/accept")->assertOk();
         $failBatchId = (int) DB::table('deliveries')->where('order_id', $failOrderId)->value('batch_id');
         $compBefore = (float) DB::table('deliveries')->where('order_id', $failOrderId)->value('rider_compensation');
+
+        // Fail requires expected_route_version on active batch and rejects stale version
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$failOrderId}/fail", [
+            'failure_reason' => 'Flat tire en route to restaurant',
+        ])->assertStatus(422);
+
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$failOrderId}/fail", [
+            'failure_reason' => 'Flat tire en route to restaurant',
+            'expected_route_version' => 99,
+        ])->assertStatus(409)->assertJsonPath('code', 'ROUTE_VERSION_CHANGED');
 
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$failOrderId}/fail", [
             'failure_reason' => 'Flat tire en route to restaurant',
@@ -520,5 +544,72 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
         $unreachableBatch = DB::table('delivery_batches')->where('batch_id', $unreachableBatchId)->first();
         $this->assertSame('cancelled', $unreachableBatch->batch_status);
         $this->assertNotNull($unreachableBatch->cancelled_at);
+    }
+
+    public function test_active_delivery_selection_excludes_terminal_history_and_rejects_no_active_delivery(): void
+    {
+        $area = $this->ensureServiceArea();
+        $owner = $this->createUser('customer', 'own');
+        $customer = $this->createUser('customer', 'cus');
+        $rider = $this->createUser('customer', 'rid');
+        $riderId = $this->createRider($rider, $area['city_id'], 'motorcycle');
+        $this->actingAs($rider)->patchJson('/api/rider/availability', ['status' => 'online'])->assertOk();
+
+        [, $orderId] = $this->createReadyOrder($owner, $customer);
+
+        // Insert historical failed & cancelled deliveries for the same order_id
+        DB::table('deliveries')->insert([
+            'order_id' => $orderId,
+            'rider_id' => $riderId,
+            'delivery_status' => 'failed',
+            'failed_at' => now()->subMinutes(10),
+            'failure_reason' => 'Earlier failed attempt',
+            'created_at' => now()->subMinutes(15),
+            'updated_at' => now()->subMinutes(10),
+        ]);
+        DB::table('deliveries')->insert([
+            'order_id' => $orderId,
+            'rider_id' => $riderId,
+            'delivery_status' => 'cancelled',
+            'created_at' => now()->subMinutes(8),
+            'updated_at' => now()->subMinutes(5),
+        ]);
+
+        // No eligible active delivery -> controlled 409 conflict on /delivered and /fail
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
+            'collected_amount' => 299.00,
+        ])->assertStatus(409);
+
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/fail", [
+            'failure_reason' => 'Cannot fail historical row',
+        ])->assertStatus(409);
+
+        // Accept creates an active delivery coexisting with the 2 historical rows
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
+        $pickupCode = app(VerificationCodeService::class)->derivePickupCode($orderId);
+        $deliveryPin = app(VerificationCodeService::class)->deriveDeliveryPin($orderId);
+
+        $this->actingAs($rider)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->actingAs($rider)->postJson('/api/rider/route/stops/1/pickup', [
+            'order_id' => $orderId,
+            'pickup_code' => $pickupCode,
+            'expected_route_version' => 1,
+        ])->assertOk();
+        $this->actingAs($rider)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 2])->assertOk();
+        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
+            'delivery_pin' => $deliveryPin,
+            'expected_route_version' => 2,
+        ])->assertOk();
+
+        // Completion selects and completes the active delivery while leaving historical rows untouched
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
+            'collected_amount' => 299.00,
+            'expected_route_version' => 3,
+        ])->assertOk();
+
+        $this->assertSame(3, DB::table('deliveries')->where('order_id', $orderId)->count());
+        $this->assertSame(1, DB::table('deliveries')->where('order_id', $orderId)->where('delivery_status', 'delivered')->count());
+        $this->assertSame(1, DB::table('deliveries')->where('order_id', $orderId)->where('delivery_status', 'failed')->count());
+        $this->assertSame(1, DB::table('deliveries')->where('order_id', $orderId)->where('delivery_status', 'cancelled')->count());
     }
 }

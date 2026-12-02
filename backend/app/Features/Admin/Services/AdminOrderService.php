@@ -6,6 +6,7 @@ use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
+use App\Features\Riders\Exceptions\BatchAssociationChangedException;
 use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use App\Support\AuditLogService;
@@ -560,98 +561,130 @@ class AdminOrderService
             ? trim($idempotencyKey)
             : null;
 
-        $outcome = DB::transaction(function () use ($orderId, $cleanReason, $cleanIdem, $admin, $request): array {
-            $order = DB::table('orders')
-                ->where('order_id', $orderId)
-                ->whereNull('reservation_id')
-                ->lockForUpdate()
-                ->first();
-            if (! $order) {
-                throw new NotFoundHttpException('Order not found.');
-            }
+        $candidateBatchId = DB::table('deliveries')
+            ->where('order_id', $orderId)
+            ->whereNotIn('delivery_status', ['delivered', 'failed', 'cancelled'])
+            ->orderByDesc('delivery_id')
+            ->value('batch_id');
+        $candidateBatchId = $candidateBatchId !== null ? (int) $candidateBatchId : null;
 
-            $currentStatus = (string) $order->order_status;
-            if ($currentStatus === 'cancelled' && (string) ($order->cancelled_by ?? '') === 'admin' && $cleanIdem !== null) {
-                $existingLog = DB::table('audit_logs')
-                    ->where('entity_type', 'orders')
-                    ->where('entity_id', (string) $orderId)
-                    ->where('action', 'order_cancelled_by_admin')
-                    ->orderByDesc('log_id')
-                    ->first(['new_values']);
+        $outcome = null;
+        $maxAttempts = 3;
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                $outcome = DB::transaction(function () use ($orderId, $cleanReason, $cleanIdem, $admin, $request, $candidateBatchId): array {
+                    if ($candidateBatchId !== null) {
+                        DB::table('delivery_batches')
+                            ->where('batch_id', $candidateBatchId)
+                            ->lockForUpdate()
+                            ->first();
+                    }
 
-                $newVals = $existingLog && is_string($existingLog->new_values)
-                    ? json_decode($existingLog->new_values, true)
-                    : [];
-                if (($newVals['idempotency_key'] ?? null) === $cleanIdem) {
-                    return ['already_cancelled' => true, 'refund' => null, 'order' => $order];
+                    $order = DB::table('orders')
+                        ->where('order_id', $orderId)
+                        ->whereNull('reservation_id')
+                        ->lockForUpdate()
+                        ->first();
+                    if (! $order) {
+                        throw new NotFoundHttpException('Order not found.');
+                    }
+
+                    $delivery = DB::table('deliveries')
+                        ->where('order_id', $orderId)
+                        ->whereNotIn('delivery_status', ['delivered', 'failed', 'cancelled'])
+                        ->orderByDesc('delivery_id')
+                        ->lockForUpdate()
+                        ->first();
+
+                    $actualBatchId = ($delivery && $delivery->batch_id !== null) ? (int) $delivery->batch_id : null;
+                    if ($actualBatchId !== null && $actualBatchId !== $candidateBatchId) {
+                        throw new BatchAssociationChangedException($actualBatchId);
+                    }
+
+                    $currentStatus = (string) $order->order_status;
+                    if ($currentStatus === 'cancelled' && (string) ($order->cancelled_by ?? '') === 'admin' && $cleanIdem !== null) {
+                        $existingLog = DB::table('audit_logs')
+                            ->where('entity_type', 'orders')
+                            ->where('entity_id', (string) $orderId)
+                            ->where('action', 'order_cancelled_by_admin')
+                            ->orderByDesc('log_id')
+                            ->first(['new_values']);
+
+                        $newVals = $existingLog && is_string($existingLog->new_values)
+                            ? json_decode($existingLog->new_values, true)
+                            : [];
+                        if (($newVals['idempotency_key'] ?? null) === $cleanIdem) {
+                            return ['already_cancelled' => true, 'refund' => null, 'order' => $order];
+                        }
+                    }
+
+                    if (! in_array($currentStatus, self::CANCELLABLE_STATUSES, true)) {
+                        $hint = $currentStatus === 'delivered'
+                            ? ' Delivered orders must be resolved through Disputes rather than cancellation.'
+                            : '';
+                        throw new ConflictHttpException("Order cannot be cancelled from status '{$currentStatus}'.{$hint}");
+                    }
+
+                    $now = now();
+                    DB::table('orders')
+                        ->where('order_id', $orderId)
+                        ->update([
+                            'order_status' => 'cancelled',
+                            'cancelled_at' => $now,
+                            'cancelled_by' => 'admin',
+                            'cancellation_reason' => $cleanReason,
+                            'updated_at' => $now,
+                        ]);
+
+                    if ($delivery) {
+                        DB::table('deliveries')
+                            ->where('delivery_id', $delivery->delivery_id)
+                            ->update([
+                                'delivery_status' => 'cancelled',
+                                'updated_at' => $now,
+                            ]);
+                    }
+
+                    if ($actualBatchId !== null) {
+                        app(\App\Features\Riders\Services\RouteExecutionService::class)
+                            ->syncBatchTerminalState($actualBatchId);
+                    }
+
+                    // Cancel unpaid pending payments for this sub-order (if not shared or single-order)
+                    $refund = $this->refundService->refundOrderIfPaid(
+                        orderId: $orderId,
+                        actorUserId: (int) $admin->user_id,
+                        reason: "Admin force-cancel: {$cleanReason}",
+                        request: $request,
+                    );
+
+                    $this->auditLogService->record(
+                        actorUserId: (int) $admin->user_id,
+                        action: 'order_cancelled_by_admin',
+                        entityType: 'orders',
+                        entityId: (string) $orderId,
+                        oldValues: ['order_status' => $currentStatus],
+                        newValues: [
+                            'order_status' => 'cancelled',
+                            'cancelled_by' => 'admin',
+                            'cancellation_reason' => $cleanReason,
+                            'idempotency_key' => $cleanIdem,
+                            'refund_id' => $refund['refund_id'] ?? null,
+                        ],
+                        reason: $cleanReason,
+                        request: $request,
+                    );
+
+                    return ['already_cancelled' => false, 'refund' => $refund, 'order' => $order];
+                });
+                break;
+            } catch (BatchAssociationChangedException $e) {
+                $candidateBatchId = $e->actualBatchId;
+                if ($attempt === $maxAttempts) {
+                    throw new ConflictHttpException('Order delivery state is currently updating. Please retry cancellation.');
                 }
             }
-
-            if (! in_array($currentStatus, self::CANCELLABLE_STATUSES, true)) {
-                $hint = $currentStatus === 'delivered'
-                    ? ' Delivered orders must be resolved through Disputes rather than cancellation.'
-                    : '';
-                throw new ConflictHttpException("Order cannot be cancelled from status '{$currentStatus}'.{$hint}");
-            }
-
-            $now = now();
-            DB::table('orders')
-                ->where('order_id', $orderId)
-                ->update([
-                    'order_status' => 'cancelled',
-                    'cancelled_at' => $now,
-                    'cancelled_by' => 'admin',
-                    'cancellation_reason' => $cleanReason,
-                    'updated_at' => $now,
-                ]);
-
-            // Void any open delivery row if not already terminal
-            $delivery = DB::table('deliveries')
-                ->where('order_id', $orderId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($delivery && ! in_array($delivery->delivery_status, ['delivered', 'failed', 'cancelled'], true)) {
-                DB::table('deliveries')
-                    ->where('delivery_id', $delivery->delivery_id)
-                    ->update([
-                        'delivery_status' => 'cancelled',
-                        'updated_at' => $now,
-                    ]);
-            }
-
-            if ($delivery && $delivery->batch_id !== null) {
-                app(\App\Features\Riders\Services\RouteExecutionService::class)
-                    ->syncBatchTerminalState((int) $delivery->batch_id);
-            }
-
-            // Cancel unpaid pending payments for this sub-order (if not shared or single-order)
-            $refund = $this->refundService->refundOrderIfPaid(
-                orderId: $orderId,
-                actorUserId: (int) $admin->user_id,
-                reason: "Admin force-cancel: {$cleanReason}",
-                request: $request,
-            );
-
-            $this->auditLogService->record(
-                actorUserId: (int) $admin->user_id,
-                action: 'order_cancelled_by_admin',
-                entityType: 'orders',
-                entityId: (string) $orderId,
-                oldValues: ['order_status' => $currentStatus],
-                newValues: [
-                    'order_status' => 'cancelled',
-                    'cancelled_by' => 'admin',
-                    'cancellation_reason' => $cleanReason,
-                    'idempotency_key' => $cleanIdem,
-                    'refund_id' => $refund['refund_id'] ?? null,
-                ],
-                reason: $cleanReason,
-                request: $request,
-            );
-
-            return ['already_cancelled' => false, 'refund' => $refund, 'order' => $order];
-        });
+        }
 
         if (! $outcome['already_cancelled']) {
             $order = $outcome['order'];

@@ -327,12 +327,35 @@ class NotificationsTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertOk();
+        // Use R2-B route pickup + verification
+        $batchId = (int) DB::table('delivery_batches')->insertGetId([
+            'rider_id' => $riderId,
+            'zone_city_id' => (int) DB::table('riders')->where('rider_id', $riderId)->value('base_city_id'),
+            'batch_status' => 'accepted',
+            'route_version' => 1,
+            'current_stop_seq' => 1,
+            'accepted_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('deliveries')->where('order_id', $orderId)->update([
+            'batch_id' => $batchId,
+            'pickup_seq' => 1,
+            'dropoff_seq' => 2,
+        ]);
+
+        $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
+            'order_id' => $orderId,
+            'pickup_code' => app(\App\Features\Riders\Services\VerificationCodeService::class)->derivePickupCode($orderId),
+            'expected_route_version' => 1,
+        ])->assertOk();
         $this->actingAs($riderUser)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
         $this->actingAs($riderUser)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($customer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
         $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
             'collected_amount' => 150.00,
+            'expected_route_version' => 2,
         ])->assertOk();
 
         $outNotif = DB::table('notifications')

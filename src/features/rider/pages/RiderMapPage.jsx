@@ -44,9 +44,11 @@ export default function RiderMapPage() {
   const [cameraOpen, setCameraOpen] = useState(false);
   const [deliverBusy, setDeliverBusy] = useState(false);
   const [waitBusy, setWaitBusy] = useState(false);
+  const [staleRefreshFailed, setStaleRefreshFailed] = useState(false);
 
   const arrivedTriggeredRef = useRef(null);
   const prevConnectionStatusRef = useRef('disconnected');
+  const requestSeqRef = useRef(0);
 
   const isDevSimulationEnabled = Boolean(import.meta.env?.DEV);
   const rawSimulation = useDeliverySimulation({
@@ -83,25 +85,53 @@ export default function RiderMapPage() {
     });
   }, []);
 
-  const loadDelivery = useCallback(async () => {
-    setLoading(true);
+  const loadDelivery = useCallback(async ({ silent = false } = {}) => {
+    const reqId = ++requestSeqRef.current;
+    if (!silent) {
+      setLoading(true);
+    }
     setError('');
     try {
       const [current, currentRoute] = await Promise.all([
         riderService.getCurrentDelivery(),
-        riderService.getCurrentRoute().catch(() => null),
+        riderService.getCurrentRoute(),
       ]);
+      if (reqId !== requestSeqRef.current) return true;
       setDelivery(current);
       setRoute(currentRoute);
+      setStaleRefreshFailed(false);
       if (!current) {
         setRouteSummary(null);
       }
+      return true;
     } catch (err) {
-      setError(err?.message || 'Unable to load active delivery for map.');
+      if (reqId !== requestSeqRef.current) return false;
+      const msg = extractRouteErrorMessage(err, 'Unable to load active delivery for map.');
+      if (silent) {
+        setConnectError(msg);
+      } else {
+        setError(msg);
+      }
+      return false;
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current && !silent) {
+        setLoading(false);
+      }
     }
   }, []);
+
+  const handleStaleRouteRecovery = useCallback(async () => {
+    setPickupCode('');
+    setDeliveryPin('');
+    const refreshed = await loadDelivery({ silent: true });
+    if (refreshed) {
+      setStaleRefreshFailed(false);
+      setConnectError('Route was updated on the server. Your view has been refreshed — please continue from the current stop.');
+    } else {
+      setStaleRefreshFailed(true);
+      setConnectError('Route version is stale and refreshing the latest route failed. Tap Refresh Route before continuing.');
+    }
+  }, [loadDelivery]);
 
   const refreshOrderState = useCallback(async (orderId) => {
     if (!orderId) return;
@@ -152,8 +182,7 @@ export default function RiderMapPage() {
       .catch((err) => {
         arrivedTriggeredRef.current = null;
         if (isRouteVersionChangedError(err)) {
-          loadDelivery();
-          setConnectError('Route was updated on the server. View refreshed.');
+          handleStaleRouteRecovery();
         } else {
           setConnectError(extractRouteErrorMessage(err, 'Failed to mark arrival.'));
         }
@@ -161,7 +190,7 @@ export default function RiderMapPage() {
       .finally(() => {
         setConnectBusy(false);
       });
-  }, [delivery, route, simulation.hasCompletedSimulation, mergeConnectState, loadDelivery]);
+  }, [delivery, route, simulation.hasCompletedSimulation, mergeConnectState, handleStaleRouteRecovery]);
 
   // Subscribe to Reverb private order channel
   const activeOrderId = delivery?.order_id ?? null;
@@ -376,7 +405,7 @@ export default function RiderMapPage() {
   };
 
   const handleManualArrive = async () => {
-    if (!delivery || connectBusy) return;
+    if (!delivery || connectBusy || staleRefreshFailed) return;
     setConnectBusy(true);
     setConnectError('');
     try {
@@ -392,8 +421,7 @@ export default function RiderMapPage() {
       setConnectToast('Marked as arrived at drop-off.');
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
-        await loadDelivery();
-        setConnectError('Route was updated on the server. View refreshed.');
+        await handleStaleRouteRecovery();
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to mark arrived.'));
       }
@@ -404,7 +432,7 @@ export default function RiderMapPage() {
 
   const handleArrivePickup = async () => {
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
-    if (!delivery || activeVersion === null || connectBusy) return;
+    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
     setConnectBusy(true);
     setConnectError('');
     try {
@@ -414,8 +442,7 @@ export default function RiderMapPage() {
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
-        await loadDelivery();
-        setConnectError('Route was updated on the server. View refreshed.');
+        await handleStaleRouteRecovery();
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to mark arrival at restaurant.'));
       }
@@ -427,7 +454,7 @@ export default function RiderMapPage() {
   const handleVerifyPickup = async (e) => {
     e.preventDefault();
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
-    if (!delivery || activeVersion === null || connectBusy) return;
+    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
     if (!isFourDigitCode(pickupCode)) {
       setConnectError('Enter the 4-digit numeric pickup code.');
       return;
@@ -442,13 +469,12 @@ export default function RiderMapPage() {
       });
       setPickupCode('');
       if (res?.route) setRoute(res.route);
-      await loadDelivery();
+      await loadDelivery({ silent: true });
       setConnectToast('Pickup verified! Order is now out for delivery.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
-        await loadDelivery();
-        setConnectError('Route was updated on the server. View refreshed.');
+        await handleStaleRouteRecovery();
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to verify pickup code.'));
       }
@@ -460,7 +486,7 @@ export default function RiderMapPage() {
   const handleVerifyDeliveryPin = async (e) => {
     e.preventDefault();
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
-    if (!delivery || activeVersion === null || connectBusy) return;
+    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
     if (!isFourDigitCode(deliveryPin)) {
       setConnectError('Enter the 4-digit numeric delivery PIN.');
       return;
@@ -474,13 +500,12 @@ export default function RiderMapPage() {
       });
       setDeliveryPin('');
       if (res?.route) setRoute(res.route);
-      await loadDelivery();
+      await loadDelivery({ silent: true });
       setConnectToast('Delivery PIN verified! Complete proof of delivery below.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
-        await loadDelivery();
-        setConnectError('Route was updated on the server. View refreshed.');
+        await handleStaleRouteRecovery();
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to verify delivery PIN.'));
       }
@@ -515,8 +540,7 @@ export default function RiderMapPage() {
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
-        await loadDelivery();
-        setConnectError('Route was updated on the server. View refreshed.');
+        await handleStaleRouteRecovery();
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to mark order delivered.'));
       }
@@ -707,8 +731,13 @@ export default function RiderMapPage() {
                 </div>
 
                 {(gpsError || syncError || connectError) && (
-                  <div className="rider-map-error" role="alert">
-                    {connectError || gpsError || syncError}
+                  <div className="rider-map-error" role="alert" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span>{connectError || gpsError || syncError}</span>
+                    {staleRefreshFailed && (
+                      <Button variant="secondary" size="sm" disabled={connectBusy || deliverBusy} onClick={() => loadDelivery()}>
+                        Refresh Route
+                      </Button>
+                    )}
                   </div>
                 )}
 
@@ -870,7 +899,7 @@ export default function RiderMapPage() {
                       variant="primary"
                       size="sm"
                       fullWidth
-                      disabled={connectBusy}
+                      disabled={connectBusy || staleRefreshFailed}
                       onClick={handleArrivePickup}
                     >
                       {connectBusy ? 'Updating…' : 'Arrive at restaurant'}
@@ -886,7 +915,7 @@ export default function RiderMapPage() {
                         maxLength={4}
                         pattern="\d{4}"
                         value={pickupCode}
-                        disabled={connectBusy}
+                        disabled={connectBusy || staleRefreshFailed}
                         onChange={(e) => setPickupCode(sanitizeFourDigitInput(e.target.value))}
                         placeholder="4-digit pickup code"
                         style={{ padding: '8px 10px', textAlign: 'center', letterSpacing: '0.25em', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
@@ -896,7 +925,7 @@ export default function RiderMapPage() {
                         variant="primary"
                         size="sm"
                         fullWidth
-                        disabled={connectBusy || !isFourDigitCode(pickupCode)}
+                        disabled={connectBusy || staleRefreshFailed || !isFourDigitCode(pickupCode)}
                       >
                         {connectBusy ? 'Verifying…' : 'Verify pickup code'}
                       </Button>
@@ -912,7 +941,7 @@ export default function RiderMapPage() {
                         maxLength={4}
                         pattern="\d{4}"
                         value={deliveryPin}
-                        disabled={connectBusy}
+                        disabled={connectBusy || staleRefreshFailed}
                         onChange={(e) => setDeliveryPin(sanitizeFourDigitInput(e.target.value))}
                         placeholder="4-digit delivery PIN"
                         style={{ padding: '8px 10px', textAlign: 'center', letterSpacing: '0.25em', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
@@ -922,7 +951,7 @@ export default function RiderMapPage() {
                         variant="primary"
                         size="sm"
                         fullWidth
-                        disabled={connectBusy || !isFourDigitCode(deliveryPin)}
+                        disabled={connectBusy || staleRefreshFailed || !isFourDigitCode(deliveryPin)}
                       >
                         {connectBusy ? 'Verifying…' : 'Verify delivery PIN'}
                       </Button>

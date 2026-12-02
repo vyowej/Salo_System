@@ -62,7 +62,7 @@ class RiderRouteController extends Controller
     {
         $validated = $request->validate([
             'delivery_pin' => ['required', 'string', 'regex:/^\d{4}$/'],
-            'expected_route_version' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'expected_route_version' => ['required', 'integer', 'min:1'],
         ]);
 
         $result = $this->routeExecutionService->verifyDeliveryPin($request->user(), $id, $validated, $request);

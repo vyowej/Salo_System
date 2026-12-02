@@ -66,6 +66,17 @@ class RouteExecutionService
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
 
+            $deliveryOrderId = DB::table('deliveries')
+                ->where('batch_id', (int) $batch->batch_id)
+                ->where('rider_id', $riderId)
+                ->whereIn('delivery_status', ['accepted', 'picked_up'])
+                ->orderBy('pickup_seq')
+                ->value('order_id');
+
+            $order = $deliveryOrderId !== null
+                ? DB::table('orders')->where('order_id', (int) $deliveryOrderId)->lockForUpdate()->first()
+                : null;
+
             $delivery = DB::table('deliveries')
                 ->where('batch_id', (int) $batch->batch_id)
                 ->where('rider_id', $riderId)
@@ -77,11 +88,6 @@ class RouteExecutionService
             if (! $delivery) {
                 throw new NotFoundHttpException('No active delivery found for this batch.');
             }
-
-            $order = DB::table('orders')
-                ->where('order_id', (int) $delivery->order_id)
-                ->lockForUpdate()
-                ->first();
 
             if (! $order) {
                 throw new NotFoundHttpException('Order not found.');
@@ -202,6 +208,11 @@ class RouteExecutionService
                 throw new NotFoundHttpException('No active route batch found.');
             }
 
+            $order = DB::table('orders')
+                ->where('order_id', $orderId)
+                ->lockForUpdate()
+                ->first();
+
             $delivery = DB::table('deliveries')
                 ->where('batch_id', (int) $batch->batch_id)
                 ->where('order_id', $orderId)
@@ -216,11 +227,6 @@ class RouteExecutionService
             if ((int) $batch->route_version !== $expectedVersion) {
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
-
-            $order = DB::table('orders')
-                ->where('order_id', $orderId)
-                ->lockForUpdate()
-                ->first();
 
             if (! $order) {
                 throw new NotFoundHttpException('Order not found.');
@@ -352,13 +358,11 @@ class RouteExecutionService
     public function verifyDeliveryPin(User $user, int $orderId, array $payload, Request $request): array
     {
         $deliveryPin = trim((string) ($payload['delivery_pin'] ?? ''));
-        $expectedVersion = isset($payload['expected_route_version']) && $payload['expected_route_version'] !== null
-            ? (int) $payload['expected_route_version']
-            : null;
+        $expectedVersion = (int) ($payload['expected_route_version'] ?? 0);
 
-        if (preg_match('/^\d{4}$/', $deliveryPin) !== 1) {
+        if ($expectedVersion < 1 || preg_match('/^\d{4}$/', $deliveryPin) !== 1) {
             throw ValidationException::withMessages([
-                'delivery_pin' => ['A 4-digit delivery_pin is required.'],
+                'delivery_pin' => ['expected_route_version and a 4-digit delivery_pin are required.'],
             ]);
         }
 
@@ -378,6 +382,11 @@ class RouteExecutionService
                 throw new NotFoundHttpException('No active route batch found.');
             }
 
+            $order = DB::table('orders')
+                ->where('order_id', $orderId)
+                ->lockForUpdate()
+                ->first();
+
             $delivery = DB::table('deliveries')
                 ->where('batch_id', (int) $batch->batch_id)
                 ->where('order_id', $orderId)
@@ -389,14 +398,9 @@ class RouteExecutionService
                 throw new NotFoundHttpException('Delivery not found in your active batch.');
             }
 
-            if ($expectedVersion !== null && (int) $batch->route_version !== $expectedVersion) {
+            if ((int) $batch->route_version !== $expectedVersion) {
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
-
-            $order = DB::table('orders')
-                ->where('order_id', $orderId)
-                ->lockForUpdate()
-                ->first();
 
             if (! $order) {
                 throw new NotFoundHttpException('Order not found.');

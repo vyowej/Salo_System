@@ -12,6 +12,7 @@ use App\Features\Connect\Jobs\CheckOrderUnreachableCancellationJob;
 use App\Features\Connect\Jobs\ResolveCallTimeoutJob;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderTimestampFormatter;
+use App\Features\Riders\Exceptions\BatchAssociationChangedException;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\WorkspaceAccessResolver;
@@ -45,7 +46,12 @@ class OrderConnectService
 
         DB::transaction(function () use ($riderUser, $riderId, $orderId, $request, $coordinates): void {
             $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-            $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
+            $delivery = DB::table('deliveries')
+                ->where('order_id', $orderId)
+                ->whereNotIn('delivery_status', ['failed', 'cancelled'])
+                ->orderByDesc('delivery_id')
+                ->lockForUpdate()
+                ->first();
 
             if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
                 throw new NotFoundHttpException('Delivery not found.');
@@ -122,7 +128,12 @@ class OrderConnectService
 
         DB::transaction(function () use ($riderUser, $riderId, $orderId, $request, $responseSeconds, $cooldownSeconds, $maxStrikes): void {
             $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-            $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
+            $delivery = DB::table('deliveries')
+                ->where('order_id', $orderId)
+                ->whereNotIn('delivery_status', ['failed', 'cancelled'])
+                ->orderByDesc('delivery_id')
+                ->lockForUpdate()
+                ->first();
 
             if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
                 throw new NotFoundHttpException('Delivery not found.');
@@ -439,15 +450,9 @@ class OrderConnectService
      */
     public function evaluateUnreachableCancellation(int $orderId): bool
     {
-        return DB::transaction(function () use ($orderId): bool {
-            $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-            if (! $order) {
-                return false;
-            }
-
-            $now = CarbonImmutable::now();
+        return $this->runWithBatchLockRetry($orderId, function (CarbonImmutable $now, object $order): bool {
             if (Schema::hasTable('waiting_requests')) {
-                app(WaitingRequestService::class)->expireStaleRequestsInTransaction($orderId, $now);
+                app(WaitingRequestService::class)->expireStaleRequestsInTransaction((int) $order->order_id, $now);
             }
 
             $order = $this->resolveExpiredPendingCallInTransaction($order);
@@ -463,22 +468,76 @@ class OrderConnectService
      */
     public function syncAndGetConnectState(int $orderId): array
     {
-        DB::transaction(function () use ($orderId): void {
-            $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-            if (! $order) {
-                return;
-            }
-
-            $now = CarbonImmutable::now();
+        $this->runWithBatchLockRetry($orderId, function (CarbonImmutable $now, object $order): bool {
             if (Schema::hasTable('waiting_requests')) {
-                app(WaitingRequestService::class)->expireStaleRequestsInTransaction($orderId, $now);
+                app(WaitingRequestService::class)->expireStaleRequestsInTransaction((int) $order->order_id, $now);
             }
 
             $order = $this->resolveExpiredPendingCallInTransaction($order);
-            $this->evaluateUnreachableCancellationInTransaction($order, $now);
+
+            return $this->evaluateUnreachableCancellationInTransaction($order, $now);
         });
 
         return $this->getConnectStateForOrder($orderId);
+    }
+
+    /**
+     * Execute an order connect transaction with optimistic batch_id discovery and bounded restart
+     * so delivery_batches is always locked before orders -> deliveries.
+     *
+     * @param  callable(CarbonImmutable, object): bool  $callback
+     */
+    private function runWithBatchLockRetry(int $orderId, callable $callback): bool
+    {
+        $candidateBatchId = DB::table('deliveries')
+            ->where('order_id', $orderId)
+            ->whereNotIn('delivery_status', ['delivered', 'failed', 'cancelled'])
+            ->orderByDesc('delivery_id')
+            ->value('batch_id');
+        $candidateBatchId = $candidateBatchId !== null ? (int) $candidateBatchId : null;
+
+        $maxAttempts = 3;
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                return DB::transaction(function () use ($orderId, $candidateBatchId, $callback): bool {
+                    if ($candidateBatchId !== null) {
+                        DB::table('delivery_batches')
+                            ->where('batch_id', $candidateBatchId)
+                            ->lockForUpdate()
+                            ->first();
+                    }
+
+                    $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
+                    if (! $order) {
+                        return false;
+                    }
+
+                    $activeDelivery = DB::table('deliveries')
+                        ->where('order_id', $orderId)
+                        ->whereNotIn('delivery_status', ['delivered', 'failed', 'cancelled'])
+                        ->orderByDesc('delivery_id')
+                        ->lockForUpdate()
+                        ->first();
+
+                    $actualBatchId = ($activeDelivery && $activeDelivery->batch_id !== null)
+                        ? (int) $activeDelivery->batch_id
+                        : null;
+
+                    if ($actualBatchId !== null && $actualBatchId !== $candidateBatchId) {
+                        throw new BatchAssociationChangedException($actualBatchId);
+                    }
+
+                    return $callback(CarbonImmutable::now(), $order);
+                });
+            } catch (BatchAssociationChangedException $e) {
+                $candidateBatchId = $e->actualBatchId;
+                if ($attempt === $maxAttempts) {
+                    throw new ConflictHttpException('Order delivery state is currently updating. Please retry.');
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

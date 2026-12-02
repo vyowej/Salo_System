@@ -552,6 +552,8 @@ class RiderDeliveryService
 
             $existing = DB::table('deliveries')
                 ->where('order_id', $orderId)
+                ->whereNotIn('delivery_status', ['failed', 'cancelled'])
+                ->orderByDesc('delivery_id')
                 ->lockForUpdate()
                 ->first();
 
@@ -787,13 +789,18 @@ class RiderDeliveryService
                     ->first();
 
                 $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-                $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
-
-                if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
+                if (! $order) {
                     throw new NotFoundHttpException('Delivery not found.');
                 }
 
-                if ($expectedRouteVersion !== null && $activeBatch && (int) $activeBatch->batch_id === (int) $delivery->batch_id) {
+                $delivery = $this->lockActiveDeliveryForOrder($orderId, $riderId);
+
+                if ($activeBatch && (int) $activeBatch->batch_id === (int) $delivery->batch_id) {
+                    if ($expectedRouteVersion === null || $expectedRouteVersion < 1) {
+                        throw ValidationException::withMessages([
+                            'expected_route_version' => ['The expected_route_version field is required for an active route batch.'],
+                        ]);
+                    }
                     if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
                         throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
                     }
@@ -973,13 +980,18 @@ class RiderDeliveryService
                 ->first();
 
             $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
-            $delivery = DB::table('deliveries')->where('order_id', $orderId)->lockForUpdate()->first();
-
-            if (! $order || ! $delivery || (int) $delivery->rider_id !== $riderId) {
+            if (! $order) {
                 throw new NotFoundHttpException('Delivery not found.');
             }
 
-            if ($expectedRouteVersion !== null && $activeBatch && (int) $activeBatch->batch_id === (int) $delivery->batch_id) {
+            $delivery = $this->lockActiveDeliveryForOrder($orderId, $riderId);
+
+            if ($activeBatch && (int) $activeBatch->batch_id === (int) $delivery->batch_id) {
+                if ($expectedRouteVersion === null || $expectedRouteVersion < 1) {
+                    throw ValidationException::withMessages([
+                        'expected_route_version' => ['The expected_route_version field is required for an active route batch.'],
+                    ]);
+                }
                 if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
                     throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
                 }
@@ -1145,6 +1157,41 @@ class RiderDeliveryService
             relatedEntityType: 'order',
             relatedEntityId: $orderId,
         );
+    }
+
+    private function lockActiveDeliveryForOrder(int $orderId, int $riderId): object
+    {
+        $activeDeliveries = DB::table('deliveries')
+            ->where('order_id', $orderId)
+            ->whereNotIn('delivery_status', ['failed', 'cancelled'])
+            ->orderByDesc('delivery_id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($activeDeliveries->count() > 1) {
+            throw new ConflictHttpException('Ambiguous active delivery records detected for this order.');
+        }
+
+        $delivery = $activeDeliveries->first();
+        if (! $delivery) {
+            $hadTerminalOwnedDelivery = DB::table('deliveries')
+                ->where('order_id', $orderId)
+                ->where('rider_id', $riderId)
+                ->whereIn('delivery_status', ['failed', 'cancelled'])
+                ->exists();
+
+            if ($hadTerminalOwnedDelivery) {
+                throw new ConflictHttpException('No active delivery found for this order; delivery is already in a terminal state.');
+            }
+
+            throw new NotFoundHttpException('Delivery not found.');
+        }
+
+        if ((int) $delivery->rider_id !== $riderId) {
+            throw new NotFoundHttpException('Delivery not found.');
+        }
+
+        return $delivery;
     }
 
     private function hasUnfinishedDelivery(int $riderId): bool

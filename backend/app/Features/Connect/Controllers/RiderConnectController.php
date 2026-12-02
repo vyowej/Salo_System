@@ -53,6 +53,7 @@ class RiderConnectController extends Controller
 
     public function deliver(Request $request, int $id): JsonResponse
     {
+        $expectedVersion = $request->input('expected_route_version');
         $delivery = $this->deliveryService->markDelivered(
             user: $request->user(),
             orderId: $id,
@@ -65,6 +66,7 @@ class RiderConnectController extends Controller
                 'proof_longitude' => $request->input('proof_longitude'),
                 'proof_photo' => $request->file('proof_photo'),
             ],
+            expectedRouteVersion: is_numeric($expectedVersion) ? (int) $expectedVersion : null,
         );
 
         return ApiResponse::success(

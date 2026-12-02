@@ -437,7 +437,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
 
         // Out-of-order delivered before picked-up -> 409
-        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
+        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 1])
             ->assertStatus(409);
 
         // Another rider -> 404
@@ -459,7 +459,7 @@ class RiderDeliveryTest extends TestCase
         ])->assertStatus(409);
 
         // Delivered before customer_reached -> 409
-        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
+        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])
             ->assertStatus(409);
 
         // Arrive -> Call -> Customer Accept -> customer_reached
@@ -468,11 +468,11 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
 
         // Another rider delivered -> 404
-        $this->actingAs($rider2)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
+        $this->actingAs($rider2)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])
             ->assertStatus(404);
 
         // Delivered succeeds; orders.completed_at remains NULL
-        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
+        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])
             ->assertOk()
             ->assertJsonPath('data.delivery.delivery_status', 'delivered')
             ->assertJsonPath('data.delivery.order_status', 'delivered');
@@ -480,7 +480,7 @@ class RiderDeliveryTest extends TestCase
         $this->assertNull(DB::table('orders')->where('order_id', $orderId)->value('completed_at'));
 
         // Repeated delivered -> 409
-        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
+        $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])
             ->assertStatus(409);
     }
 
@@ -503,7 +503,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/orders/{$codOrderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$codOrderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$codOrderId}/call/respond", ['action' => 'accept'])->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$codOrderId}/delivered", ['collected_amount' => 229.00])
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$codOrderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])
             ->assertOk()
             ->assertJsonPath('data.delivery.payment_status', 'paid')
             ->assertJsonPath('data.delivery.cod_remittance_status', 'pending');
@@ -538,7 +538,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
 
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 200.00])
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 200.00, 'expected_route_version' => 2])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['collected_amount']);
 
@@ -562,7 +562,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
 
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", [])
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['expected_route_version' => 2])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['collected_amount']);
 
@@ -585,7 +585,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
 
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 0])
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 0, 'expected_route_version' => 2])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['collected_amount']);
 
@@ -607,7 +607,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/orders/{$cardOrderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$cardOrderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$cardOrderId}/call/respond", ['action' => 'accept'])->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$cardOrderId}/delivered")->assertOk();
+        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$cardOrderId}/delivered", ['expected_route_version' => 2])->assertOk();
 
         $payment = DB::table('payments')->where('payment_id', $cardPaymentId)->first();
         $delivery = DB::table('deliveries')->where('order_id', $cardOrderId)->first();
@@ -632,7 +632,7 @@ class RiderDeliveryTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
         $this->actingAs($buyer)->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])->assertOk();
-        $deliveredRes = $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00])
+        $deliveredRes = $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])
             ->assertOk()
             ->json('data.delivery');
 
