@@ -8,6 +8,7 @@ use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
+use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -24,6 +25,7 @@ class CustomerOrderService
         private readonly NotificationService $notificationService,
         private readonly RefundService $refundService,
         private readonly OrderConnectService $connectService,
+        private readonly ?VerificationCodeService $verificationCodeService = null,
     ) {}
 
     /**
@@ -228,6 +230,8 @@ class CustomerOrderService
         $payment = OrderPaymentSnapshotLoader::loadByOrderIds([$orderId])->get($orderId);
         $refund = OrderPaymentSnapshotLoader::loadRefundsByOrderIds([$orderId])->get($orderId);
 
+        $effectiveStatus = (string) ($connectState['order_status'] ?? $row->order_status);
+
         return [
             'order_id' => (int) $row->order_id,
             'checkout_id' => (int) $row->checkout_id,
@@ -237,7 +241,7 @@ class CustomerOrderService
             'restaurant_logo_url' => $this->fileStorageService->publicUrl($row->logo_image),
             'customer_name' => $row->customer_name,
             'fulfillment' => $row->order_type,
-            'order_status' => $connectState['order_status'] ?? $row->order_status,
+            'order_status' => $effectiveStatus,
             'subtotal_amount' => (float) $row->subtotal_amount,
             'delivery_fee' => (float) $row->delivery_fee,
             'total_amount' => (float) $row->total_amount,
@@ -296,6 +300,10 @@ class CustomerOrderService
             'rejection_reason' => $row->rejection_reason,
             'rejected_at' => OrderTimestampFormatter::toManilaIso($row->rejected_at),
             'placed_at' => OrderTimestampFormatter::toManilaIso($row->placed_at),
+            'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
+            'delivery_pin' => ($row->order_type === 'delivery' && in_array($effectiveStatus, ['out_for_delivery', 'arrived'], true))
+                ? ($this->verificationCodeService ?? app(VerificationCodeService::class))->deriveDeliveryPin((int) $row->order_id)
+                : null,
             'rider' => $row->rider_first_name ? ['first_name' => $row->rider_first_name] : null,
         ];
     }

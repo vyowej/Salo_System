@@ -7,6 +7,7 @@ use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
 use App\Features\Restaurants\Services\OwnerInventoryService;
+use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\WorkspaceAccessResolver;
@@ -39,6 +40,7 @@ class RestaurantOrderService
         private readonly WorkspaceAccessResolver $workspaceAccessResolver,
         private readonly OwnerInventoryService $ownerInventoryService,
         private readonly RefundService $refundService,
+        private readonly ?VerificationCodeService $verificationCodeService = null,
     ) {}
 
     public function requireActiveAuthorizedRestaurant(User $user, ?int $restaurantId = null): object
@@ -92,6 +94,7 @@ class RestaurantOrderService
                 'o.total_amount',
                 'o.rejection_reason',
                 'o.accepted_at',
+                'o.ready_at',
                 'o.completed_at',
                 'o.cancelled_at',
                 'o.cancelled_by',
@@ -148,6 +151,8 @@ class RestaurantOrderService
                 'paid_at' => OrderTimestampFormatter::toManilaIso($payment?->paid_at),
                 'rejection_reason' => $row->rejection_reason,
                 'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
+                'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
+                'pickup_code' => $this->resolvePickupCodeForRow($row),
                 'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
                 'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
                 'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),
@@ -237,6 +242,8 @@ class RestaurantOrderService
             ],
             'rejection_reason' => $row->rejection_reason,
             'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
+            'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
+            'pickup_code' => $this->resolvePickupCodeForRow($row),
             'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
             'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
             'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),
@@ -319,6 +326,8 @@ class RestaurantOrderService
 
             if ($nextStatus === 'accepted') {
                 $updates['accepted_at'] = $now;
+            } elseif ($nextStatus === 'ready') {
+                $updates['ready_at'] = $order->ready_at ?? $now;
             } elseif ($nextStatus === 'rejected') {
                 $updates['rejection_reason'] = mb_substr((string) $cleanReason, 0, 255);
                 $updates['rejected_at'] = $now->format('Y-m-d H:i:s');
@@ -452,5 +461,18 @@ class RestaurantOrderService
                 relatedEntityId: (int) $order->order_id,
             );
         }
+    }
+
+    private function resolvePickupCodeForRow(object $row): ?string
+    {
+        if (
+            $row->order_type !== 'delivery'
+            || ! in_array((string) $row->order_status, ['accepted', 'preparing', 'ready'], true)
+        ) {
+            return null;
+        }
+
+        return ($this->verificationCodeService ?? app(VerificationCodeService::class))
+            ->derivePickupCode((int) $row->order_id);
     }
 }
