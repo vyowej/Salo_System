@@ -279,8 +279,8 @@
 /* ── Panel column (sticky) ──────────────────────────────── */
 .rdp-panel-col {
   position: sticky;
-  top: calc(var(--topbar-height) + var(--space-4));
-  max-height: calc(100dvh - var(--topbar-height) - var(--space-8));
+  top: calc(var(--topbar-height) + 64px);
+  max-height: calc(100dvh - var(--topbar-height) - 80px);
   display: flex;
   flex-direction: column;
 }
