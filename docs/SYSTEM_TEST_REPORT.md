@@ -9,21 +9,28 @@
 
 The system was partially audited through the real browser with read-only database confirmation. Critical transactional inconsistency was found: a COD checkout returned HTTP 500 after persisting an order and order item. As a result, the customer can receive an error while an actual pending order exists.
 
-Overall grade: **35/100**
+Overall grade: **32/100**
+
+Continuation-pass bug count:
+
+- Critical: 3
+- High: 6
+- Medium: 3
+- Low: 0
 
 | Module | Grade | Status |
 |---|---:|---|
 | Public | 65 | Partial |
-| Auth | 70 | Pass for seeded login |
-| Customer | 45 | Partial; critical checkout defect |
-| Restaurant Owner | 20 | Dashboard server failures |
-| Staff | 0 | Not tested |
-| Rider | 35 | Workspace renders; protected API calls return 403 |
-| Admin | 0 | Not tested; admin password unavailable |
-| Payments/Fees | 20 | Fee calculation visible; checkout transaction inconsistent |
-| Reservations | 0 | Not tested |
-| Security | 0 | Not tested |
-| UI/Responsive | 40 | Mojibake and route stability defects |
+| Auth | 60 | Partially tested; Google sign-in missing |
+| Customer | 30 | Critical checkout duplicate and cart-isolation defects |
+| Restaurant Owner | 20 | Direct pages partially reachable; dashboard/server failures |
+| Staff | NOT TESTED | No fresh staff invitation test environment/account |
+| Rider | 35 | Active DB status confirmed; workspace/API failures remain |
+| Admin | 35 | Admin login/dashboard pass; module routes fail authorization |
+| Payments/Fees | 15 | Retry duplicated orders; fee value was consistent at ₱49 |
+| Reservations | NOT TESTED | No reservation data workflow completed |
+| Security | 25 | Basic unauthenticated and role redirect checks only |
+| UI/Responsive | 35 | Mojibake, overlays, route and loading defects |
 
 ## 2. Test Account Matrix
 
@@ -38,9 +45,12 @@ Demo password recorded by the seed specification: `12345678`.
 
 ## 3. Test Data Created
 
-- One COD order and one order item as described above.
-- No additional account or uploaded file was created.
-- Existing cart content remained visible after the failed checkout response.
+- Two pending COD orders:
+  - `SALO-ORD-20261203-8285`, order ID 1, checkout ID 1.
+  - `SALO-ORD-20261203-6761`, order ID 2, checkout ID 2.
+- Two order items (Spanish Latte × 1) with ₱115.00 line totals.
+- One registration account: `qa_audit_20261203`, user ID 14.
+- No reservation, application, staff invite, menu record, branch, upload or address was newly created during the continuation pass.
 
 ## 4. Step-by-Step Test Log
 
@@ -74,6 +84,36 @@ Demo password recorded by the seed specification: `12345678`.
 - Two rider API calls returned HTTP 403.
 - No delivery lifecycle was tested because no available delivery was presented and the rider was offline.
 
+## 4A. Continuation Pass
+
+### Auth and Account
+
+- Weak registration password `weak` was rejected with a clear 8-character requirement.
+- Valid unique account `qa_audit_20261203` was created and became active user ID 14.
+- Clicking Continue with Google returned HTTP 503 and explicitly reported missing `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- Existing and nonexistent forgot-password emails produced the same generic inbox message.
+- Logout was blocked by overlapping customer onboarding/logout overlays.
+
+### Duplicate Checkout and Cart Isolation
+
+- A fresh browser session as `qa_audit_20261203` inherited Spanish Latte × 1 in the cart despite having a new account.
+- The original `cass` account submitted a COD checkout a second time after selecting the saved Home address.
+- The API again returned HTTP 500, but order ID 2 and checkout ID 2 were persisted; both orders remained pending at ₱164.00.
+- The browser cart still showed 1 item after the retry.
+
+### Rider and Admin
+
+- Database inspection found both seeded riders already `rider_status = active`; they did not need activation.
+- Admin `cassy` logged in successfully and `/admin` rendered live dashboard totals.
+- Direct navigation to admin applications, riders, accounts, reservations, service areas, fees and activity returned `403 · ACCESS RESTRICTED`.
+- Direct owner URLs for menu, reservations, inventory, promotions, reports and settings were reachable, but onboarding and loading states interrupted many flows.
+
+### Security and Role Routing
+
+- Customer role access to `/admin` and `/rider` redirected to `/customer`; `/owner` showed a blank route state.
+- Unauthenticated customer, admin and rider API probes returned HTTP 401.
+- A guessed unauthenticated owner dashboard route returned 404 rather than 401.
+
 ## 5. BUGS
 
 ### Critical
@@ -84,6 +124,20 @@ Demo password recorded by the seed specification: `12345678`.
    - Actual: API returns 500, UI shows "An unexpected server error occurred", while `orders` and `order_items` contain a pending ₱164 order.
    - Evidence: `/api/customer/checkout` 500; order ID 1.
    - Suggested fix: move response construction outside or inside a rollback-safe transaction boundary, eliminate the post-commit serialization error, and add response/idempotency tests.
+
+2. **Retry creates a second pending order**
+   - Reproduction: complete checkout once → receive HTTP 500/persisted order → retry confirm.
+   - Expected: duplicate submit is rejected or mapped to the existing checkout/order.
+   - Actual: retry created order ID 2 and checkout ID 2 with the same ₱164.00 value.
+   - Evidence: `SALO-ORD-20261203-8285` and `SALO-ORD-20261203-6761`.
+   - Suggested fix: require a server-generated idempotency key and atomically return the original result.
+
+3. **Cart state leaks across customer accounts**
+   - Reproduction: add Spanish Latte as `cass`, register or sign in as `qa_audit_20261203`.
+   - Expected: the new account has no cart.
+   - Actual: the new account immediately showed 1 cart item.
+   - Evidence: browser cart count for user ID 14.
+   - Suggested fix: isolate browser cart state by authenticated customer ID and clear/validate it on account switching.
 
 ### High
 
@@ -115,10 +169,9 @@ No standalone mock/localStorage-only UI was identified during the tested custome
 
 ## 7. NOT IMPLEMENTED / MISSING
 
-- Full Google sign-in was only a visible button; end-to-end OAuth was not tested and could not be verified.
+- Google sign-in is not implemented/configured: the button returns HTTP 503 and asks for missing OAuth credentials.
 - OTP/email verification could not be tested because seeded accounts bypass verification.
-- Reservation, rider delivery lifecycle, refund, admin application review and staff permission testing were not completed.
-- Admin login was not available with a known password.
+- Reservation CRUD/lifecycle, rider delivery lifecycle, refunds, partner/rider application review and staff permission testing were not completed.
 
 ## 8. IMPROVEMENTS
 
@@ -172,14 +225,16 @@ No standalone mock/localStorage-only UI was identified during the tested custome
 
 Not tested or only partially tested:
 
-- Full registration, password reset, OTP, Google OAuth and logout/session behavior.
-- Reservations and pre-order reservations.
-- Restaurant menu CRUD, inventory, staff permissions and owner order lifecycle.
-- Rider online/accept/pickup/delivery/COD lifecycle.
-- Admin application and account management.
-- Service-area restrictions, fee edge cases, payment provider flows and refunds.
-- IDOR, XSS, SQL injection, upload abuse, CSRF and mass-assignment.
-- Mobile/tablet/desktop responsive coverage and full console/network audit.
-- Multi-restaurant checkout and 3-restaurant chain.
+- OTP/email verification was not tested as seeded accounts and new registration bypass behavior was not fully exercised.
+- Logout needs a retest after onboarding is dismissed or fixed.
+- Reservations and dine-in pre-order flows were not completed.
+- Restaurant menu CRUD, inventory mutations, staff invitations/permissions and owner order lifecycle were not completed.
+- Rider online/accept/pickup/delivery/COD lifecycle was not completed.
+- Admin application approval/rejection/activate actions could not be completed because direct admin module routes were restricted.
+- Service-area restrictions outside Zamboanga, fee changes mid-checkout and free-delivery rules were not completed.
+- Payment-provider success, refunds and COD remittance were not completed.
+- Full IDOR, XSS, SQL injection, upload abuse, CSRF and mass-assignment testing was not completed.
+- Responsive testing was attempted, but the automation snapshot remained at the desktop layout; no claim is made for 375px/768px/1440px verification.
+- Multi-restaurant checkout and 3-restaurant chain were not completed.
 
-The pass was stopped after the central customer checkout/role smoke tests because of the critical checkout inconsistency and owner/rider server failures.
+The continuation pass stopped after the checkout retry, role/auth smoke tests and direct-route checks. Remaining gaps are explicitly marked NOT TESTED rather than inferred.
