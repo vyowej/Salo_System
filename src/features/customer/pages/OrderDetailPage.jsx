@@ -17,6 +17,12 @@ import { buildRiderMapState } from '../../rider/utils/riderMapData';
 import OrderReviewSection from '../components/OrderReviewSection';
 import { formatDateTimeManila, formatShortOrderId, formatPeso } from '../../../utils/format';
 import {
+  createOrderDetailRefreshGuard,
+  getVisibleDeliveryPin,
+  isDeliveryPinHandoffStage,
+  isTerminalOrReachedOrderStatus,
+} from '../../../utils/handoffCodeVisibility';
+import {
   playRingToneBurst,
   showIncomingCallBrowserNotification,
 } from '../../../utils/ringtone';
@@ -97,6 +103,17 @@ export default function OrderDetailPage() {
   const [reviewStatus, setReviewStatus] = useState({ allSubmitted: false, hasAnySubmitted: false });
   const prevConnRef = useRef('disconnected');
   const lastNotifiedCallIdRef = useRef(null);
+  const refreshGuardRef = useRef(null);
+  if (refreshGuardRef.current == null) {
+    refreshGuardRef.current = createOrderDetailRefreshGuard();
+  }
+
+  useEffect(() => {
+    const guard = refreshGuardRef.current;
+    return () => {
+      guard.unmount();
+    };
+  }, []);
 
   const mapBackendOrder = (raw) => ({
     id: String(raw.order_id),
@@ -108,6 +125,8 @@ export default function OrderDetailPage() {
     cancelledBy: raw.cancelled_by ?? null,
     createdAt: raw.placed_at ?? null,
     acceptedAt: raw.accepted_at ?? null,
+    readyAt: raw.ready_at ?? null,
+    deliveryPin: raw.delivery_pin ?? null,
     arrivedAt: raw.arrived_at ?? null,
     deliveredAt: raw.delivered_at ?? null,
     completedAt: raw.completed_at ?? null,
@@ -180,6 +199,9 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     let active = true;
+    const guard = refreshGuardRef.current;
+    const reqSeq = guard.beginOrderContext(id);
+    setOrder(null);
     setOrderLoading(true);
     setOrderError('');
     setTracking(null);
@@ -191,28 +213,28 @@ export default function OrderDetailPage() {
         let targetId = id;
         if (id === 'track') {
           const listRes = await customerService.fetchOrders({ per_page: 10 });
+          if (!active || !guard.isCurrent(reqSeq, id)) return;
           const fetchedOrders = listRes?.orders || [];
-          if (active) {
-            setAllOrders(fetchedOrders.map((o) => ({
-              id: String(o.order_id),
-              overallStatus: o.order_status,
-              subOrders: [{ restaurantName: o.restaurant_name }],
-            })));
-          }
+          setAllOrders(fetchedOrders.map((o) => ({
+            id: String(o.order_id),
+            overallStatus: o.order_status,
+            subOrders: [{ restaurantName: o.restaurant_name }],
+          })));
           const upcoming = fetchedOrders.find((o) =>
             !['delivered', 'completed', 'picked up', 'cancelled', 'rejected', 'failed'].includes(String(o.order_status || '').toLowerCase())
           );
           targetId = upcoming ? String(upcoming.order_id) : null;
           if (!targetId) {
-            if (active) setOrder(null);
+            setOrder(null);
             return;
           }
         }
 
         const rawOrder = await customerService.fetchOrderDetail(targetId);
-        if (!active) return;
+        if (!active || !guard.isCurrent(reqSeq, id)) return;
 
         const mappedOrder = rawOrder ? mapBackendOrder(rawOrder) : null;
+        guard.setActiveOrderId(mappedOrder?.id ?? null);
         setOrder(mappedOrder);
 
         const orderFulfillment = String(mappedOrder?.fulfillment || 'delivery').toLowerCase();
@@ -226,27 +248,27 @@ export default function OrderDetailPage() {
           setTrackingLoading(true);
           try {
             const trackingData = await customerService.getCustomerOrderTracking(targetId);
-            if (active) {
+            if (active && guard.isCurrent(reqSeq, id)) {
               setTracking(trackingData ?? null);
             }
           } catch (trackErr) {
-            if (active) {
+            if (active && guard.isCurrent(reqSeq, id)) {
               setTracking(null);
               setTrackingError(trackErr?.message || 'Unable to load live tracking details.');
             }
           } finally {
-            if (active) {
+            if (active && guard.isCurrent(reqSeq, id)) {
               setTrackingLoading(false);
             }
           }
         }
       } catch (err) {
-        if (active) {
+        if (active && guard.isCurrent(reqSeq, id)) {
           setOrder(null);
           setOrderError(err?.status === 404 ? 'Order not found.' : (err?.message || 'Unable to load order details.'));
         }
       } finally {
-        if (active) {
+        if (active && guard.isCurrent(reqSeq, id)) {
           setOrderLoading(false);
           setTrackingLoading(false);
         }
@@ -267,11 +289,13 @@ export default function OrderDetailPage() {
 
   const refreshOrderDetail = useCallback(async (orderId) => {
     if (!orderId) return;
+    const guard = refreshGuardRef.current;
+    const reqSeq = guard.beginFetch();
     try {
       const fresh = await customerService.fetchOrderDetail(orderId);
-      if (fresh) {
-        setOrder(mapBackendOrder(fresh));
-      }
+      if (!fresh || !guard.shouldApply(reqSeq, orderId)) return;
+      const mapped = mapBackendOrder(fresh);
+      setOrder((prev) => guard.resolveOrderUpdate(prev, mapped));
     } catch {
       // ignore transient refresh failures
     }
@@ -339,11 +363,13 @@ export default function OrderDetailPage() {
     });
 
     channel.listen('.CallAccepted', (payload) => {
+      refreshGuardRef.current.invalidatePending();
       setOrder((prev) => {
         if (!prev || String(prev.id) !== String(activeOrderId)) return prev;
         return {
           ...prev,
           overallStatus: payload?.order_status || 'customer_reached',
+          deliveryPin: null,
           pendingCall: null,
           serverNow: payload?.server_now ?? prev.serverNow,
           subOrders: (prev.subOrders || []).map((s) => ({
@@ -390,28 +416,39 @@ export default function OrderDetailPage() {
     });
 
     channel.listen('.OrderStatusUpdated', (payload) => {
+      const nextStatus = payload?.order_status ?? null;
+      const terminalOrReached = isTerminalOrReachedOrderStatus(nextStatus);
+      if (terminalOrReached) {
+        refreshGuardRef.current.invalidatePending();
+      }
       setOrder((prev) => {
         if (!prev || String(prev.id) !== String(activeOrderId)) return prev;
-        const nextStatus = payload?.order_status ?? prev.overallStatus;
+        const resolvedStatus = nextStatus ?? prev.overallStatus;
         return {
           ...prev,
-          overallStatus: nextStatus,
+          overallStatus: resolvedStatus,
+          deliveryPin: terminalOrReached ? null : prev.deliveryPin,
           arrivedAt: payload?.arrived_at ?? prev.arrivedAt,
           serverNow: payload?.server_now ?? prev.serverNow,
           subOrders: (prev.subOrders || []).map((s) => ({
             ...s,
-            status: nextStatus,
+            status: resolvedStatus,
           })),
         };
       });
+      if (activeOrderId && ['out_for_delivery', 'arrived'].includes(String(nextStatus || '').toLowerCase())) {
+        refreshOrderDetail(activeOrderId);
+      }
     });
 
     channel.listen('.OrderCancelled', (payload) => {
+      refreshGuardRef.current.invalidatePending();
       setOrder((prev) => {
         if (!prev || String(prev.id) !== String(activeOrderId)) return prev;
         return {
           ...prev,
           overallStatus: 'cancelled',
+          deliveryPin: null,
           cancellationReason: payload?.cancel_reason ?? 'customer_unreachable',
           cancelledAt: payload?.cancelled_at ?? prev.cancelledAt,
           pendingCall: null,
@@ -464,7 +501,7 @@ export default function OrderDetailPage() {
     return () => {
       echo.leave(`order.${activeOrderId}`);
     };
-  }, [activeOrderId]);
+  }, [activeOrderId, refreshOrderDetail]);
 
   // Sync if global call listener answered/declined the call
   useEffect(() => {
@@ -986,6 +1023,54 @@ export default function OrderDetailPage() {
                     {callNotice}
                   </small>
                 )}
+                {isDeliveryPinHandoffStage(fulfillment, statusKey) && (() => {
+                  const deliveryPin = getVisibleDeliveryPin(order, statusKey);
+                  return (
+                    <div
+                      aria-label="Delivery verification PIN"
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm)',
+                        border: '1px solid var(--border-primary)',
+                        background: 'var(--surface-primary)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <strong style={{ display: 'block', fontSize: 'var(--font-size-sm)' }}>
+                          Delivery PIN
+                        </strong>
+                        <small style={{ color: 'var(--text-secondary)', display: 'block', marginTop: 2 }}>
+                          Provide this 4-digit PIN directly to your rider at drop-off before delivery completion.
+                        </small>
+                      </div>
+                      {deliveryPin ? (
+                        <span
+                          style={{
+                            fontFamily: 'monospace',
+                            fontSize: '1.35rem',
+                            fontWeight: 700,
+                            letterSpacing: '0.3em',
+                            padding: '6px 12px',
+                            borderRadius: 'var(--radius-sm)',
+                            background: 'var(--surface-secondary)',
+                            border: '1px solid var(--border-primary)',
+                          }}
+                        >
+                          {deliveryPin}
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                          Delivery PIN is not currently available.
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 {statusKey === 'arrived' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                     {activeWaitRequest?.status === 'pending' && waitCountdownSeconds > 0 && (

@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Features\Admin\Services\AdminOrderService;
 use App\Features\Connect\Services\OrderConnectService;
 use App\Features\Riders\Services\RiderDeliveryService;
+use App\Features\Riders\Services\RouteExecutionService;
+use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -53,6 +55,16 @@ try {
         'unreachable_cancel' => ['cancelled' => app(OrderConnectService::class)->evaluateUnreachableCancellation($orderId)],
         'deliver' => app(RiderDeliveryService::class)->markDelivered($user, $orderId, 299.00, $req, [], $expectedVersion),
         'fail' => app(RiderDeliveryService::class)->markFailed($user, $orderId, 'Concurrent rider failure', null, $req, $expectedVersion),
+        'resolve_expired_call' => (static function () use ($orderId, $input): array {
+            app(OrderConnectService::class)->resolveExpiredCall($orderId, (int) ($input['call_log_id'] ?? 0));
+
+            return ['resolved' => true];
+        })(),
+        'respond_call' => app(OrderConnectService::class)->respondToCall($user, $orderId, (string) ($input['call_action'] ?? 'decline'), $req),
+        'verify_pin' => app(RouteExecutionService::class)->verifyDeliveryPin($user, $orderId, [
+            'delivery_pin' => app(VerificationCodeService::class)->deriveDeliveryPin($orderId),
+            'expected_route_version' => $expectedVersion ?? 2,
+        ], $req),
         default => throw new InvalidArgumentException("Unknown action: {$action}"),
     };
 

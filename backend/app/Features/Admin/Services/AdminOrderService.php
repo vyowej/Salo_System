@@ -597,7 +597,7 @@ class AdminOrderService
                         ->first();
 
                     $actualBatchId = ($delivery && $delivery->batch_id !== null) ? (int) $delivery->batch_id : null;
-                    if ($actualBatchId !== null && $actualBatchId !== $candidateBatchId) {
+                    if ($actualBatchId !== $candidateBatchId) {
                         throw new BatchAssociationChangedException($actualBatchId);
                     }
 

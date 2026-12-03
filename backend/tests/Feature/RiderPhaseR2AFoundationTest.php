@@ -447,6 +447,29 @@ class RiderPhaseR2AFoundationTest extends TestCase
             ->getJson("/api/customer/orders/{$deliveryOrderId}")
             ->assertOk()
             ->assertJsonPath('data.order.delivery_pin', null);
+
+        // 5. Restaurant owner cannot access customer order endpoint; unauthenticated requests get 401.
+        $this->actingAs($owner)
+            ->getJson("/api/customer/orders/{$deliveryOrderId}")
+            ->assertNotFound();
+
+        auth()->logout();
+        $this->getJson("/api/restaurant/orders/{$deliveryOrderId}?restaurant_id={$restaurantId}")->assertUnauthorized();
+        $this->getJson("/api/customer/orders/{$deliveryOrderId}")->assertUnauthorized();
+
+        // 6. Cancelled and failed orders do not expose pickup_code or delivery_pin.
+        foreach (['cancelled', 'failed'] as $terminalStatus) {
+            $termOrderId = $this->createOrder($restaurantId, $customer, 'delivery', $terminalStatus);
+            $this->actingAs($owner)
+                ->getJson("/api/restaurant/orders/{$termOrderId}?restaurant_id={$restaurantId}")
+                ->assertOk()
+                ->assertJsonPath('data.order.pickup_code', null);
+
+            $this->actingAs($customer)
+                ->getJson("/api/customer/orders/{$termOrderId}")
+                ->assertOk()
+                ->assertJsonPath('data.order.delivery_pin', null);
+        }
     }
 
     private function assertJsonMissingPathOrNull(?array $data, string $key): void

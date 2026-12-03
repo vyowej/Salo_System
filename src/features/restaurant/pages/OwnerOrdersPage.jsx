@@ -7,6 +7,7 @@ import Badge from '../../../components/common/Badge';
 import Modal from '../../../components/common/Modal';
 import WarningDialog from '../../../components/common/WarningDialog';
 import { EmptyState, ErrorState, LoadingSpinner } from '../../../components/feedback';
+import { getVisiblePickupCode, isPickupCodeHandoffStage } from '../../../utils/handoffCodeVisibility';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
 
 const TABS = [
@@ -328,6 +329,11 @@ export default function OwnerOrdersPage() {
                         {order.riderFirstName && (
                           <p style={{ margin: '4px 0' }}>Assigned rider: <strong>{order.riderFirstName}</strong></p>
                         )}
+                        {order.pickupArrivedAt && (
+                          <p role="status" style={{ margin: '6px 0 0', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--status-info-text, #1d4ed8)' }}>
+                            Rider arrived at restaurant ({formatDateTime(order.pickupArrivedAt)})
+                          </p>
+                        )}
                       </section>
                       {(order.isScheduled || order.scheduledDate || order.scheduledTime) && (
                         <section>
@@ -370,6 +376,56 @@ export default function OwnerOrdersPage() {
                         {cancellation.resolutionReason && <p style={{ margin: '4px 0' }}>Restaurant response: {cancellation.resolutionReason}</p>}
                       </div>
                     )}
+
+                    {isPickupCodeHandoffStage(order) && (() => {
+                      const pickupCode = getVisiblePickupCode(order);
+                      return (
+                        <section
+                          aria-label="Pickup verification code"
+                          style={{
+                            marginBottom: 16,
+                            padding: '12px 14px',
+                            borderRadius: 'var(--radius-md)',
+                            border: '1px solid var(--border-primary)',
+                            background: 'var(--surface-primary)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 12,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <strong style={{ display: 'block', fontSize: 'var(--font-size-sm)' }}>
+                              Pickup verification code
+                            </strong>
+                            <small style={{ color: 'var(--text-secondary)', display: 'block', marginTop: 2 }}>
+                              Provide this code to the assigned rider. The rider must verify it before pickup is completed.
+                            </small>
+                          </div>
+                          {pickupCode ? (
+                            <span
+                              style={{
+                                fontFamily: 'monospace',
+                                fontSize: '1.35rem',
+                                fontWeight: 700,
+                                letterSpacing: '0.3em',
+                                padding: '6px 12px',
+                                borderRadius: 'var(--radius-sm)',
+                                background: 'var(--surface-secondary)',
+                                border: '1px solid var(--border-primary)',
+                              }}
+                            >
+                              {pickupCode}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                              Pickup code is not currently available.
+                            </span>
+                          )}
+                        </section>
+                      );
+                    })()}
 
                     {statusKey === 'pending' ? (
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -43,6 +43,7 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
                 $batchIds,
                 DB::table('deliveries')->whereIn('order_id', $orderIds)->whereNotNull('batch_id')->pluck('batch_id')->map(fn ($v) => (int) $v)->all()
             )));
+            DB::table('call_logs')->whereIn('order_id', $orderIds)->delete();
             DB::table('customer_incidents')->whereIn('order_id', $orderIds)->delete();
             DB::table('notifications')->where('related_entity_type', 'order')->whereIn('related_entity_id', $orderIds)->delete();
             DB::table('audit_logs')->whereIn('entity_id', array_map('strval', $orderIds))->whereIn('entity_type', ['orders', 'deliveries'])->delete();
@@ -235,7 +236,7 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
             ]);
         }
 
-        return compact('orderId', 'admin', 'riderUser', 'riderId', 'paymentId', 'batchId');
+        return compact('orderId', 'admin', 'customer', 'riderUser', 'riderId', 'paymentId', 'batchId');
     }
 
     private function runConcurrentWorkers(array $payloadA, array $payloadB): array
@@ -311,56 +312,105 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
 
     public function test_concurrent_completion_vs_admin_cancel_prevents_double_terminal_or_cod(): void
     {
-        $fx = $this->createCommittedFixture('customer_reached', true);
+        // Ordering 1: delivery completion starts first vs admin cancel
+        $fx1 = $this->createCommittedFixture('customer_reached', true);
 
-        [$resDeliver, $resCancel] = $this->runConcurrentWorkers(
-            ['action' => 'deliver', 'order_id' => $fx['orderId'], 'user_id' => $fx['riderUser']->user_id, 'expected_route_version' => 2],
-            ['action' => 'admin_cancel', 'order_id' => $fx['orderId'], 'user_id' => $fx['admin']->user_id],
+        [$resDeliver1, $resCancel1] = $this->runConcurrentWorkers(
+            ['action' => 'deliver', 'order_id' => $fx1['orderId'], 'user_id' => $fx1['riderUser']->user_id, 'expected_route_version' => 2, 'delay_ms' => 0],
+            ['action' => 'admin_cancel', 'order_id' => $fx1['orderId'], 'user_id' => $fx1['admin']->user_id, 'delay_ms' => 15],
         );
 
-        $this->assertNotSame(500, $resDeliver['status'], $resDeliver['error'] ?? '');
-        $this->assertNotSame(500, $resCancel['status'], $resCancel['error'] ?? '');
-        // Exactly one succeeds (200) and the other gets a controlled 409 conflict
-        $statuses = [$resDeliver['status'], $resCancel['status']];
-        sort($statuses);
-        $this->assertSame([200, 409], $statuses);
+        $this->assertNotSame(500, $resDeliver1['status'], $resDeliver1['error'] ?? '');
+        $this->assertNotSame(500, $resCancel1['status'], $resCancel1['error'] ?? '');
+        $statuses1 = [$resDeliver1['status'], $resCancel1['status']];
+        sort($statuses1);
+        $this->assertSame([200, 409], $statuses1);
 
-        $order = DB::table('orders')->where('order_id', $fx['orderId'])->first();
-        $delivery = DB::table('deliveries')->where('order_id', $fx['orderId'])->first();
-        $batch = DB::table('delivery_batches')->where('batch_id', $fx['batchId'])->first();
-        $payment = DB::table('payments')->where('payment_id', $fx['paymentId'])->first();
+        $order1 = DB::table('orders')->where('order_id', $fx1['orderId'])->first();
+        $delivery1 = DB::table('deliveries')->where('order_id', $fx1['orderId'])->first();
+        $batch1 = DB::table('delivery_batches')->where('batch_id', $fx1['batchId'])->first();
+        $payment1 = DB::table('payments')->where('payment_id', $fx1['paymentId'])->first();
 
-        if ($resDeliver['status'] === 200) {
-            $this->assertSame('delivered', $order->order_status);
-            $this->assertSame('delivered', $delivery->delivery_status);
-            $this->assertSame('completed', $batch->batch_status);
-            $this->assertSame('paid', $payment->payment_status);
-            $this->assertSame('pending', $delivery->cod_remittance_status);
+        if ($resDeliver1['status'] === 200) {
+            $this->assertSame('delivered', $order1->order_status);
+            $this->assertSame('delivered', $delivery1->delivery_status);
+            $this->assertSame('completed', $batch1->batch_status);
+            $this->assertSame('paid', $payment1->payment_status);
+            $this->assertSame('pending', $delivery1->cod_remittance_status);
+            $this->assertSame('299.00', (string) $delivery1->cod_amount_collected);
         } else {
-            $this->assertSame('cancelled', $order->order_status);
-            $this->assertSame('cancelled', $delivery->delivery_status);
-            $this->assertSame('cancelled', $batch->batch_status);
-            $this->assertNull($delivery->cod_amount_collected);
+            $this->assertSame('cancelled', $order1->order_status);
+            $this->assertSame('cancelled', $delivery1->delivery_status);
+            $this->assertSame('cancelled', $batch1->batch_status);
+            $this->assertNull($delivery1->cod_amount_collected);
+        }
+
+        // Ordering 2: admin cancel starts first vs delivery completion
+        $fx2 = $this->createCommittedFixture('customer_reached', true);
+
+        [$resCancel2, $resDeliver2] = $this->runConcurrentWorkers(
+            ['action' => 'admin_cancel', 'order_id' => $fx2['orderId'], 'user_id' => $fx2['admin']->user_id, 'delay_ms' => 0],
+            ['action' => 'deliver', 'order_id' => $fx2['orderId'], 'user_id' => $fx2['riderUser']->user_id, 'expected_route_version' => 2, 'delay_ms' => 15],
+        );
+
+        $this->assertNotSame(500, $resDeliver2['status'], $resDeliver2['error'] ?? '');
+        $this->assertNotSame(500, $resCancel2['status'], $resCancel2['error'] ?? '');
+        $statuses2 = [$resDeliver2['status'], $resCancel2['status']];
+        sort($statuses2);
+        $this->assertSame([200, 409], $statuses2);
+
+        $order2 = DB::table('orders')->where('order_id', $fx2['orderId'])->first();
+        $delivery2 = DB::table('deliveries')->where('order_id', $fx2['orderId'])->first();
+        $batch2 = DB::table('delivery_batches')->where('batch_id', $fx2['batchId'])->first();
+        $payment2 = DB::table('payments')->where('payment_id', $fx2['paymentId'])->first();
+
+        if ($resCancel2['status'] === 200) {
+            $this->assertSame('cancelled', $order2->order_status);
+            $this->assertSame('cancelled', $delivery2->delivery_status);
+            $this->assertSame('cancelled', $batch2->batch_status);
+            $this->assertNull($delivery2->cod_amount_collected);
+            $this->assertSame('pending', $payment2->payment_status);
+        } else {
+            $this->assertSame('delivered', $order2->order_status);
+            $this->assertSame('delivered', $delivery2->delivery_status);
+            $this->assertSame('completed', $batch2->batch_status);
+            $this->assertSame('paid', $payment2->payment_status);
         }
     }
 
     public function test_concurrent_failure_vs_admin_cancel_and_unreachable_cancel_race(): void
     {
-        // Failure vs Admin Cancel
+        // Ordering 1: Failure starts first vs Admin Cancel
         $fx1 = $this->createCommittedFixture('arrived', true);
-        [$resFail, $resCancel] = $this->runConcurrentWorkers(
-            ['action' => 'fail', 'order_id' => $fx1['orderId'], 'user_id' => $fx1['riderUser']->user_id, 'expected_route_version' => 2],
-            ['action' => 'admin_cancel', 'order_id' => $fx1['orderId'], 'user_id' => $fx1['admin']->user_id],
+        [$resFail1, $resCancel1] = $this->runConcurrentWorkers(
+            ['action' => 'fail', 'order_id' => $fx1['orderId'], 'user_id' => $fx1['riderUser']->user_id, 'expected_route_version' => 2, 'delay_ms' => 0],
+            ['action' => 'admin_cancel', 'order_id' => $fx1['orderId'], 'user_id' => $fx1['admin']->user_id, 'delay_ms' => 15],
         );
-        $this->assertNotSame(500, $resFail['status'], $resFail['error'] ?? '');
-        $this->assertNotSame(500, $resCancel['status'], $resCancel['error'] ?? '');
-        $statuses1 = [$resFail['status'], $resCancel['status']];
+        $this->assertNotSame(500, $resFail1['status'], $resFail1['error'] ?? '');
+        $this->assertNotSame(500, $resCancel1['status'], $resCancel1['error'] ?? '');
+        $statuses1 = [$resFail1['status'], $resCancel1['status']];
         sort($statuses1);
         $this->assertSame([200, 409], $statuses1);
 
         $batch1 = DB::table('delivery_batches')->where('batch_id', $fx1['batchId'])->first();
         $this->assertSame('cancelled', $batch1->batch_status);
         $this->assertSame('45.00', (string) DB::table('deliveries')->where('order_id', $fx1['orderId'])->value('rider_compensation'));
+
+        // Ordering 2: Admin Cancel starts first vs Failure
+        $fx1b = $this->createCommittedFixture('arrived', true);
+        [$resCancel1b, $resFail1b] = $this->runConcurrentWorkers(
+            ['action' => 'admin_cancel', 'order_id' => $fx1b['orderId'], 'user_id' => $fx1b['admin']->user_id, 'delay_ms' => 0],
+            ['action' => 'fail', 'order_id' => $fx1b['orderId'], 'user_id' => $fx1b['riderUser']->user_id, 'expected_route_version' => 2, 'delay_ms' => 15],
+        );
+        $this->assertNotSame(500, $resFail1b['status'], $resFail1b['error'] ?? '');
+        $this->assertNotSame(500, $resCancel1b['status'], $resCancel1b['error'] ?? '');
+        $statuses1b = [$resFail1b['status'], $resCancel1b['status']];
+        sort($statuses1b);
+        $this->assertSame([200, 409], $statuses1b);
+
+        $batch1b = DB::table('delivery_batches')->where('batch_id', $fx1b['batchId'])->first();
+        $this->assertSame('cancelled', $batch1b->batch_status);
+        $this->assertSame('45.00', (string) DB::table('deliveries')->where('order_id', $fx1b['orderId'])->value('rider_compensation'));
 
         // Failure vs SALO Connect Unreachable Cancel
         $fx2 = $this->createCommittedFixture('arrived', true);
@@ -379,5 +429,117 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
         $batch2 = DB::table('delivery_batches')->where('batch_id', $fx2['batchId'])->first();
         $this->assertSame('cancelled', $batch2->batch_status);
         $this->assertSame(1, DB::table('deliveries')->where('order_id', $fx2['orderId'])->count());
+    }
+
+    public function test_concurrent_connect_expired_call_vs_route_verify_pin_no_deadlock(): void
+    {
+        $fx = $this->createCommittedFixture('arrived', true);
+        DB::table('orders')->where('order_id', $fx['orderId'])->update([
+            'arrived_at' => now()->subMinutes(10),
+            'call_attempts' => max(0, (int) config('salo.connect.max_strikes', 3) - 1),
+        ]);
+
+        $callLogId = (int) DB::table('call_logs')->insertGetId([
+            'order_id' => $fx['orderId'],
+            'rider_id' => $fx['riderId'],
+            'customer_id' => $fx['customer']->user_id,
+            'attempt_no' => (int) config('salo.connect.max_strikes', 3),
+            'status' => 'pending',
+            'counted_as_strike' => false,
+            'created_at' => now()->subMinutes(2),
+            'expires_at' => now()->subMinute(),
+            'responded_at' => null,
+        ]);
+
+        [$resTimeout, $resPin] = $this->runConcurrentWorkers(
+            ['action' => 'resolve_expired_call', 'order_id' => $fx['orderId'], 'call_log_id' => $callLogId],
+            ['action' => 'verify_pin', 'order_id' => $fx['orderId'], 'user_id' => $fx['riderUser']->user_id, 'expected_route_version' => 2],
+        );
+
+        $this->assertNotSame(500, $resTimeout['status'], $resTimeout['error'] ?? '');
+        $this->assertNotSame(500, $resPin['status'], $resPin['error'] ?? '');
+
+        $order = DB::table('orders')->where('order_id', $fx['orderId'])->first();
+        $delivery = DB::table('deliveries')->where('order_id', $fx['orderId'])->first();
+        $batch = DB::table('delivery_batches')->where('batch_id', $fx['batchId'])->first();
+
+        $this->assertContains($order->order_status, ['cancelled', 'customer_reached']);
+        if ($order->order_status === 'cancelled') {
+            $this->assertSame('cancelled', $delivery->delivery_status);
+            $this->assertSame('cancelled', $batch->batch_status);
+        } else {
+            $this->assertSame('picked_up', $delivery->delivery_status);
+            $this->assertSame('in_progress', $batch->batch_status);
+        }
+    }
+
+    public function test_concurrent_call_response_vs_admin_cancel_and_null_batch_timeout_path(): void
+    {
+        // 1. Concurrent 3rd-strike call decline (which triggers unreachable cancel) vs admin cancel
+        $fx = $this->createCommittedFixture('arrived', true);
+        DB::table('orders')->where('order_id', $fx['orderId'])->update([
+            'arrived_at' => now()->subMinutes(10),
+            'call_attempts' => max(0, (int) config('salo.connect.max_strikes', 3) - 1),
+        ]);
+
+        DB::table('call_logs')->insert([
+            'order_id' => $fx['orderId'],
+            'rider_id' => $fx['riderId'],
+            'customer_id' => $fx['customer']->user_id,
+            'attempt_no' => (int) config('salo.connect.max_strikes', 3),
+            'status' => 'pending',
+            'counted_as_strike' => false,
+            'created_at' => now(),
+            'expires_at' => now()->addSeconds(30),
+            'responded_at' => null,
+        ]);
+
+        [$resRespond, $resAdminCancel] = $this->runConcurrentWorkers(
+            ['action' => 'respond_call', 'order_id' => $fx['orderId'], 'user_id' => $fx['customer']->user_id, 'call_action' => 'decline'],
+            ['action' => 'admin_cancel', 'order_id' => $fx['orderId'], 'user_id' => $fx['admin']->user_id],
+        );
+
+        $this->assertNotSame(500, $resRespond['status'], $resRespond['error'] ?? '');
+        $this->assertNotSame(500, $resAdminCancel['status'], $resAdminCancel['error'] ?? '');
+
+        $order = DB::table('orders')->where('order_id', $fx['orderId'])->first();
+        $delivery = DB::table('deliveries')->where('order_id', $fx['orderId'])->first();
+        $batch = DB::table('delivery_batches')->where('batch_id', $fx['batchId'])->first();
+        $this->assertSame('cancelled', $order->order_status);
+        $this->assertSame('cancelled', $delivery->delivery_status);
+        $this->assertSame('cancelled', $batch->batch_status);
+
+        // 2. Null-batch legacy delivery path in resolveExpiredCall
+        $fxNull = $this->createCommittedFixture('arrived', false);
+        DB::table('orders')->where('order_id', $fxNull['orderId'])->update([
+            'arrived_at' => now()->subMinutes(10),
+            'call_attempts' => max(0, (int) config('salo.connect.max_strikes', 3) - 1),
+        ]);
+        DB::table('deliveries')->insert([
+            'order_id' => $fxNull['orderId'],
+            'batch_id' => null,
+            'rider_id' => $fxNull['riderId'],
+            'delivery_status' => 'picked_up',
+            'assigned_at' => now(),
+            'accepted_at' => now(),
+            'picked_up_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $nullCallId = (int) DB::table('call_logs')->insertGetId([
+            'order_id' => $fxNull['orderId'],
+            'rider_id' => $fxNull['riderId'],
+            'customer_id' => $fxNull['customer']->user_id,
+            'attempt_no' => (int) config('salo.connect.max_strikes', 3),
+            'status' => 'pending',
+            'counted_as_strike' => false,
+            'created_at' => now()->subMinutes(2),
+            'expires_at' => now()->subMinute(),
+            'responded_at' => null,
+        ]);
+
+        app(\App\Features\Connect\Services\OrderConnectService::class)->resolveExpiredCall($fxNull['orderId'], $nullCallId);
+        $this->assertSame('cancelled', DB::table('orders')->where('order_id', $fxNull['orderId'])->value('order_status'));
+        $this->assertSame('cancelled', DB::table('deliveries')->where('order_id', $fxNull['orderId'])->value('delivery_status'));
     }
 }
