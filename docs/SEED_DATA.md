@@ -10,28 +10,34 @@
 2. **Verify Zamboanga City PSGC reference rows exist** in `provinces`, `cities`, and `barangays` (`city_id = 1` = `Zamboanga City`, `barangay_id IN (1, 3)`).
 3. **Create a backup first** (kept outside git):
    ```powershell
-   C:
-mpp\mysql\bin\mysqldump.exe -h 127.0.0.1 -P 3306 -u root --triggers --routines --events --single-transaction salo_db --result-file=salo_db_before_seed.sql
+   C:\xampp\mysql\bin\mysqldump.exe -h 127.0.0.1 -P 3306 -u root --triggers --routines --events --single-transaction salo_db --result-file=C:\xampp\salo-audit-backups\salo_db_before_seed.sql
    ```
-4. **Load the 4 numbered seed files in order**:
+4. **Load the 4 numbered seed files in order** with the client explicitly using `utf8mb4`:
    ```powershell
-   Get-Content database\seeds_users_and_addresses.sql -Raw | C:
-mpp\mysql\bin\mysql.exe -h 127.0.0.1 -P 3306 -u root salo_db
-   Get-Content database\seeds_restaurants_and_applications.sql -Raw | C:
-mpp\mysql\bin\mysql.exe -h 127.0.0.1 -P 3306 -u root salo_db
-   Get-Content database\seeds_riders_and_applications.sql -Raw | C:
-mpp\mysql\bin\mysql.exe -h 127.0.0.1 -P 3306 -u root salo_db
-   Get-Content database\seeds_menus_and_addons.sql -Raw | C:
-mpp\mysql\bin\mysql.exe -h 127.0.0.1 -P 3306 -u root salo_db
+   Get-Content database\seeds\01_users_and_addresses.sql -Raw | C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root salo_db
+   Get-Content database\seeds\02_restaurants_and_applications.sql -Raw | C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root salo_db
+   Get-Content database\seeds\03_riders_and_applications.sql -Raw | C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root salo_db
+   Get-Content database\seeds\04_menus_and_addons.sql -Raw | C:\xampp\mysql\bin\mysql.exe --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root salo_db
    ```
 5. **Create the admin account interactively** (receives `user_id = 13`, avoiding any ID collision with demo users `1..12`):
    ```powershell
    cd backend
    php artisan salo:bootstrap-admin
    ```
-6. **Later, after uploading images to Google Drive**, fill in the `gdrive:{fileId}` values in `database/seeds/90_link_images_template.sql` and run it against `salo_db`.
+6. **Later, after uploading images to Google Drive**, fill in the `gdrive:{fileId}` values in `database/seeds/90_link_images_template.sql` and run it against `salo_db` with `--default-character-set=utf8mb4`.
 
----
+All seed SQL files set the connection to `utf8mb4`; keep the explicit MySQL client charset option on imports so Unicode literals are decoded correctly.
+
+### Verified encoding repair (2026-12-04)
+
+After taking `C:\xampp\salo-audit-backups\salo_db_before_step3_fixes_2026-12-04.sql`, only values whose `HEX()` matched the verified double-encoded bytes were repaired:
+
+- `restaurants`: `restaurant_name` and `registered_name` for ID 3; `reservation_notes` for ID 5.
+- `restaurant_categories`: `category_name` for ID 4.
+- `orders`: `restaurant_name` for IDs 1–3.
+- `notifications`: `body` for IDs 1–3.
+
+No schema or relationships changed. If rollback is needed, restore only these fields from the cited backup; the orders and notification rows were preserved.
 
 ## 2. Demo Password & Login Behaviour
 

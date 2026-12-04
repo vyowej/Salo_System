@@ -79,7 +79,7 @@ class CheckoutService
                 throw new ConflictHttpException('Idempotency key is already in use.');
             }
 
-            return $this->formatCheckoutResult($user, $existingCheckout);
+            return $this->formatCheckoutResultSafely($user, $existingCheckout);
         }
 
         $groupsInput = $validated['groups'];
@@ -803,7 +803,14 @@ class CheckoutService
                 request: $request,
             );
 
-            return ['checkout_id' => $checkoutId, 'online_payment_id' => $onlinePaymentId];
+            return [
+                'checkout_id' => $checkoutId,
+                'online_payment_id' => $onlinePaymentId,
+                'idempotency_key' => $idempotencyKey,
+                'checkout_status' => 'pending',
+                'total_amount' => Money::fromCents($checkoutTotalCents),
+                'order_ids' => $createdOrderIds,
+            ];
         });
         } catch (QueryException $e) {
             $sqlState = $e->errorInfo[0] ?? null;
@@ -815,7 +822,7 @@ class CheckoutService
                         throw new ConflictHttpException('Idempotency key is already in use.');
                     }
 
-                    return $this->formatCheckoutResult($user, $duplicate);
+                    return $this->formatCheckoutResultSafely($user, $duplicate);
                 }
             }
             throw $e;
@@ -839,9 +846,61 @@ class CheckoutService
             }
         }
 
-        $checkout = DB::table('checkouts')->where('checkout_id', $checkoutId)->first();
+        $checkout = (object) [
+            'checkout_id' => $checkoutId,
+            'idempotency_key' => $txResult['idempotency_key'],
+            'checkout_status' => $txResult['checkout_status'],
+            'total_amount' => $txResult['total_amount'],
+        ];
 
-        return $this->formatCheckoutResult($user, $checkout);
+        return $this->formatCheckoutResultSafely($user, $checkout, $txResult['order_ids']);
+    }
+
+    /**
+     * @param  array<int, int>|null  $committedOrderIds
+     * @return array<string, mixed>
+     */
+    private function formatCheckoutResultSafely(User $user, object $checkout, ?array $committedOrderIds = null): array
+    {
+        try {
+            return $this->formatCheckoutResult($user, $checkout);
+        } catch (\Throwable $e) {
+            Log::error('Checkout response enrichment failed after commit.', [
+                'checkout_id' => (int) $checkout->checkout_id,
+                'customer_id' => (int) $user->user_id,
+                'exception' => $e->getMessage(),
+            ]);
+        }
+
+        if ($committedOrderIds === null) {
+            try {
+                $committedOrderIds = DB::table('orders')
+                    ->where('checkout_id', $checkout->checkout_id)
+                    ->where('customer_id', $user->user_id)
+                    ->orderBy('order_id')
+                    ->pluck('order_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+            } catch (\Throwable $e) {
+                Log::error('Unable to load committed order IDs for checkout fallback.', [
+                    'checkout_id' => (int) $checkout->checkout_id,
+                    'customer_id' => (int) $user->user_id,
+                    'exception' => $e->getMessage(),
+                ]);
+                $committedOrderIds = [];
+            }
+        }
+
+        return [
+            'checkout_id' => (int) $checkout->checkout_id,
+            'idempotency_key' => $checkout->idempotency_key,
+            'checkout_status' => $checkout->checkout_status,
+            'total_amount' => (float) $checkout->total_amount,
+            'orders' => array_map(
+                static fn (int $orderId): array => ['order_id' => $orderId],
+                $committedOrderIds,
+            ),
+        ];
     }
 
     /**

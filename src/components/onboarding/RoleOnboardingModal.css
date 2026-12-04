@@ -10,7 +10,7 @@
 .salo-onboarding-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: calc(var(--z-modal) + 1);
   background: rgba(23, 23, 23, 0.56);
   backdrop-filter: blur(3px);
   display: flex;
@@ -98,6 +98,29 @@
   font-size: var(--font-size-xs, 12px);
   font-weight: 600;
   color: var(--text-muted, #6B7280);
+}
+
+.salo-onboarding-logout {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-primary, #E5E7EB);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-primary, #FFFFFF);
+  color: var(--text-secondary, #4B5563);
+  font: inherit;
+  font-size: var(--font-size-xs, 12px);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.salo-onboarding-logout:hover {
+  background: var(--surface-secondary, #F8F9FA);
+  color: var(--text-primary, #171717);
+}
+
+.salo-onboarding-logout:focus-visible {
+  outline: 2px solid var(--accent, #F36B2B);
+  outline-offset: 2px;
 }
 
 .salo-onboarding-close {

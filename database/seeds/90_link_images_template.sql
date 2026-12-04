@@ -3,6 +3,7 @@
 -- Template to link uploaded Google Drive images (5 logos + 5 covers + 105 menu photos).
 -- Replace each gdrive:PASTE_FILE_ID_HERE with the real Drive fileId after upload.
 -- ============================================================================
+SET NAMES utf8mb4;
 
 START TRANSACTION;
 

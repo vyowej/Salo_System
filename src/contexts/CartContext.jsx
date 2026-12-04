@@ -3,71 +3,80 @@ import apiClient from '../services/apiClient';
 import customerService from '../services/customerService';
 import addressService, { ADDRESSES_CHANGED_EVENT } from '../services/addressService';
 import { findAddressBySelectionId } from '../features/customer/utils/checkoutAddressValidation';
+import { useAuth } from '../hooks/useAuth';
+import {
+  createEmptyCartStorage,
+  readCartStorage,
+  writeCartStorage,
+} from '../utils/cartStorage';
 
 const CartContext = createContext(null);
-const CART_STORAGE_KEY = 'salo_multi_cart';
-const FULFILLMENT_STORAGE_KEY = 'salo_cart_fulfillment';
-const ADDRESSES_STORAGE_KEY = 'salo_cart_addresses';
-const MODES_STORAGE_KEY = 'salo_cart_address_modes';
-const ITEM_ADDRESSES_STORAGE_KEY = 'salo_cart_item_addresses';
-
 
 export function CartProvider({ children }) {
-  const [items, setItems] = useState(() => {
-    try {
-      const stored = localStorage.getItem(CART_STORAGE_KEY);
-      if (!stored) return [];
-      const parsed = JSON.parse(stored);
-      return parsed.map((item, idx) => ({
-        ...item,
-        cartItemId: item.cartItemId || `${item.id || 'item'}-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
-      }));
-    } catch {
-      return [];
-    }
-  });
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.user_id ?? user?.id ?? null;
+  const cartScope = authLoading
+    ? null
+    : userId === null
+      ? 'guest'
+      : `user_${userId}`;
+  const [storedCart, setStoredCart] = useState({ scope: null, value: createEmptyCartStorage() });
+  const cart = useMemo(() => {
+    if (cartScope === null) return createEmptyCartStorage();
+    if (storedCart.scope === cartScope) return storedCart.value;
+    return readCartStorage(
+      typeof localStorage === 'undefined' ? null : localStorage,
+      userId,
+    );
+  }, [cartScope, storedCart, userId]);
 
+  const updateCartField = useCallback((field, updater) => {
+    if (cartScope === null) return;
+    setStoredCart((previous) => {
+      const current = previous.scope === cartScope
+        ? previous.value
+        : readCartStorage(
+            typeof localStorage === 'undefined' ? null : localStorage,
+            userId,
+          );
+      const nextValue = typeof updater === 'function' ? updater(current[field]) : updater;
+      if (previous.scope === cartScope && nextValue === current[field]) return previous;
+      return { scope: cartScope, value: { ...current, [field]: nextValue } };
+    });
+  }, [cartScope, userId]);
 
+  const updateItems = useCallback((updater) => updateCartField('items', updater), [updateCartField]);
+  const setRestaurantFulfillmentState = useCallback(
+    (updater) => updateCartField('restaurantFulfillment', updater),
+    [updateCartField],
+  );
+  const updateRestaurantAddresses = useCallback(
+    (updater) => updateCartField('restaurantAddresses', updater),
+    [updateCartField],
+  );
+  const setRestaurantAddressModesState = useCallback(
+    (updater) => updateCartField('restaurantAddressModes', updater),
+    [updateCartField],
+  );
+  const setItemAddressesState = useCallback(
+    (updater) => updateCartField('itemAddresses', updater),
+    [updateCartField],
+  );
 
-  // Per-restaurant fulfillment configuration { [restaurantId]: 'delivery' | 'pickup' }
-  const [restaurantFulfillment, setRestaurantFulfillmentState] = useState(() => {
-    try {
-      const stored = localStorage.getItem(FULFILLMENT_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
+  const items = cart.items;
+  const restaurantFulfillment = cart.restaurantFulfillment;
+  const restaurantAddresses = cart.restaurantAddresses;
+  const restaurantAddressModes = cart.restaurantAddressModes;
+  const itemAddresses = cart.itemAddresses;
 
-  // Per-restaurant delivery address configuration { [restaurantId]: addressObject }
-  const [restaurantAddresses, setRestaurantAddressesState] = useState(() => {
-    try {
-      const stored = localStorage.getItem(ADDRESSES_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  // Per-restaurant address mode: 'single' (one address for all items) | 'multiple' (different addresses per item)
-  const [restaurantAddressModes, setRestaurantAddressModesState] = useState(() => {
-    try {
-      const stored = localStorage.getItem(MODES_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
-
-  // Per-item delivery address configuration { [cartItemId]: addressObject }
-  const [itemAddresses, setItemAddressesState] = useState(() => {
-    try {
-      const stored = localStorage.getItem(ITEM_ADDRESSES_STORAGE_KEY);
-      return stored ? JSON.parse(stored) : {};
-    } catch {
-      return {};
-    }
-  });
+  useEffect(() => {
+    if (cartScope === null || storedCart.scope !== cartScope) return;
+    writeCartStorage(
+      typeof localStorage === 'undefined' ? null : localStorage,
+      userId,
+      storedCart.value,
+    );
+  }, [cartScope, storedCart, userId]);
 
   // Platform flat delivery fee (single source of truth from backend)
   const [platformDeliveryFee, setPlatformDeliveryFee] = useState(49);
@@ -101,51 +110,6 @@ export function CartProvider({ children }) {
     };
   }, []);
 
-  // Sync items with localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
-    } catch {
-      // storage unavailable
-    }
-  }, [items]);
-
-  // Sync fulfillment with localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(FULFILLMENT_STORAGE_KEY, JSON.stringify(restaurantFulfillment));
-    } catch {
-      // storage unavailable
-    }
-  }, [restaurantFulfillment]);
-
-  // Sync restaurantAddresses with localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(ADDRESSES_STORAGE_KEY, JSON.stringify(restaurantAddresses));
-    } catch {
-      // storage unavailable
-    }
-  }, [restaurantAddresses]);
-
-  // Sync restaurantAddressModes with localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(MODES_STORAGE_KEY, JSON.stringify(restaurantAddressModes));
-    } catch {
-      // storage unavailable
-    }
-  }, [restaurantAddressModes]);
-
-  // Sync itemAddresses with localStorage
-  useEffect(() => {
-    try {
-      localStorage.setItem(ITEM_ADDRESSES_STORAGE_KEY, JSON.stringify(itemAddresses));
-    } catch {
-      // storage unavailable
-    }
-  }, [itemAddresses]);
-
   // Track reactive saved addresses from addressService
   const [savedAddresses, setSavedAddresses] = useState(() => addressService.getAddresses());
   const [defaultAddress, setDefaultAddress] = useState(() => addressService.getDefaultAddress());
@@ -167,7 +131,7 @@ export function CartProvider({ children }) {
   useEffect(() => {
     if (items.length === 0) return;
 
-    setRestaurantAddressesState((prev) => {
+    updateRestaurantAddresses((prev) => {
       let changed = false;
       const next = { ...prev };
       items.forEach((item) => {
@@ -227,7 +191,15 @@ export function CartProvider({ children }) {
 
       return changed ? next : prev;
     });
-  }, [items, restaurantAddresses, savedAddresses, defaultAddress, addressesLoaded]);
+  }, [
+    items,
+    restaurantAddresses,
+    savedAddresses,
+    defaultAddress,
+    addressesLoaded,
+    setItemAddressesState,
+    updateRestaurantAddresses,
+  ]);
 
   const addItem = useCallback((item) => {
     // item: { id, name, price, quantity, restaurantId, restaurantName, image, selectedAddOns: [] }
@@ -235,7 +207,7 @@ export function CartProvider({ children }) {
     const rId = item.restaurantId || 'unknown-restaurant';
     const defaultAddr = customerService.getDefaultAddress();
 
-    setItems((prev) => {
+    updateItems((prev) => {
       // Check if same item with same add-ons already exists
       const addOnsKey = JSON.stringify(item.selectedAddOns || []);
       const existingIdx = prev.findIndex(
@@ -259,7 +231,7 @@ export function CartProvider({ children }) {
     });
 
     // Ensure restaurant and item have assigned addresses when a default exists
-    setRestaurantAddressesState((prev) => {
+    updateRestaurantAddresses((prev) => {
       if (prev[rId] || !defaultAddr) return prev;
       return { ...prev, [rId]: defaultAddr };
     });
@@ -269,42 +241,42 @@ export function CartProvider({ children }) {
       if (!parentAddress) return prev;
       return { ...prev, [newCartItemId]: parentAddress };
     });
-  }, [restaurantAddresses]);
+  }, [restaurantAddresses, updateItems, setItemAddressesState, updateRestaurantAddresses]);
 
   const removeItem = useCallback((cartItemId) => {
-    setItems((prev) => prev.filter((i) => i.cartItemId !== cartItemId));
+    updateItems((prev) => prev.filter((i) => i.cartItemId !== cartItemId));
     setItemAddressesState((prev) => {
       if (!prev[cartItemId]) return prev;
       const copy = { ...prev };
       delete copy[cartItemId];
       return copy;
     });
-  }, []);
+  }, [updateItems, setItemAddressesState]);
 
   const updateQuantity = useCallback((cartItemId, newQty) => {
     if (newQty <= 0) {
       removeItem(cartItemId);
       return;
     }
-    setItems((prev) =>
+    updateItems((prev) =>
       prev.map((item) => (item.cartItemId === cartItemId ? { ...item, quantity: newQty } : item))
     );
-  }, [removeItem]);
+  }, [removeItem, updateItems]);
 
   const clearCart = useCallback(() => {
-    setItems([]);
+    updateItems([]);
     setItemAddressesState({});
-  }, []);
+  }, [updateItems, setItemAddressesState]);
 
   const setRestaurantFulfillment = useCallback((restaurantId, method) => {
     setRestaurantFulfillmentState((prev) => ({
       ...prev,
       [restaurantId]: method,
     }));
-  }, []);
+  }, [setRestaurantFulfillmentState]);
 
   const setRestaurantAddress = useCallback((restaurantId, address) => {
-    setRestaurantAddressesState((prev) => ({
+    updateRestaurantAddresses((prev) => ({
       ...prev,
       [restaurantId]: address,
     }));
@@ -321,7 +293,7 @@ export function CartProvider({ children }) {
       });
       return changed ? next : prev;
     });
-  }, [items]);
+  }, [items, setItemAddressesState, updateRestaurantAddresses]);
 
   const setRestaurantAddressMode = useCallback((restaurantId, mode) => {
     setRestaurantAddressModesState((prev) => ({
@@ -346,19 +318,24 @@ export function CartProvider({ children }) {
         });
       }
     }
-  }, [items, restaurantAddresses]);
+  }, [
+    items,
+    restaurantAddresses,
+    setItemAddressesState,
+    setRestaurantAddressModesState,
+  ]);
 
   const setItemAddress = useCallback((cartItemId, address) => {
     setItemAddressesState((prev) => ({
       ...prev,
       [cartItemId]: address,
     }));
-  }, []);
+  }, [setItemAddressesState]);
 
   const setAllRestaurantsAddress = useCallback((address) => {
     if (!address) return;
 
-    setRestaurantAddressesState((prev) => {
+    updateRestaurantAddresses((prev) => {
       const next = { ...prev };
       items.forEach((item) => {
         const rId = item.restaurantId || 'unknown-restaurant';
@@ -383,7 +360,12 @@ export function CartProvider({ children }) {
       });
       return next;
     });
-  }, [items]);
+  }, [
+    items,
+    setItemAddressesState,
+    setRestaurantAddressModesState,
+    updateRestaurantAddresses,
+  ]);
 
   // Multi-restaurant group computation
   const restaurantGroups = useMemo(() => {

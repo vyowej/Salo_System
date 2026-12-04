@@ -6,6 +6,7 @@
 -- Demo-only password for all 12 accounts: 12345678
 -- Bcrypt hash generated via Laravel Hash::make('12345678').
 -- ============================================================================
+SET NAMES utf8mb4;
 
 START TRANSACTION;
 

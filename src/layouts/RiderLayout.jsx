@@ -281,6 +281,7 @@ export default function RiderLayout({ children }) {
         riderDashboardData={riderOnboarding.riderDashboardData}
         onComplete={riderOnboarding.completeOnboarding}
         onSkip={riderOnboarding.skipOnboarding}
+        onLogout={requestLogout}
       />
 
         <ConfirmDialog {...logoutDialogProps} />

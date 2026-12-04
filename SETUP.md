@@ -20,6 +20,8 @@ php artisan migrate
 C:\xampp\mysql\bin\mysql.exe -u root salo_db < database\salo_connect_delta.sql
 ```
 
+After pulling or committing migration changes, run `php artisan migrate` from `backend` and verify the applied state with `php artisan migrate:status`.
+
 ### Fresh Installs (starting from `salo_db.sql`)
 
 ```bash

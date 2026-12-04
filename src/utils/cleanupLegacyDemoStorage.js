@@ -1,3 +1,5 @@
+import { CART_STORAGE_BASE_KEYS } from './cartStorage.js';
+
 const LEGACY_DEMO_STORAGE_KEYS = [
   'salo_demo_store_v1',
   'salo_customer_addresses',
@@ -16,15 +18,7 @@ const LEGACY_DEMO_STORAGE_KEYS = [
   'salo_rider_delivery_progress',
 ];
 
-const CART_STORAGE_KEYS = [
-  'salo_multi_cart',
-  'salo_cart_fulfillment',
-  'salo_cart_addresses',
-  'salo_cart_address_modes',
-  'salo_cart_item_addresses',
-];
-
-const CLEANUP_FLAG_KEY = 'salo_legacy_demo_cleaned_v3';
+const CLEANUP_FLAG_KEY = 'salo_legacy_demo_cleaned_v4';
 
 function purgeUnscopedDraftsAndStaleKeys(storage) {
   try {
@@ -56,25 +50,8 @@ function purgeUnscopedDraftsAndStaleKeys(storage) {
   }
 }
 
-function purgeLegacyDemoCartItems(storage) {
-  try {
-    const raw = storage.getItem('salo_multi_cart');
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      CART_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
-      return;
-    }
-
-    const realItems = parsed.filter((item) => /^\d+$/.test(String(item?.restaurantId ?? '')));
-    if (realItems.length === 0) {
-      CART_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
-    } else if (realItems.length !== parsed.length) {
-      storage.setItem('salo_multi_cart', JSON.stringify(realItems));
-    }
-  } catch {
-    CART_STORAGE_KEYS.forEach((key) => storage.removeItem(key));
-  }
+function purgeUnscopedCartStorage(storage) {
+  CART_STORAGE_BASE_KEYS.forEach((key) => storage.removeItem(key));
 }
 
 /**
@@ -93,7 +70,7 @@ export function cleanupLegacyDemoStorage() {
     window.localStorage.removeItem('salo_legacy_demo_cleaned_v1');
     window.localStorage.removeItem('salo_legacy_demo_cleaned_v2');
 
-    purgeLegacyDemoCartItems(window.localStorage);
+    purgeUnscopedCartStorage(window.localStorage);
     purgeUnscopedDraftsAndStaleKeys(window.localStorage);
 
     window.localStorage.setItem(CLEANUP_FLAG_KEY, '1');

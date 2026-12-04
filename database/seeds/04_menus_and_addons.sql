@@ -4,6 +4,7 @@
 -- and 30 add-on options (6 per restaurant across 2 add-on groups each).
 -- All items are approved and published with photo_image = NULL.
 -- ============================================================================
+SET NAMES utf8mb4;
 
 START TRANSACTION;
 

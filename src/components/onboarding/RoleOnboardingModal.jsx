@@ -33,6 +33,7 @@ export function RoleOnboardingModal({
   user,
   onComplete,
   onSkip,
+  onLogout,
   updateUser,
   customerAddresses = [],
   riderDashboardData = null,
@@ -434,6 +435,15 @@ export function RoleOnboardingModal({
           </div>
 
           <div className="salo-onboarding-topbar-right">
+            {onLogout && (
+              <button
+                type="button"
+                className="salo-onboarding-logout"
+                onClick={onLogout}
+              >
+                Log out
+              </button>
+            )}
             <span className="salo-onboarding-step-count" aria-live="polite">
               {progressText}
             </span>

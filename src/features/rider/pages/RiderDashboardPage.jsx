@@ -10,6 +10,7 @@ import AvailableDeliveryCard from '../components/AvailableDeliveryCard';
 import { RiderAvatarImage } from '../components/RiderAvatarControl';
 import riderService from '../../../services/riderService';
 import { useAuth } from '../../../hooks/useAuth';
+import { canFetchAvailableDeliveries, isRiderOnline } from '../utils/availability';
 import './RiderDashboardPage.css';
 
 const DAILY_TRIP_GOAL = 10;
@@ -20,12 +21,6 @@ const RIDER_DECK_TABS = [
   { id: 'queue', label: 'Order Queue' },
   { id: 'tips', label: 'Rider Tips' },
 ];
-
-const isRiderOnline = (avail) => (
-  typeof avail === 'string'
-    ? avail === 'online'
-    : Boolean(avail?.is_online || avail?.status === 'online')
-);
 
 export default function RiderDashboardPage() {
   const { user } = useAuth();
@@ -53,11 +48,11 @@ export default function RiderDashboardPage() {
       setError(null);
     }
     try {
-      const [data, availableResult] = await Promise.all([
-        riderService.getDashboard(),
-        riderService.getAvailableDeliveries({ perPage: 5 }).catch(() => ({ deliveries: [] })),
-      ]);
+      const data = await riderService.getDashboard();
       setDashboard(data);
+      const availableResult = canFetchAvailableDeliveries(data)
+        ? await riderService.getAvailableDeliveries({ perPage: 5 }).catch(() => ({ deliveries: [] }))
+        : { deliveries: [] };
       const list = Array.isArray(availableResult?.deliveries)
         ? availableResult.deliveries
         : Array.isArray(availableResult?.data)
@@ -76,6 +71,10 @@ export default function RiderDashboardPage() {
   }, []);
 
   const refreshAvailableDeliveries = useCallback(async ({ silent = false } = {}) => {
+    if (!canFetchAvailableDeliveries(dashboard)) {
+      setAvailableDeliveries([]);
+      return;
+    }
     if (availableInFlightRef.current) return;
     availableInFlightRef.current = true;
     if (!silent) setRefreshingAvailable(true);
@@ -93,17 +92,14 @@ export default function RiderDashboardPage() {
       availableInFlightRef.current = false;
       if (!silent) setRefreshingAvailable(false);
     }
-  }, []);
+  }, [dashboard]);
 
   useEffect(() => {
     loadDashboard();
   }, [loadDashboard]);
 
   useEffect(() => {
-    const riderStatus = dashboard?.rider?.rider_status;
-    const online = isRiderOnline(dashboard?.availability);
-    const hasPending = Boolean(dashboard?.active_delivery || dashboard?.stats?.has_active_delivery);
-    if (riderStatus !== 'active' || !online || hasPending) {
+    if (!canFetchAvailableDeliveries(dashboard)) {
       return undefined;
     }
 

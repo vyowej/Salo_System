@@ -4,6 +4,7 @@
 -- approved applications (reviewed_by = NULL, no admin account required),
 -- operating hours, and reservation tables.
 -- ============================================================================
+SET NAMES utf8mb4;
 
 START TRANSACTION;
 

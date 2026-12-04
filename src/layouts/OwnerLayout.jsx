@@ -413,6 +413,7 @@ export default function OwnerLayout({ children }) {
         businessChecklist={businessOnboarding.businessChecklist}
         onComplete={businessOnboarding.completeOnboarding}
         onSkip={businessOnboarding.skipOnboarding}
+        onLogout={requestLogout}
       />
 
       <ConfirmDialog {...logoutDialogProps} />

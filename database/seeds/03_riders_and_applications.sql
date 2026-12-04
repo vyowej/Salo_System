@@ -3,6 +3,7 @@
 -- 2 active riders (different vehicle types and preferred shift windows) and
 -- their approved rider applications (reviewed_by = NULL).
 -- ============================================================================
+SET NAMES utf8mb4;
 
 START TRANSACTION;
 

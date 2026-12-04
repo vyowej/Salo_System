@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Features\Orders\Services\CustomerOrderService;
 use App\Features\Restaurants\Services\AvailabilityService;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class CheckoutOrderTest extends TestCase
@@ -225,6 +227,49 @@ class CheckoutOrderTest extends TestCase
         // Audit logs created
         $this->assertDatabaseHas('audit_logs', ['entity_type' => 'checkouts', 'entity_id' => (string) $checkout['checkout_id'], 'action' => 'customer_checkout_created']);
         $this->assertDatabaseHas('audit_logs', ['entity_type' => 'orders', 'entity_id' => (string) $orderA['order_id'], 'action' => 'customer_order_placed']);
+    }
+
+    public function test_committed_checkout_returns_minimal_order_ids_when_response_enrichment_fails(): void
+    {
+        $buyer = $this->createUser('fallback');
+        $restaurantId = $this->createOpenRestaurant('Fallback Kitchen');
+        $menuItemId = $this->createMenuItem($restaurantId, 'Chicken Adobo', '180.00');
+        $idempotencyKey = 'idem-fallback-'.random_int(10000, 99999);
+
+        $this->mock(CustomerOrderService::class, function ($mock): void {
+            $mock->shouldReceive('getOrderDetail')
+                ->once()
+                ->andThrow(new \RuntimeException('Simulated order detail enrichment failure.'));
+        });
+        Log::shouldReceive('error')
+            ->once()
+            ->withArgs(fn (string $message, array $context): bool => (
+                $message === 'Checkout response enrichment failed after commit.'
+                && isset($context['checkout_id'], $context['customer_id'])
+            ));
+
+        $response = $this->actingAs($buyer)->postJson('/api/customer/checkout', [
+            'payment_method' => 'cod',
+            'idempotency_key' => $idempotencyKey,
+            'groups' => [[
+                'restaurant_id' => $restaurantId,
+                'fulfillment' => 'pickup',
+                'items' => [['menu_item_id' => $menuItemId, 'quantity' => 1]],
+            ]],
+        ])->assertStatus(201);
+
+        $checkout = $response->json('data.checkout');
+        $this->assertSame($idempotencyKey, $checkout['idempotency_key']);
+        $this->assertCount(1, $checkout['orders']);
+        $orderId = $checkout['orders'][0]['order_id'];
+        $this->assertDatabaseHas('checkouts', [
+            'checkout_id' => $checkout['checkout_id'],
+            'idempotency_key' => $idempotencyKey,
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'order_id' => $orderId,
+            'checkout_id' => $checkout['checkout_id'],
+        ]);
     }
 
     public function test_all_or_nothing_rejections_and_validation_rules(): void
