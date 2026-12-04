@@ -110,6 +110,7 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     const guard = refreshGuardRef.current;
+    guard.mount();
     return () => {
       guard.unmount();
     };

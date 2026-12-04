@@ -349,6 +349,19 @@ test('unmount while refresh is pending ignores late response', async () => {
   assert.equal(harness.getState().deliveryPin, null);
 });
 
+test('refresh guard accepts a new effect setup after a StrictMode cleanup cycle', () => {
+  const guard = createOrderDetailRefreshGuard();
+  const firstSequence = guard.beginOrderContext('3');
+  assert.equal(guard.isCurrent(firstSequence, '3'), true);
+
+  guard.unmount();
+  assert.equal(guard.isCurrent(firstSequence, '3'), false);
+
+  guard.mount();
+  const nextSequence = guard.beginOrderContext('3');
+  assert.equal(guard.isCurrent(nextSequence, '3'), true);
+});
+
 test('normal refresh updates a valid non-terminal order', async () => {
   const harness = createRefreshHarness({
     id: 107,

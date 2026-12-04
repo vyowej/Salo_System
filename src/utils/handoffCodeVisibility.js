@@ -70,6 +70,9 @@ export function createOrderDetailRefreshGuard() {
   let activeOrderId = null;
 
   return {
+    mount() {
+      mounted = true;
+    },
     beginOrderContext(routeKey) {
       seq += 1;
       activeRouteKey = routeKey !== undefined && routeKey !== null ? String(routeKey) : null;
