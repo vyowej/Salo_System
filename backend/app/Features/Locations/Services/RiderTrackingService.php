@@ -17,6 +17,32 @@ class RiderTrackingService
         private readonly ?RiderService $riderService = null,
     ) {}
 
+    public static function maxFutureSkewSeconds(): int
+    {
+        return max(0, (int) config('salo.routing.gps_max_future_skew_seconds', 60));
+    }
+
+    public static function normalizeAndValidateRecordedAt(?string $rawRecordedAt, ?CarbonImmutable $now = null): CarbonImmutable
+    {
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $serverNow = ($now ?? CarbonImmutable::now($tz))->setTimezone($tz);
+
+        if ($rawRecordedAt === null || trim($rawRecordedAt) === '') {
+            return $serverNow;
+        }
+
+        $parsed = CarbonImmutable::parse($rawRecordedAt)->setTimezone($tz);
+        $skewSeconds = self::maxFutureSkewSeconds();
+        if ($parsed->greaterThan($serverNow->addSeconds($skewSeconds))) {
+            throw ValidationException::withMessages([
+                'recorded_at' => ["The recorded_at timestamp cannot be more than {$skewSeconds} seconds in the future."],
+            ]);
+        }
+
+        // Clamp minor positive clock skew to server time so future timestamps cannot inflate freshness.
+        return $parsed->greaterThan($serverNow) ? $serverNow : $parsed;
+    }
+
     /**
      * Record an actual device GPS update from an authenticated rider.
      *
@@ -38,9 +64,9 @@ class RiderTrackingService
             }
         }
 
-        $recordedAt = ! empty($data['recorded_at'])
-            ? CarbonImmutable::parse((string) $data['recorded_at'])
-            : CarbonImmutable::now();
+        $recordedAt = self::normalizeAndValidateRecordedAt(
+            ! empty($data['recorded_at']) ? (string) $data['recorded_at'] : null
+        );
 
         $outOfOrderResult = $this->findOutOfOrderResult((int) $rider->rider_id, $recordedAt);
         if ($outOfOrderResult !== null) {
@@ -232,8 +258,11 @@ class RiderTrackingService
             return null;
         }
 
-        $recordedAt = CarbonImmutable::parse((string) $latestGps->recorded_at);
-        $ageSeconds = $recordedAt->diffInSeconds(CarbonImmutable::now());
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $now = CarbonImmutable::now($tz);
+        $recordedAt = CarbonImmutable::parse((string) $latestGps->recorded_at, $tz);
+        $isFuture = $recordedAt->greaterThan($now);
+        $ageSeconds = $isFuture ? 0 : (int) $recordedAt->diffInSeconds($now);
 
         return [
             'latitude' => (float) $latestGps->latitude,
@@ -241,7 +270,7 @@ class RiderTrackingService
             'accuracy_meters' => $latestGps->accuracy_meters !== null ? (float) $latestGps->accuracy_meters : null,
             'recorded_at' => $recordedAt->toIso8601String(),
             'age_seconds' => $ageSeconds,
-            'is_stale' => $ageSeconds > self::STALE_THRESHOLD_SECONDS,
+            'is_stale' => $isFuture || $ageSeconds > self::STALE_THRESHOLD_SECONDS,
         ];
     }
 

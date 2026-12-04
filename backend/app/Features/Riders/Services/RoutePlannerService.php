@@ -199,7 +199,7 @@ class RoutePlannerService
         $origin = null;
         if ($latestLocation && $latestLocation->recorded_at !== null) {
             $recordedAt = CarbonImmutable::parse((string) $latestLocation->recorded_at, 'Asia/Manila');
-            if ($recordedAt->greaterThanOrEqualTo($now->subSeconds($freshnessSeconds))) {
+            if ($recordedAt->greaterThanOrEqualTo($now->subSeconds($freshnessSeconds)) && $recordedAt->lessThanOrEqualTo($now)) {
                 $originGpsStale = false;
                 $origin = [
                     'latitude' => (float) $latestLocation->latitude,

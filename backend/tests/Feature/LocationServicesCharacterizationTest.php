@@ -337,4 +337,102 @@ class LocationServicesCharacterizationTest extends TestCase
             ['province' => 'Misamis Oriental', 'city' => 'Cagayan de Oro City', 'barangay' => 'Lapasan'],
         ]);
     }
+
+    public function test_future_dated_gps_timestamps_are_rejected_and_minor_skew_is_clamped_to_server_time(): void
+    {
+        $riderUser = $this->makeUser('customer');
+        $customer = $this->makeUser('customer');
+        $restaurantId = $this->createRestaurantForOwner($this->makeUser('customer'));
+        $cityId = DB::table('cities')->where('city_name', 'Cagayan de Oro City')->value('city_id');
+        $riderId = (int) DB::table('riders')->insertGetId([
+            'user_id' => $riderUser->user_id,
+            'vehicle_type' => 'bicycle',
+            'emergency_contact_name' => 'Contact',
+            'emergency_contact_relationship' => 'parent',
+            'emergency_contact_phone' => '09170000099',
+            'base_city_id' => $cityId,
+            'rider_status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $checkoutId = (int) DB::table('checkouts')->insertGetId([
+            'customer_id' => $customer->user_id,
+            'idempotency_key' => 'CHK-FUT-' . random_int(100000, 999999),
+            'total_amount' => 150.00,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderId = (int) DB::table('orders')->insertGetId([
+            'checkout_id' => $checkoutId,
+            'restaurant_id' => $restaurantId,
+            'customer_id' => $customer->user_id,
+            'restaurant_name' => 'LocSvc Kitchen',
+            'customer_name' => 'Customer Tester',
+            'order_reference' => 'ORD-FUT-' . random_int(100000, 999999),
+            'order_type' => 'delivery',
+            'order_status' => 'out_for_delivery',
+            'delivery_address_text' => 'Carmen, CDO',
+            'delivery_recipient_name' => 'Customer',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $deliveryId = (int) DB::table('deliveries')->insertGetId([
+            'order_id' => $orderId,
+            'rider_id' => $riderId,
+            'delivery_status' => 'in_transit',
+            'assigned_at' => now(),
+            'accepted_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // 1. Beyond 60s future tolerance is rejected via HTTP (422)
+        $this->actingAs($riderUser)->postJson('/api/rider/location', [
+            'delivery_id' => $deliveryId,
+            'latitude' => 8.4811,
+            'longitude' => 124.6369,
+            'recorded_at' => now()->addSeconds(180)->toIso8601String(),
+        ])->assertStatus(422)->assertJsonValidationErrors(['recorded_at']);
+
+        // 2. Beyond 60s future tolerance is also rejected when calling RiderTrackingService directly
+        $tracking = app(RiderTrackingService::class);
+        try {
+            $tracking->recordLocation($riderUser, [
+                'delivery_id' => $deliveryId,
+                'latitude' => 8.4811,
+                'longitude' => 124.6369,
+                'recorded_at' => now()->addSeconds(180)->toIso8601String(),
+            ]);
+            $this->fail('Expected ValidationException for future-dated recorded_at.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('recorded_at', $e->errors());
+        }
+
+        // 3. Within 60s clock-skew tolerance (+20s) is accepted and clamped to server time (never stored in the future)
+        $beforeServer = \Carbon\CarbonImmutable::now(config('app.timezone', 'Asia/Manila'));
+        $skewed = $tracking->recordLocation($riderUser, [
+            'delivery_id' => $deliveryId,
+            'latitude' => 8.4812,
+            'longitude' => 124.6370,
+            'recorded_at' => now()->addSeconds(20)->toIso8601String(),
+        ]);
+        $afterServer = \Carbon\CarbonImmutable::now(config('app.timezone', 'Asia/Manila'));
+        $this->assertTrue($skewed['recorded']);
+        $storedAt = \Carbon\CarbonImmutable::parse((string) $skewed['recorded_at']);
+        $this->assertTrue($storedAt->lessThanOrEqualTo($afterServer));
+        $this->assertTrue($storedAt->greaterThanOrEqualTo($beforeServer->subSecond()));
+
+        // 4. Stale GPS row (even if a legacy future row existed) is never reported as fresh
+        DB::table('rider_locations')->where('rider_id', $riderId)->delete();
+        DB::table('rider_locations')->insert([
+            'rider_id' => $riderId,
+            'delivery_id' => $deliveryId,
+            'latitude' => 8.4813,
+            'longitude' => 124.6371,
+            'recorded_at' => now()->addMinutes(10)->toDateTimeString(),
+            'created_at' => now(),
+        ]);
+        $custView = $tracking->getOrderTracking($orderId, $customer, isAdmin: false);
+        $this->assertTrue($custView['rider_location']['is_stale']);
+    }
 }
