@@ -85,6 +85,8 @@ class BranchPermitsApplicationFlowTest extends TestCase
             'city' => 'Quezon City',
             'barangay' => 'Diliman',
             'street' => '45 Maginhawa St',
+            'latitude' => 6.9214,
+            'longitude' => 122.0790,
             'postal_code' => '1101',
             'delivery_radius' => 5.0,
             'offers_delivery' => true,
@@ -114,6 +116,8 @@ class BranchPermitsApplicationFlowTest extends TestCase
             'city' => 'Makati',
             'barangay' => 'Bel-Air',
             'street' => '100 Ayala Ave',
+            'latitude' => 6.9214,
+            'longitude' => 122.0790,
         ], $extra);
     }
 
@@ -625,6 +629,8 @@ class BranchPermitsApplicationFlowTest extends TestCase
             'province' => 'Metro Manila',
             'region' => 'NCR',
             'postal_code' => '1223',
+            'latitude' => 6.9214,
+            'longitude' => 122.0790,
             'contact_phone' => '09179998888',
             'offers_delivery' => true,
             'offers_pickup' => true,

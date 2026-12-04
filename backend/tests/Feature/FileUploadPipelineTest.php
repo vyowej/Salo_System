@@ -79,6 +79,8 @@ class FileUploadPipelineTest extends TestCase
             'city' => 'Quezon City',
             'barangay' => 'Diliman',
             'street' => '123 Test St',
+            'latitude' => 6.9214,
+            'longitude' => 122.0790,
             'offers_delivery' => true,
             'offers_pickup' => true,
             'offers_dine_in' => true,

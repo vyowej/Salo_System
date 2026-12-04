@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Features\Connect\Jobs\CheckOrderUnreachableCancellationJob;
 use App\Features\Connect\Jobs\ResolveCallTimeoutJob;
 use App\Features\Connect\Services\OrderConnectService;
+use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -136,7 +137,14 @@ class SaloConnectCallingTest extends TestCase
 
         $this->actingAs($rider)->patchJson('/api/rider/availability', ['status' => 'online'])->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertOk();
+        $this->actingAs($rider)->postJson('/api/rider/route/stops/1/arrive', [
+            'expected_route_version' => 1,
+        ])->assertOk();
+        $this->actingAs($rider)->postJson('/api/rider/route/stops/1/pickup', [
+            'order_id' => $orderId,
+            'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
+            'expected_route_version' => 1,
+        ])->assertOk();
 
         return [$restaurantId, $orderId, $paymentId];
     }
@@ -228,7 +236,10 @@ class SaloConnectCallingTest extends TestCase
         $this->assertSame(0, (int) DB::table('orders')->where('order_id', $orderId)->value('call_attempts'));
 
         // Deliver via /rider/orders/{id}/deliver succeeds
-        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/deliver", ['collected_amount' => 229.00])
+        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/deliver", [
+            'collected_amount' => 229.00,
+            'expected_route_version' => 2,
+        ])
             ->assertOk()
             ->assertJsonPath('data.delivery.order_status', 'delivered');
     }

@@ -88,6 +88,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
             'city' => 'Quezon City',
             'barangay' => 'Diliman',
             'street' => '45 Maginhawa St',
+            'latitude' => 6.9214,
+            'longitude' => 122.0790,
             'postal_code' => '1101',
             'delivery_radius' => 5.0,
             'offers_delivery' => true,
@@ -227,6 +229,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
             'city' => 'Quezon City',
             'barangay' => 'Diliman',
             'street' => '10 Katipunan Ave',
+            'latitude' => 6.9214,
+            'longitude' => 122.0790,
             'offers_delivery' => true,
             'offers_pickup' => true,
             'offers_dine_in' => true,
@@ -259,6 +263,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
                 'province' => 'Metro Manila',
                 'city' => 'Quezon City',
                 'barangay' => 'Loyola Heights',
+                'latitude' => 6.9214,
+                'longitude' => 122.0790,
             ]],
             'documents' => $docs(),
         ]), ['Accept' => 'application/json'])
@@ -273,6 +279,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
                 'province' => 'Metro Manila',
                 'city' => 'Quezon City',
                 'barangay' => 'Diliman',
+                'latitude' => 6.9214,
+                'longitude' => 122.0790,
             ];
         }
         $this->actingAs($owner)->post('/api/restaurant/applications', array_merge($basePayload, [
@@ -294,6 +302,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
                 'city' => '',
                 'barangay' => 'Diliman',
                 'postal_code' => '12A',
+                'latitude' => 6.9214,
+                'longitude' => 122.0790,
             ]],
             'documents' => $docs(),
         ]), ['Accept' => 'application/json'])
@@ -313,8 +323,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
                     'barangay' => 'Diliman',
                     'street' => 'North Ave',
                     'postal_code' => '1100',
-                    'latitude' => 14.6565,
-                    'longitude' => 121.0305,
+                    'latitude' => 6.9214,
+                    'longitude' => 122.0790,
                 ],
                 [
                     'branch_name' => 'Loyola Heights Branch',
@@ -322,6 +332,8 @@ class RestaurantApplicationWorkflowTest extends TestCase
                     'city' => 'Quezon City',
                     'barangay' => 'Loyola Heights',
                     'street' => 'Esteban Abada St',
+                    'latitude' => 6.9214,
+                    'longitude' => 122.0790,
                 ],
             ],
             'documents' => $docs(),

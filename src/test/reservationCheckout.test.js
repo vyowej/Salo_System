@@ -124,7 +124,7 @@ test('ReservationModal and ReservationsPage render unified checkout breakdown an
   assert.match(modalSource, /SALO Booking Fee \(Platform\)/);
   assert.match(modalSource, /Restaurant Table Deposit/);
   assert.match(modalSource, /Online Bank Checkout Unavailable/);
-  assert.match(pageSource, /Unified Reservation Checkout/);
+  assert.match(modalSource, /Unified Reservation Checkout Summary/);
   assert.match(pageSource, /initiateReservationCheckout/);
   assert.match(pageSource, /Online Bank Checkout Unavailable/);
   assert.match(pageSource, /Legacy Deposit Payment & Refund Status \(only when NOT using unified checkout\)/);
