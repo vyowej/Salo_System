@@ -172,7 +172,9 @@ test('OwnerOrdersPage and customer order pages are wired to real statuses and re
 
   assert.ok(ordersSrc.includes('rejectionReason'));
   assert.ok(ordersSrc.includes('formatOrderStatusText'));
-  assert.ok(ordersSrc.includes('buildOrderTimelineSteps'));
+  assert.ok(ordersSrc.includes('formatPaymentStatusLabel'));
+  assert.ok(ordersSrc.includes('sub.status'));
+  assert.ok(ordersSrc.includes('/customer/orders/${order.id}'));
   assert.ok(orderDetailSrc.includes('rejectionReason'));
   assert.ok(orderDetailSrc.includes('formatOrderStatusText'));
   assert.ok(orderDetailSrc.includes('buildOrderTimelineSteps'));
