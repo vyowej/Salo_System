@@ -63,3 +63,30 @@ The local `salo_db` schema uses `backend/database/migrations/2026_11_30_000012_a
 - Rollback: the migration's `down()` drops the new tables and `reservations.table_combination_id`. Any combinations or table assignments created after deployment would be lost if rolled back; take a fresh backup before any rollback.
 - Pre-migration backup: `C:\xampp\salo-audit-backups\salo_db_before_table_combinations_2026-12-07_190226.sql`.
 - Verification: the migration is `Ran` in `salo_db`; all three new tables and the reservation FK are present. Owner reservation list/calendar, table list, and table-combination endpoints returned HTTP 200. No migration was run against `salo_test`.
+
+## 6. Reservation Duration Settings and Availability Schema
+
+The owner reservation settings endpoint referenced `restaurants.reservation_duration_tiers`, which was absent in `salo_db` and caused `PATCH /api/restaurant/settings` to return HTTP 500. With explicit approval, only `backend/database/migrations/2026_11_30_000011_add_duration_tiers_and_turnover_to_reservations.php` was applied to `salo_db` on 2026-12-07. No other pending migration was run.
+
+- Adds nullable JSON `restaurants.reservation_duration_tiers`, `restaurants.reservation_turnover_buffer_minutes` (unsigned small integer, default 15), nullable `reservations.duration_minutes`, and `reservations.turnover_buffer_minutes` (unsigned small integer, default 0). No relationships are added.
+- Data impact: the migration does not backfill or delete rows. There were no reservation rows, and Daily Grind's duration tiers remain `NULL`; its turnover buffer is 15. The existing reservation flags and other captured settings were restored after the UI test.
+- Backup: `C:\xampp\salo-audit-backups\salo_db_before_reservation_duration_2026-12-07_191855.sql` (305,340 bytes; SHA-256 `64311090E1EF14B122B403E3EB2390059643CCB71B8B5A7F3ED8C58D114990E8`).
+- Rollback: `down()` drops all four columns. Any duration-tier configuration or per-reservation duration/turnover values written after deployment would be lost.
+- Verification: migration status is `Ran` in `salo_db`; all four columns exist. The settings UI save returned HTTP 200.
+
+### Unified Reservation Checkout Migration
+
+With separate approval, only `backend/database/migrations/2026_11_30_000010_add_unified_checkout_to_reservations.php` was applied to `salo_db` on 2026-12-07.
+
+- Adds nullable `reservations.checkout_id` with an indexed FK to `checkouts.checkout_id` (`ON DELETE SET NULL`), decimal `booking_fee_amount`, `preorder_amount`, and `checkout_total_amount` columns (default 0), nullable indexed `hold_expires_at`, and nullable JSON `pricing_snapshot`.
+- Extends `payment_allocations.allocation_type` with `reservation_booking_fee` and `reservation_booking_fee_refund`.
+- Data impact: the migration does not backfill or delete rows. At application time there were 0 reservation rows and 27 `payment_allocations` rows, all `order_payment`; no existing allocation values were changed.
+- Backup: `C:\xampp\salo-audit-backups\salo_db_before_unified_reservations_2026-12-07_192704.sql` (313,719 bytes; SHA-256 `237DF1DB72BDC42C4203ECBA9A66C8E3C87CE9859B165D0F3ECD6E7884A2407E`).
+- Rollback drops the added reservation columns/index/FK and reverts the allocation enum. Any booking/pricing data or new allocation types written after deployment would be lost or incompatible with the reverted enum.
+- Verification: migration status is `Ran` in `salo_db`; all added columns exist. A customer reservation was created and persisted with a table-combination assignment. The owner UI displayed it and its combination; using Change Table to save the same combination returned HTTP 200.
+
+### Known Table-Combination Availability Mismatch
+
+- For a 3-person booking that fits the active 4-seat combination but not either individual 2-seat table, the month/day availability APIs returned HTTP 200 and 45 available slots, but each slot reported `available_table_count: 0`. The customer UI consequently displayed “Open for booking 0 tables.”
+- `GET /api/restaurants/3/reservation-availability/tables` returned HTTP 200 with `bookable: false`, `reason_code: NO_FIT`, and no tables. Despite that mismatch, `POST /api/customer/reservations` returned HTTP 201 and assigned the configured combination (table IDs 10 and 11).
+- The availability summary counts combinations when calculating `available`, while its `available_table_count` counts only individual tables; the slot-table overview filters individual tables without considering combinations. This needs a focused fix so customer availability accurately represents combination bookings.
