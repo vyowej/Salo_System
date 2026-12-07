@@ -188,7 +188,7 @@ export default function AddBranchModal({ open, onClose, onCreated }) {
               <p className="salo-add-branch-pin-meta">
                 {form.mapPinned && form.latitude != null && form.longitude != null
                   ? `Pin set at ${Number(form.latitude).toFixed(6)}° N, ${Number(form.longitude).toFixed(6)}° E`
-                  : 'Optional: drop a map pin for rider dispatch.'}
+                  : 'Required: drop a map pin to locate this branch for rider dispatch.'}
               </p>
               {pinError && <ErrorMessage>{pinError}</ErrorMessage>}
             </div>

@@ -44,6 +44,7 @@ use App\Features\Reservations\Controllers\OwnerTableController;
 use App\Features\Reservations\Controllers\ReservationAvailabilityController;
 use App\Features\Restaurants\Controllers\CustomerFavoriteController;
 use App\Features\Riders\Controllers\RiderRouteController;
+use App\Features\Restaurants\Controllers\OwnerActivityController;
 use App\Features\Restaurants\Controllers\OwnerBranchController;
 use App\Features\Restaurants\Controllers\OwnerInventoryController;
 use App\Features\Restaurants\Controllers\OwnerMenuController;
@@ -355,6 +356,7 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::patch('/promos/{id}', [OwnerPromoController::class, 'update'])->whereNumber('id');
 
         Route::get('/reports/sales', [OwnerReportsController::class, 'sales']);
+        Route::get('/activity-logs', [OwnerActivityController::class, 'index']);
 
         Route::get('/tables', [OwnerTableController::class, 'index']);
         Route::post('/tables', [OwnerTableController::class, 'store'])->middleware('throttle:60,1');

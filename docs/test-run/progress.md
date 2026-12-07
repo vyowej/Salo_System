@@ -92,3 +92,471 @@ This section supersedes the pending items above with the completed browser check
 - New test order: order ID 3, checkout ID 3, reference `SALO-ORD-20261203-8773`, customer `cass`, Daily Grind Café, one Spanish Latte, COD, total ₱164.00. The same order was returned by retry; no fourth order was created.
 - No new accounts were created during this continuation. Seeded account `qa_audit_20261203` and orders 1 and 2 remain untouched.
 - Owner onboarding persistence caveat: a prior post-migration navigation run observed the onboarding overlay again on a later owner page after dismissal. This was not consistently reproducible in the final dashboard reload check; persistence remains unresolved.
+
+### Step 3 post-fix verification (2026-12-04)
+
+- Order detail recheck: `GET /api/customer/orders/3` returned HTTP 200 with `success=true` and order 3. After the page finished loading, `/customer/orders/3` rendered Live Order Tracking, Daily Grind Cafe, and the Spanish Latte line item; `Loading order details...` was absent. The StrictMode guard lifecycle test passed.
+- Cart isolation recheck: in one browser context, Cass's Spanish Latte cart was stored under user 8, Ivan saw an empty cart after switching accounts, and Cass's item was restored on return. After verification, the five test-created user 8 cart keys were removed and the customer cart showed 0 items. The test-created owner skip key was also removed; the pre-existing rider onboarding key was preserved.
+- Logout/onboarding: owner logout opened the shared confirmation above onboarding (confirmation z-index 420; onboarding z-index 401). Owner "Maybe later" remained dismissed after reload/navigation. Rider logout was usable after dismissing the rider's separate offline notice; the logout confirmation opened above onboarding. Customer logout confirmation also opened and cancelled successfully.
+- Rider availability: while `ivler` was offline, a dashboard reload made zero requests to `/api/rider/deliveries/available`.
+- Encoding repair: backup `C:\xampp\salo-audit-backups\salo_db_before_step3_fixes_2026-12-04.sql` was taken before targeted repair. Ten double-encoded cells were corrected: restaurant 3 name/registered name, restaurant 5 reservation notes, category 4 name, orders 1-3 restaurant names, and notifications 1-3 bodies. Seed SQL now sets `utf8mb4`; import instructions use `--default-character-set=utf8mb4`. No schema changes were made.
+- Test run: `php artisan test` reported 509/531 passing and 22 unrelated failures (16 application workflow cases returned 422 instead of expected 201; six SALO Connect cases returned 409 instead of expected 200). `npm test` reported 272/273 passing; the remaining existing reservation checkout assertion expects "Unified Reservation Checkout". Focused frontend regressions passed 15/15; `php artisan test --filter CheckoutOrderTest` passed 12 tests/136 assertions. `npm run lint` and `npm run build` passed.
+- No new production orders or accounts were created. Existing orders 1-3 and `qa_audit_20261203` remain untouched. Commit `bdbc4f2` contains only the approved items 2-7 fixes and was pushed to `main`; this progress entry and the handoff-code changes remain uncommitted.
+
+#### Encoding repair values from backup and live DB
+
+| Row | Before | After |
+|---|---|---|
+| `restaurants` 3 `restaurant_name` | `Daily Grind CafÃ©` | `Daily Grind Café` |
+| `restaurants` 3 `registered_name` | `Daily Grind CafÃ© & Roastery` | `Daily Grind Café & Roastery` |
+| `restaurants` 5 `reservation_notes` | `Group seafood boil tables require a â‚±300 deposit applied to your final bill.` | `Group seafood boil tables require a ₱300 deposit applied to your final bill.` |
+| `restaurant_categories` 4 `category_name` | `CafÃ© & Coffee` | `Café & Coffee` |
+| `orders` 1-3 `restaurant_name` | `Daily Grind CafÃ©` | `Daily Grind Café` |
+| `notifications` 1 | `Cassidy placed a delivery order (SALO-ORD-20261203-8285) at Daily Grind CafÃ©.` | `Cassidy placed a delivery order (SALO-ORD-20261203-8285) at Daily Grind Café.` |
+| `notifications` 2 | `Cassidy placed a delivery order (SALO-ORD-20261203-6761) at Daily Grind CafÃ©.` | `Cassidy placed a delivery order (SALO-ORD-20261203-6761) at Daily Grind Café.` |
+| `notifications` 3 | `Cassidy placed a delivery order (SALO-ORD-20261203-8773) at Daily Grind CafÃ©.` | `Cassidy placed a delivery order (SALO-ORD-20261203-8773) at Daily Grind Café.` |
+
+## System Test, Batch A continuation (2026-12-04)
+
+No application code was changed. Testing used fresh Playwright browser contexts for each role with the shared demo password. Existing orders 1-3 were not modified.
+
+### Delivery chain: order 4
+
+| Time / actor | UI action and visible state | HTTP result | Persisted state |
+|---|---|---|---|
+| Cass | Placed one Spanish Latte from Daily Grind for delivery to saved Home address, COD. Confirmation displayed the order. | Checkout returned HTTP 201. | Created order 4, checkout 4, payment 4; subtotal 115, fee 49, total 164. |
+| Vonny | Accepted order 4, then set Preparing, then Ready. Each action required the confirmation dialog. | Each owner transition returned HTTP 200. | Order moved pending -> accepted -> preparing -> ready; `ready_at` was set. |
+| Isaac | The initial offline dashboard made an available-deliveries request while offline. After going online, the dashboard showed order 4, 0.8 km away, Collect COD 164. | Offline `GET /api/rider/deliveries/available?page=1&per_page=15` returned HTTP 403 with `Forbidden: go online to view available deliveries.` Online `PATCH /api/rider/availability` returned HTTP 200; available-deliveries GET returned HTTP 200. | Rider availability became online in Zamboanga City. |
+| Isaac | Accepted order 4. Active delivery displayed the pickup/drop-off stops, total 164, COD 164, and GPS-stale warning. | `POST /api/rider/deliveries/4/accept` returned HTTP 200. | Delivery 1 assigned to rider 1; status accepted; batch 1 created. |
+| Isaac | Marked arrival at Daily Grind; UI instructed rider to ask staff for the 4-digit pickup code. Entered code 3423 obtained from Vonny's owner order UI. | `POST /api/rider/route/stops/1/arrive` and `POST /api/rider/route/stops/1/pickup` returned HTTP 200. | Pickup stop completed; order advanced to out_for_delivery; delivery became picked_up. |
+| Isaac | Marked arrival at Cass's drop-off, entered customer PIN 4140 shown on Cass's order detail, then checked the exact-COD confirmation and completed delivery. | `POST /api/rider/route/stops/2/arrive`, `POST /api/rider/orders/4/verify-pin`, and `POST /api/rider/deliveries/4/delivered` returned HTTP 200. | Order/delivery became delivered; COD payment became paid; `cod_amount_collected=164.00`, `cod_collected_at` and `paid_at` were set; remittance status is pending. POD recipient was Cassidy Himodo; no photo was uploaded. |
+
+### Cross-role final-state verification
+
+- Cass's `/customer/orders/4` detail showed Delivered, rider Isaac, the 164 COD total, payment Paid, and the delivery timeline. The page still showed `Loading order details...` at 2.5 seconds, but rendered the order and delivery PIN after about 4.5 seconds. `GET /api/customer/orders/4`, `/tracking`, and `/reviews` returned HTTP 200. The detail API body showed order 4 and payment 4 paid for 164.
+- Vonny's direct `/owner/orders` page listed order 4 as Delivered. `GET /api/restaurant/orders?page=1&per_page=15&restaurant_id=3` returned HTTP 200 with order 4 delivered and payment paid. The owner UI also showed the existing onboarding overlay after navigation in this fresh context; order row was visible beneath it.
+- Isaac's rider dashboard showed Online, 1 completed today, no active delivery and no available deliveries. Rider dashboard API returned HTTP 200. The GPS warning remained visible while the browser had no GPS permission/location.
+- Cassy's `/admin/orders` listed order 4 delivered, paid COD, total 164. `GET /api/admin/orders?page=1&per_page=15&direction=desc` and `/api/admin/dashboard` returned HTTP 200. Admin dashboard metrics showed one completed order and one online rider.
+- Read-only DB query confirmed `orders.order_id=4` is delivered, total 164.00, and `deliveries.delivery_id=1` is delivered, rider 1, COD collected 164.00, remittance pending. No separate cash-record row was inspected; COD collection is confirmed in the delivery row and API response.
+- Final unread-notification counts were Cass 7, Vonny 5, Isaac 0, and Cassy 0. These are aggregate unread counts; individual notification contents for each intermediate transition were not re-opened.
+
+### Current test data created in Batch A
+
+- Order 4 / checkout 4 / payment 4: reference `SALO-ORD-20261204-8728`, Cass -> Daily Grind, Spanish Latte, delivery COD, total 164.00. Now delivered and paid.
+- Delivery 1 / route batch 1: rider Isaac; COD collected 164.00; remittance pending.
+- Existing orders 1-3 and account `qa_audit_20261203` remain untouched. No new accounts were created.
+
+### Not yet tested in Batch A
+
+Pickup chain; restaurant rejection; customer cancellation before/after acceptance; three-restaurant checkout; rider race/active-delivery/offline-mid-delivery/wrong-COD/own-order cases; additional delivery-distance comparisons; admin fee change during checkout; outside-Zamboanga address creation and service-area response; no-address, deleted-address, closed-restaurant, sold-out/changed-price, owner-self-order, empty-cart, and throttled double-submit cases. Read-only restrictions mean no restaurant/menu/configuration or existing address data will be edited to manufacture edge cases.
+
+### Batch A continuation — remaining chain and edge-case results (2026-12-04)
+
+This append supersedes the earlier “Not yet tested in Batch A” checklist above. Testing remained read-only except for orders and the temporary address created through the customer UI. No application code or existing orders 1-3 were changed. Each role used a separate browser context; seeded-account password was the shared demo password.
+
+#### Order lifecycle, cancellation, multi-restaurant checkout
+
+| Scenario / actor | Screen or action observed | HTTP evidence | Resulting record |
+|---|---|---|---|
+| Pickup completion, Cass / restaurant | Order 5 was completed through the pickup flow. | Customer detail `GET /api/customer/orders/5` returned HTTP 200. The earlier transition-by-transition response codes were not retained in this continuation’s trace. | Order 5 is `completed`; COD payment is `paid`; total 115. |
+| Restaurant rejection, Cass / Vonny | Vonny rejected order 6 with reason “Test rejection: kitchen unavailable for the selected item.” Cass’s order detail displayed “Order Rejected by Restaurant” and that exact reason. | `GET /api/customer/orders/6` returned HTTP 200. | Order 6 is `rejected`; COD payment is `cancelled`; amount 164. |
+| Customer cancellation while pending, Cass | Order 7 was cancelled while pending. | `GET /api/customer/orders/7` returned HTTP 200. The transition response was not retained here. | Order 7 is `cancelled`; COD payment is `cancelled`; amount 164. |
+| Customer cancellation after acceptance, Cass | Order 8 was accepted by Daily Grind. The loaded detail page showed status `Accepted` and the timeline through Delivered, but no customer cancel action/button. No cancellation request was sent. | `GET /api/customer/orders/8` and `/tracking` returned HTTP 200; no cancellation endpoint was called. | Order 8 remains `accepted`; COD payment remains `pending`; amount 164. Whether cancellation is intentionally disallowed after acceptance needs the approved policy to confirm. |
+| Three-restaurant checkout, Cass | Daily Grind, Coastal Pot and Nori House were selected for the same destination; fee quotes were 49 each. Nori House was closed, so checkout could not proceed. | Checkout returned HTTP 422 with the closed-restaurant validation; no three-order checkout was created. | No three-restaurant checkout/order set was created. |
+| Two-restaurant checkout, Cass | Checkout across Daily Grind and Coastal Pot succeeded with different saved addresses. Daily Grind/Home fee was 49; Coastal Pot/School fee was 69. Vonny rejected the Daily Grind order; the Coastal Pot order continued independently. | Checkout succeeded; transition-level response codes for this earlier flow were not retained here. Customer detail GETs for orders 9 and 10 returned HTTP 200. | Order 9 is `rejected`, COD `cancelled`, total 164. Order 10 completed delivery and is `delivered`, COD `paid`, total 398. |
+
+#### Rider edge cases and delivery completion
+
+| Scenario / actor | Screen or action observed | HTTP evidence | Resulting record |
+|---|---|---|---|
+| Two riders race to accept order 10 | Ivler won the concurrent accept attempt; Isaac saw that another rider had claimed the delivery. | Winner accepted; losing request returned HTTP 409. The exact losing response body was not retained. | One rider assignment only; order 10 was subsequently delivered by Ivler. |
+| Rider with active delivery views other work | While Ivler had active order 10, the available-deliveries screen was blocked. | `GET /api/rider/deliveries/available` returned HTTP 403: “finish your current delivery before viewing new deliveries.” | No second delivery was accepted while order 10 was active. |
+| Rider tries to go offline mid-delivery | Ivler’s UI showed “Cannot go offline”; no availability request was sent. | No availability API call occurred for the blocked attempt. | Active delivery remained assigned. After completing order 10, Ivler was returned offline through the UI; `PATCH /api/rider/availability` returned HTTP 200 with `status: offline`. |
+| Order 10 delivery/COD | Ivler completed the pickup and customer handoff flow using pickup code 2916, customer PIN 1212, and the exact COD amount 398. | Delivery completion API returned HTTP 200. | Order 10 is delivered; payment is paid; `cod_amount_collected=398`. |
+| Rider accepts own order, Ivler | Order 12 appeared in Ivler’s available list with an Accept action, but the backend refused his attempt. | Accept returned HTTP 403: “riders cannot accept their own orders.” | Order 12 stayed `ready`, unassigned, and payment pending. Backend protection works; showing the rider their own order/action is a UX defect. |
+| Wrong COD amount | The rider screen offered an exact-amount confirmation, not an amount-entry control. No crafted API request was made. | NOT TESTED. | No test data changed. |
+
+#### Fees, coverage, addresses, cart and double-submit
+
+- Read-only fee implementation: [DeliveryFeeCalculator.php](../../backend/app/Features/Orders/Services/DeliveryFeeCalculator.php) uses straight-line Haversine distance. Defaults observed in the calculator are base fee 4,900 cents through 2 km, 1,000 cents for each additional whole kilometre (fractional excess rounds up), capped at 15,000 cents. Delivery uses the configured settings supplied to the calculator; non-delivery fulfillment has zero fee. The distance shown is rounded to one decimal, while fee tiers use the unrounded distance.
+- Observed fees: 0.8 km and 1.2 km were 49; 3.0/3.3 km observations were 69. A 3-restaurant quote showed 49 per restaurant. Order 10 had subtotal 329 + fee 69 = total 398; order 12 had subtotal 115 + fee 69 = total 184. Fee is itemized, and the observed checkout totals match subtotal plus delivery fee.
+- Admin changing the fee while checkout is open, and whether an existing order retains its original fee after a configuration change: NOT TESTED. This would require changing platform configuration, which was outside the read-only test scope.
+- Outside coverage: the location lookup exposed nationwide choices. A read-only validation for Quezon City, Metro Manila returned HTTP 200 with `supported=false` and “currently outside SALO’s active service areas.” No unsupported address was saved because address resolution may create geography rows. Checkout checks active platform and restaurant coverage.
+- No-address checkout: Vonny had no saved customer address. The delivery cart showed “Select Delivery Addresses First”; no checkout POST occurred.
+- Empty cart: Cass’s fresh customer cart showed “Your Multi-Cart is Empty”; no order was submitted.
+- Closed restaurant: three-restaurant checkout was rejected with HTTP 422 because Nori House was closed. Its listing/API simultaneously exposed `is_open=false` while `accepting_orders=true` and `not_accepting_orders=false`. Checkout enforcement works, but the exposed availability flags are contradictory and can mislead customers.
+- Menu sold-out and price-changed-after-add-to-cart cases: NOT TESTED; changing menu data was outside the read-only scope.
+- Owner self-order: Vonny attempted pickup at Daily Grind, which he owns. Checkout returned HTTP 422: “You cannot place an order from Daily Grind Café because you own or work at it.” No order was created.
+- Address deleted after ordering: Ivler created a temporary test address (address ID 14; user-address ID 7) and placed order 12. `DELETE /api/customer/addresses/7` returned HTTP 200. The saved customer address was removed, but `GET /api/customer/orders/12` returned HTTP 200 and the order still showed its delivery-address snapshot, status `ready`, COD pending, total 184. The order detail UI also rendered the snapshot.
+- Double-click/throttled checkout: Cass double-clicked pickup checkout under simulated 3G latency. Exactly one checkout POST was observed; it returned HTTP 201 and created order 13, COD 115, pending. This verifies the UI’s in-flight duplicate-submit guard. A separate replay of a second POST was not performed, so server-side idempotency under duplicated network requests remains NOT TESTED.
+
+#### Test data inventory and final scenario grading
+
+- Orders created in Batch A: 4-13. Order 4 delivered/paid COD 164; order 5 completed/paid COD 115; order 6 rejected/cancelled COD 164; order 7 cancelled/cancelled COD 164; order 8 accepted/pending COD 164; order 9 rejected/cancelled COD 164; order 10 delivered/paid COD 398; order 11 ready/unassigned/pending COD 164; order 12 ready/unassigned/pending COD 184; order 13 pending pickup/pending COD 115.
+- Test delivery records: order 4 was delivered by Isaac with COD 164; order 10 was delivered by Ivler with COD 398. Order 11 and 12 remain ready and unassigned. No accounts were created. Existing orders 1-3 and `qa_audit_20261203` were not touched.
+- Temporary Ivler address ID 14 / user-address ID 7 was created through the UI and then removed from his saved-address list. Its snapshot remains attached to order 12.
+
+| Scenario | Grade | Evidence / limitation |
+|---|---|---|
+| Delivery chain, including COD and rider completion | PASS | Order 4 full chain documented above; order 10 also delivered and paid exact COD. |
+| Per-transition visibility for Cass, Vonny, Isaac and admin Cassy | PARTIAL | Order 4 has cross-role final-state checks, but not a retained screen/notification snapshot for every role after every transition. Orders 5-13 likewise have final API states and selected actor screens, not a complete four-role transition matrix. |
+| Pickup completion | PASS | Order 5 completed and payment paid; final customer detail API returned 200. |
+| Restaurant rejection, reason and COD cancellation | PASS | Cass’s order 6 page displayed the reason; API detail 200 and payment cancelled. |
+| Customer cancellation while pending | PASS | Order 7 ended cancelled with COD payment cancelled. |
+| Customer cancellation after acceptance | PARTIAL | Order 8 remained accepted and the detail UI offered no cancel action; no cancellation request sent and policy intent is unconfirmed. |
+| Multi-restaurant checkout and independent rejection | PARTIAL | Two-restaurant checkout succeeded and orders diverged correctly; three-restaurant checkout was blocked by closed Nori House. |
+| Rider simultaneous acceptance | PASS | One winner, one HTTP 409 loser; no duplicate assignment observed. |
+| Active rider / offline-mid-delivery restrictions | PASS | Active rider’s available list returned 403; Go Offline was blocked during delivery. |
+| Rider accepting own order | PARTIAL | API correctly returned 403; own order still appeared with an Accept action. |
+| Wrong COD amount | NOT TESTED | UI has no amount-entry control; no direct API manipulation attempted. |
+| Distance-based delivery fees and fee totals | PASS | Multiple distances and fee/item-total arithmetic matched observations. |
+| Admin fee change during checkout / old fee preservation | NOT TESTED | Would require a platform configuration mutation. |
+| Outside-city address and service coverage | PARTIAL | API validation rejected Quezon City; no unsupported saved address was created. |
+| No address / deleted address / empty cart | PASS | No-address checkout blocked; deleted address did not erase order snapshot; empty cart had no items. |
+| Closed restaurant at checkout | PARTIAL | Checkout returned 422, but listing availability flags contradicted the closed state. |
+| Sold-out or changed-price cart item | NOT TESTED | Requires changing menu data. |
+| Owner ordering from own restaurant | PASS | Checkout returned 422; no order created. |
+| Double-click checkout | PASS | One POST and one order 13 under simulated latency; duplicate network replay not tested. |
+
+#### Findings and limits
+
+- **Medium (1):** Restaurant availability contract is inconsistent for Nori House: `is_open=false` while `accepting_orders=true`/`not_accepting_orders=false`, yet checkout returns HTTP 422 because it is closed. Reproduce by selecting the closed restaurant with another restaurant and submitting checkout; the customer can reach checkout, then receives the rejection.
+- **Low (1):** A rider’s own ready order appears in available deliveries with an Accept action although the accept endpoint returns HTTP 403. Reproduce with Ivler on order 12; backend prevents assignment, but the UI presents an impossible action.
+- No confirmed payment-integrity or duplicate-order defect was observed in the tested UI flows. No app code was changed.
+- Not tested: wrong-COD API tampering, admin fee mutation during checkout/old-order fee retention, menu sold-out/price-change races, unsupported address saving, and server-side duplicate-POST replay. Three-restaurant checkout could not complete because Nori House was closed.
+- The requested per-role status/timeline/notification snapshot after every individual transition was not fully captured. Exact notification contents and intermediate screens should not be inferred from aggregate unread counts or final states.
+
+### Batch A2 addendum — read-only checks completed
+
+No application code was changed. No address, order, account, menu, or fee-setting data was created or modified during this addendum.
+
+| Item | Result | Evidence |
+|---|---|---|
+| Outside-area validation: Quezon City | PARTIAL | As Ivan, `POST /api/locations/validate-service-area` returned HTTP 200 with `supported=false`, `platform_supported=false`, `matched_level=null`, `matched_area_id=null`; message: `Brgy. South Triangle, Quezon City, Metro Manila is currently outside SALO's active service areas.` |
+| Outside-area validation: Dumingag, Zamboanga del Sur | PARTIAL | As Ivan, the same endpoint returned HTTP 200 with `supported=false`, `platform_supported=false`, `matched_level=null`, `matched_area_id=null`; message: `Brgy. San Pedro, Dumingag, Zamboanga Del Sur is currently outside SALO's active service areas.` Neither address was saved. Earlier UI exploration showed the outside-area warning but left Save Address enabled. |
+| Outside address checkout / pickup | NOT TESTED | No unsupported address was saved because address creation can leave a persistent address row even when the user association is deleted. |
+| Service-area policy | PASS (code/config review) | Platform coverage matches active `platform_service_areas` at barangay/city/province level. A restaurant may additionally define city-wide or barangay-level coverage using `service_areas`; no restaurant-specific coverage rows were found for restaurants 1–5, so platform coverage governs them. The active platform area is Zamboanga City. |
+| Delivery fee quotes | PASS | Authenticated quote requests to `POST /api/customer/delivery-fee/quote` returned HTTP 200: Jojojo, saved address 11, 0.2 km => 49.00; Cass, address 9, 2.9 km => 59.00; Ivy, address 12, 3.4 km => 69.00. All had `used_fallback=false`. |
+| Fee formula | PASS (code review plus three quotes) | Haversine distance; 49.00 base covers through 2 km; each additional whole kilometre adds 10.00 (round up); maximum 150.00. Non-delivery is zero-fee; missing coordinates use the base fee. The three quotes matched this calculation. |
+| Accepted-order cancellation | PASS (policy response observed) | As Cass, `POST /api/customer/orders/8/cancel` returned HTTP 409: `{"success":false,"message":"Only pending orders can be cancelled (current status: accepted)."}` Order 8 was not changed. |
+| Closed restaurant availability contradiction | PARTIAL | Previously observed for The Coastal Pot: `is_open=false`, `accepting_orders=true`, `not_accepting_orders=false`, `temporarily_unavailable=false`, `closure_reason=null`, while Monday hours had `is_closed=true`. Batch A checkout against a closed restaurant returned HTTP 422; prior code review found checkout checks both accepting state and computed open state. |
+| Three-restaurant checkout, same/different address allocation, rejection independence | NOT TESTED | No new checkout was submitted in this addendum. |
+| Fee change during checkout / old-order fee retention | NOT TESTED | Admin fee changes persist platform settings and audit-history rows even when the effective config-default values are restored; no setting was changed. |
+| Sold-out / price-change cart races | NOT TESTED | No menu values were changed. |
+| Notifications after every order transition | NOT TESTED | No fresh lifecycle order was created; no per-role notification title/body or unread-count snapshots were captured. |
+| Leftover orders 8, 11, 12, 13 cleanup | NOT TESTED | The requested UI finish/cancel actions were not performed. Order 8 cancellation was only attempted and correctly refused with HTTP 409. No rows were deleted. |
+
+#### Batch A2 limits and test data
+
+- The direct address validation requests were sent with Ivan's authenticated browser session and CSRF token. They were validation-only; no address POST was made.
+- Three fee quotes used existing saved addresses belonging to three separate seeded customer accounts. No new test orders or accounts were created.
+- The address/UI, service-area, and fee quote checks do not prove checkout coverage enforcement or fee behavior during a live settings change.
+- Cleanup remains outstanding for orders 8, 11, 12, and 13. No database rows were deleted.
+
+### Batch A2a — authorized UI/API test-data follow-up
+
+No application code was changed. All address, checkout, cancellation, and rider-availability changes below were made through the UI or authenticated application APIs; no database rows were deleted.
+
+#### 1. Outside-Zamboanga addresses
+
+Ivan had one original saved address before testing: user-address ID 3 / address ID 10, Home, default, Zamboanga City. Both new addresses were first attempted through the address UI. Save Address was clickable, but the requests returned HTTP 422 with `The given data was invalid.` and required `latitude` and `longitude`; the form displayed `No map pin placed yet — click the map or use GPS`.
+
+Following the requested API fallback, the authenticated `POST /api/customer/addresses` requests succeeded:
+
+| Test location | API result | Delivery-fee quote | Checkout result |
+|---|---|---|---|
+| South Triangle, Quezon City, Metro Manila | HTTP 201, `Address saved.`; user-address ID 8 / address ID 15; `is_service_area_supported=false` | HTTP 200; straight-line distance 867.7 km, fee 150.00, `used_fallback=false` | HTTP 422; `groups.0.address_id`: `Brgy. South Triangle, Quezon City, Metro Manila is currently outside SALO's active service areas.` |
+| San Pedro, Dumingag, Zamboanga Del Sur | HTTP 201, `Address saved.`; user-address ID 9 / address ID 16; `is_service_area_supported=false` | HTTP 200; distance 196.3 km, fee 150.00, `used_fallback=false` | HTTP 422; `groups.0.address_id`: `Brgy. San Pedro, Dumingag, Zamboanga Del Sur is currently outside SALO's active service areas.` |
+
+Pickup remained available while those addresses were saved. Ivan's Daily Grind pickup checkout returned HTTP 201 and created order 14 for Spanish Latte, total 115.00, COD pending. Customer cancellation returned HTTP 200, `Order cancelled.`; final order status was cancelled and its payment status was cancelled.
+
+Both temporary addresses were removed through the address UI: `DELETE /api/customer/addresses/8` and `/9` each returned HTTP 200, `Address deleted.`. A subsequent address-list request returned only Ivan's original Home address (user-address ID 3 / address ID 10), still default and service-area supported. Read-only DB verification found no `user_addresses` rows for IDs 8/9 or address IDs 15/16; the address records 15/16 remain in `addresses`, as authorized.
+
+**Checkout coverage rule:** Checkout does not accept an out-of-area address merely because a fee quote exists. [CheckoutService.php](../../backend/app/Features/Orders/Services/CheckoutService.php#L200) calls `checkRestaurantSupport()` and [adds the returned reason as an address validation error](../../backend/app/Features/Orders/Services/CheckoutService.php#L207). The service [checks active platform coverage first](../../backend/app/Features/Locations/Services/ServiceAreaValidationService.php#L253); if platform coverage passes, it then checks restaurant `service_areas` when configured. With no restaurant-specific rows, platform support alone governs; with rows, the address must also match a restaurant city-wide or barangay-level area. So checkout checks **both**, with restaurant-specific coverage conditional on configuration.
+
+#### 2. Three-open-restaurant checkout
+
+At approximately 11:25 Asia/Manila on Monday, December 7, all three restaurants were open and accepting orders:
+
+| Restaurant | `is_open` | `accepting_orders` | Monday hours |
+|---|---:|---:|---|
+| Daily Grind (ID 3) | true | true | 00:00–23:59, not closed |
+| Siam Street (ID 2) | true | true | 10:30–21:30, not closed |
+| Green Habit (ID 4) | true | true | 08:00–20:00, not closed |
+
+Cass submitted one COD checkout, HTTP 201 `Order placed successfully.` Daily Grind and Siam Street used the same saved Home address (address ID 8); Green Habit used Cass's School address (address ID 9).
+
+| Order | Restaurant / item | Subtotal | Delivery fee | Total |
+|---:|---|---:|---:|---:|
+| 15 | Daily Grind — Spanish Latte | 115.00 | 49.00 | 164.00 |
+| 16 | Siam Street — Classic Chicken Pad Thai | 145.00 | 59.00 | 204.00 |
+| 17 | Green Habit — Grilled Chicken Caesar | 165.00 | 49.00 | 214.00 |
+
+All three quote endpoints returned HTTP 200. The quotes were 0.8 km / 49.00 for Daily Grind at address 8, 2.4 km / 59.00 for Siam Street at address 8, and 0.3 km / 49.00 for Green Habit at address 9. The checkout response contained all three orders; their combined total was 582.00. In the customer My Orders UI, selecting **All** showed orders 15–17 with all three restaurant names and statuses.
+
+France rejected Siam Street order 16. The owner endpoint returned HTTP 200, `Order rejected.`, with reason `A2a independent restaurant rejection test`; its COD payment became cancelled. Immediately afterward, orders 15 and 17 were still pending while order 16 was rejected. For test cleanup, Vonny rejected order 15 and May rejected order 17 through their owner order endpoints; each returned HTTP 200. Final states: 15/16/17 rejected, each COD payment cancelled. The other restaurant orders were not cancelled by France's rejection.
+
+#### 3. Cleanup of older and new orders
+
+Admin order cancellation was used for the requested leftover orders because the API reported each as cancellable. The admin endpoint returned HTTP 200, `Order cancelled by administrator.` for each; a subsequent admin detail request returned HTTP 200 and `order_status=cancelled`.
+
+| Order | Status before | Final status | Final COD payment status |
+|---:|---|---|---|
+| 8 | accepted | cancelled | **pending** |
+| 11 | ready | cancelled | **pending** |
+| 12 | ready | cancelled | **pending** |
+| 13 | pending | cancelled | **pending** |
+| 14 (A2a pickup test) | pending | cancelled | cancelled |
+| 15–17 (three-restaurant checkout) | pending / rejected | rejected | cancelled |
+
+Read-only queries against `salo_db` confirmed the final order and payment statuses above. To verify rider availability, Ivler's original availability was `offline`. It was temporarily set to online (HTTP 200); `GET /api/rider/deliveries/available` returned HTTP 200 with an empty list. Availability was restored to offline (HTTP 200), and a subsequent profile response showed `status=offline`, `is_online=false`. Thus none of orders 8, 11, 12, 13, or 15–17 remained available to riders. The rider availability setting is exposed through the application profile/API; no menu or fee settings were changed.
+
+#### 4. Distance calculation
+
+The fee uses **straight-line Haversine distance**, not road routing. [DeliveryFeeCalculator.php](../../backend/app/Features/Orders/Services/DeliveryFeeCalculator.php#L16) computes the Haversine arc using Earth radius 6,371,000 metres and returns that distance at [line 27](../../backend/app/Features/Orders/Services/DeliveryFeeCalculator.php#L27); `calculate()` calls it at [line 77](../../backend/app/Features/Orders/Services/DeliveryFeeCalculator.php#L77). There is no road-network route calculation in this formula.
+
+#### Finding — medium severity
+
+- **Admin cancellation leaves a COD payment pending.** Reproduce by admin-cancelling an active COD order (for example, order 11 while ready) at `POST /api/admin/orders/{id}/cancel`, then check the customer orders endpoint or `orders`/`payment_allocations`/`payments` rows. The order becomes `cancelled`, but `payment_status` remains `pending`. This was confirmed for orders 8, 11, 12, and 13 in both the customer API and read-only `salo_db` query. By comparison, customer cancellation of order 14 and restaurant rejection of orders 15–17 changed COD payment status to `cancelled`. No fix was made.
+
+#### Test data and restoration
+
+- Temporary Ivan address links 8/9 were removed through the UI; the associated address rows 15/16 remain, as authorized.
+- Pickup test order 14 was cancelled by Ivan; its COD payment is cancelled.
+- Three-restaurant orders 15–17 were rejected through the owner workflows; their COD payments are cancelled.
+- Orders 8, 11, 12, and 13 were cancelled through the admin cancellation API; their COD payment rows remain pending (finding above).
+- Ivler was restored to offline after the available-delivery check. No menu, fee setting, existing address, or account values were changed.
+
+### Batch A2b — reversible UI/API mutation follow-up
+
+No application code was changed. All menu, fee, address, and order mutations were made through the normal UI/API and the original effective values were restored immediately and verified.
+
+#### 1. Sold out in cart
+
+**Original:** menu item 41 `Spanish Latte`: base price 115.00, published base price 115.00, availability `available`, draft state `clean`, is_published 1.
+
+**PASS.** Cass added Spanish Latte to the cart in a fresh browser context and the cart showed quantity 1, ₱115 each, and ₱115 line total. Vonny changed the item to `sold_out` through the owner menu availability control. The public menu/cart still showed the item, and Cass could remain on the cart and open checkout. Cass's authenticated checkout POST returned HTTP 422:
+
+`{"success":false,"message":"The given data was invalid.","errors":{"groups.0.items.0.menu_item_id":["Spanish Latte is currently sold_out."]}}`
+
+The UI did not remove the stale cart item after the owner sold it out. Vonny restored availability to `available`. Read-only DB verification showed `base_price=115.00`, `published_base_price=115.00`, `availability_status=available`, `draft_state=clean`, `is_published=1`.
+
+#### 2. Price change in cart
+
+**Original:** 115.00 base/published price.
+
+**PARTIAL — real checkout behavior differs by published state.** Cass first had Spanish Latte in the cart at 115.00. Vonny changed the owner draft price to 125.00 through `PATCH /api/restaurant/menu/items/41`; this returned HTTP 200, but showed `publish_state=modified` and `published.price=115.00`. At that draft-only stage, public checkout still used 115.00, so no stale-total conflict occurred.
+
+Vonny then published the 125.00 change through `POST /api/restaurant/menu/publish`; that returned HTTP 200 `Restaurant menu published.` With the published price 125.00:
+
+- A checkout containing `expected_total=164.00` returned HTTP 409:
+  `{"success":false,"message":"Prices or fees changed. Please review the updated totals.","errors":{...}}`
+- A checkout without stale `expected_total` returned HTTP 201 `Order placed successfully.` It charged the published 125.00 price and 49.00 fee: total 174.00. This created order 22 for the in-test checkout, later cancelled.
+- The checkout UI showed the cart age as ₱115 until server review, then if stale totals are submitted it presents `Prices changed, please review` and server-updated totals.
+
+Vonny restored base/published price to 115.00 and republished. Read-only DB verification: `base_price=115.00`, `published_base_price=115.00`, `availability_status=available`, `draft_state=clean`, `is_published=1`.
+
+**Finding — low severity:** An owner draft price change is not customer-visible until menu publish. The final published price is protected from stale totals: a stale `expected_total` receives HTTP 409, while a new checkout uses the live published price. The cart itself may continue showing the old price until checkout is revalidated.
+
+#### 3. Fee change mid-checkout
+
+**Original effective config:** base fee 49.00, base distance 2 km, per extra km 10.00, maximum 150.00.
+
+**PASS.** Before changing the fee, Cass placed order 24 through checkout with 115.00 subtotal, 49.00 fee, total 164.00.
+
+Cass then kept a second Spanish Latte checkout open. Cassy opened `/admin/fees`, changed base fee to 79.00, kept the other values, provided a required audit reason, and confirmed the save. The admin UI showed the 79.00/2/10/150 configuration. When Cass confirmed the existing checkout, the UI returned:
+
+- Banner: `Prices changed, please review`
+- Updated sub-order total: `₱194 (Subtotal ₱115 + Delivery ₱79)`
+- Payment summary: subtotal 115.00, fee 79.00, estimated total 194.00
+- The Place Order button changed to `Confirm & Place Order · ₱194`
+
+Thus the mid-checkout fee change does not silently charge the old fee; it prompts confirmation/revalidation. Cassy restored every field to 49.00/2/10/150.00 and confirmed the change. Authenticated admin fee retrieval then showed effective base 49.00, base distance 2, extra 10.00, max 150.00, source `platform_settings`.
+
+Read-only DB verification showed the restored platform settings:
+
+| setting_key | setting_value |
+|---|---:|
+| `orders.delivery_fee_base` | 49.00 |
+| `orders.delivery_fee_base_distance_km` | 2 |
+| `orders.delivery_fee_per_extra_km` | 10.00 |
+| `orders.delivery_fee_max` | 150.00 |
+| `orders.flat_delivery_fee` | 49.00 |
+
+Order 24 was verified after the fee change with delivery fee 49.00 and total 164.00, proving an older order retained its original fee.
+
+#### 4. Outside address through browser geolocation
+
+**PASS — UI allows saving, clearly flags unsupported.** Ivan used a fresh browser context geolocation set to 14.6760, 121.0437 and clicked `Use My Current Location`.
+
+The UI returned:
+
+- GPS location detected (±0 m accuracy)
+- Coordinates: 14.676000, 121.043700
+- Reverse geocoded street: `36D Visayas Avenue`
+- Province: `Metro Manila`
+- City: `Quezon City`
+- Barangay initially reverse geocoded to `Pasong Tamo`; the test then saved as `South Triangle` to match the requested location
+- Warning: `Brgy. Pasong Tamo, Quezon City, Metro Manila is currently outside SALO's active service areas.`
+
+`POST /api/customer/addresses` returned HTTP 201 `Address saved.` for user-address ID 10 / address ID 17. The response marked `is_service_area_supported=false` and repeated:
+`Brgy. South Triangle, Quezon City, Metro Manila is currently outside SALO's active service areas.`
+
+The address appeared as `Outside Service Area` and was not made default. Ivan removed it through the address UI. `DELETE /api/customer/addresses/10` returned HTTP 200 `Address deleted.`. A subsequent address-list request returned only Ivan's original Zamboanga City default address. Read-only DB verification found no remaining `user_addresses` link for address 17; the address master row remains as authorized test data.
+
+#### 5. Notifications across the delivery lifecycle
+
+**PARTIAL.** One fresh COD delivery order 25 was created, accepted, prepared, marked ready, accepted by rider Isaac, picked up, and delivered. The exact COD amount 164.00 was collected and the payment changed to paid.
+
+Notification results:
+
+| Transition | Cass customer | Vonny owner | Isaac rider | Cassy admin |
+|---|---|---|---|---|
+| Checkout | No checkout notification observed | `New order SALO-ORD-20261207-1710` — `Cassidy placed a delivery order ... at Daily Grind Café.` | Nothing | Nothing |
+| Accept | `Order ... accepted` — `Daily Grind Café accepted your order.` | No new acceptance notification | Nothing | Nothing |
+| Prepare | `Order ... is being prepared` — `Daily Grind Café is now preparing your order.` | No preparing notification | Nothing | Nothing |
+| Ready | `Order ... is ready for dispatch` — `Your order from ... is ready and waiting for a rider.` | No ready notification | Nothing | Nothing |
+| Rider accept | Customer: `Rider assigned ...` — Isaac accepted the delivery. Owner: `Rider assigned ...` — Isaac accepted delivery for the order. | See above | Nothing | Nothing |
+| Pickup | Customer: `Order ... is out for delivery` — Isaac picked up the order and is on the way. | No pickup notification | Nothing | Nothing |
+| Arrived at drop-off | Customer: `Your rider has arrived for ...` — Isaac has arrived at the drop-off location. | No arrival notification | Nothing | Nothing |
+| Delivered | Customer: `Order ... delivered` — `Your order from Daily Grind Café has been delivered by Isaac.` | No delivered notification observed | Nothing | Nothing |
+
+Unread-count evidence:
+
+- Cass customer unread count increased and included 38 unread notifications after later test cleanup/notifications.
+- Vonny restaurant unread count included 30 or 35 unread notifications at snapshots, with no rider pickup/delivered notifications found for order 25.
+- Isaac rider unread count was 0 after pickup and completion.
+- Cassy admin unread count was 0 throughout.
+
+The delivered response was HTTP 200 and confirmed `order_status=delivered`, `delivery_status=delivered`, COD `payment_status=paid`, collected COD 164.00, and paid at 2026-12-07T16:14:24+08:00.
+
+**Delivery finding — medium severity:** The first direct mark-delivered call while at `picked_up/out_for_delivery` correctly returned HTTP 409 and required the route drop-off arrival + delivery PIN flow. During that flow, `POST /api/rider/route/stops/2/arrive` unexpectedly returned HTTP 500 once, but the route was updated and the rider-arrived notification was created; refreshing route version from 2 to 3 and retrying PIN verification succeeded. This should be logged as an intermittent/500 drop-off-arrival defect even though the route state advanced.
+
+**Notification finding — medium severity:** Isaac and Cassy receive no lifecycle notifications for this order. Vonny receives checkout and rider-assignment notifications but not accepted/preparing/ready/picked-up/delivered notifications. Cass receives accepted, preparing, ready, rider-assigned, out-for-delivery, rider-arrived, and delivered notifications.
+
+#### 6. Closed The Coastal Pot
+
+**FAIL — availability contract is contradictory.** The exact API fields for restaurant 5 were:
+
+| Field | API value |
+|---|---|
+| `availability.is_open` | `false` |
+| `availability.accepting_orders` | `true` |
+| `availability.accepting_reservations` | `true` |
+| `availability.not_accepting_orders` | `false` |
+| `availability.not_accepting_reservations` | `false` |
+| `availability.temporarily_unavailable` | `false` |
+| `availability.closure_reason` | `null` |
+| `availability.status_label` | `Closed` |
+| Monday `operating_hours.is_closed` | `true` |
+| Monday hours | 11:00–23:00 |
+
+The customer restaurant menu/page showed `Closed`, despite `accepting_orders=true`, `accepting_reservations=true`, and no closure reason or temporary-unavailable flag. The checkout-side availability logic computes `is_open` from operating hours and also checks `accepting_orders`; the closed Monday-hours field and computed `is_open=false` are consistent for the customer page, but the positive accepting flags contradict the public closed state.
+
+#### A2b cleanup and restoration summary
+
+- Orders 20, 21, 22, 23, and 24 were cancelled through the admin order-cancellation API. Final states: all five `cancelled`.
+- Order 25 was delivered and final COD payment status `paid`.
+- The Spanish Latte is restored to 115.00 base/published price, `available`, published, clean draft state.
+- The delivery fee effective values are restored to base 49.00, base distance 2, per-extra 10.00, max 150.00.
+- Ivan's geolocation address 17 user-address link was removed through the UI; no address 17 link remains in `user_addresses`.
+- Ivler and Isaac availability was restored offline after rider testing.
+
+## Batch B1: Owner workspace, staff, and branches (2026-12-07)
+
+Testing used fresh browser contexts for customer, owner, and staff roles. No application code was changed. No database rows were directly deleted. Settings changed during the earlier owner tests were restored and verified.
+
+### 0. Rider arrival 500 and MySQL stop
+
+**FAIL - delivery route arrival returns 500 when the realtime broadcaster is unavailable.** A rider arrival at the customer drop-off (`POST /api/rider/route/stops/2/arrive`) returned HTTP 500. The database/route transition had already committed and the route advanced, so the response did not reflect the persisted state.
+
+`backend/storage/logs/laravel.log` recorded `Illuminate\Broadcasting\BroadcastException`: `Pusher error: cURL error 7: Failed to connect to localhost:8080`. The stack traces the after-commit event dispatch to `backend/app/Features/Connect/Services/OrderConnectService.php:103`, called from `backend/app/Features/Riders/Services/RouteExecutionService.php:59`, then `RiderRouteController.php:37`; the Pusher transport failure is raised at Laravel's `PusherBroadcaster.php:180`. The immediate cause is the unavailable Pusher-compatible service at `localhost:8080`, not a failed route-state transaction.
+
+`C:\xampp\mysql\data\mysql_error.log` shows MariaDB starting at `2026-12-07 15:59:54` and performing InnoDB crash recovery from a checkpoint before becoming ready. It contains no preceding fatal error or explicit shutdown cause. The last earlier note is an aborted connection at 10:56:54; that does not establish why MySQL stopped.
+
+### 1. Owner menu and operating settings
+
+**PASS with a create-flow defect.** Vonny (Daily Grind, restaurant 3) created and published category 22 (`B1 QA Category 20261207`) and menu item 106 (`B1 QA Latte 20261207`, PHP 99) with a photo stored through local application storage. Hide and Available actions returned HTTP 200; the customer storefront hid the item while Hidden and displayed it when Available. Publish returned HTTP 200.
+
+The required add-on group did not appear after initial item creation. Editing and saving the item again created group 11 with minimum 1, maximum 2, and option 31 (`Extra shot`, PHP 15). This is an observed menu-create flow gap; the group could be added on edit.
+
+Deleting Spanish Latte (item 41, with existing order references) returned HTTP 409: `This menu item cannot be deleted because it is referenced by existing orders. Set its availability to Hidden instead.` The item remained present.
+
+Operating-hours and accepting-order settings were changed through the UI and restored. Original hours were 00:00-23:59 each day and accepting orders was true. Monday was temporarily changed to 00:15 and accepting orders toggled off/on; both endpoints returned HTTP 200. Read-only verification confirmed the original values were restored. Saving hours replaces the weekly rows, so row IDs changed although schedule values did not.
+
+### 2. Owner modules
+
+Live page/API checks for Vonny's workspace:
+
+| Module | Result | HTTP/data observation |
+|---|---|---|
+| Overview | PASS | Restaurant profile, orders, unread-count, delivery-fee, and auth requests returned HTTP 200. No console errors. |
+| Inventory | PARTIAL | Menu items, categories, inventory config, and setup-status API requests returned HTTP 200 with backend-backed data. Full stock movement/low-stock workflows were not exercised. |
+| Tables | FAIL | Tables list returned HTTP 200 (zero tables). `GET /api/restaurant/table-combinations?restaurant_id=3` returned HTTP 500. The earlier Laravel exception was SQLSTATE 42S02: `salo_db.table_combinations` does not exist; failing query is in `OwnerTableService.php:620`. No migration was run. The repeated 500s were the only browser console errors in this module pass. |
+| Promotions | PARTIAL | Promotions API returned HTTP 200 and an empty backend-backed list. Create/edit/activation and performance were not exercised. |
+| Reports | PASS for page/data loading | Reviews and sales report APIs returned HTTP 200. The real report snapshot showed PHP 607 net revenue and 4 completed of 23 orders. |
+| Activity Logs | NOT IMPLEMENTED | Page renders an unavailable-yet placeholder; only restaurant setup-status was requested, with no activity-log API call. This falls short of `documentation/requirements/RESTAURANT_SIDE.md` sections 14.3-14.5 (actor/role, affected record, timestamp, before/after details, filters, and record details). |
+| Settings | PASS for page/data loading | Restaurant settings, account settings, change requests, applications, and setup-status requests returned HTTP 200. |
+| Notifications | PASS for page/data loading | Restaurant notification list and unread-count requests returned HTTP 200. |
+
+No console errors were observed on Overview, Inventory, Promotions, Reports, Activity, Settings, or Notifications. Tables showed two console errors corresponding to its two HTTP 500 responses. Module CRUD and responsive behavior were not comprehensively tested.
+
+### 3. Staff invitations, permissions, and order handling
+
+- Unknown email `b1-no-account-20261207@example.invalid`: owner invitation UI returned HTTP 200 with the generic eligible-account message; no unknown-user staff entry was created.
+- Ivy invitation: HTTP 200. A duplicate active/pending invite returned HTTP 422 with `This user already has an active or pending staff record for this branch.` Ivy accepted invitation ID 1 through `/customer/invitations`; the accept request returned HTTP 200.
+- Position access was checked through direct workspace routes in fresh Ivy contexts. Manager could open menu, orders, reservations, tables, and inventory, but not reports or team; the dashboard was denied. Order Handler and Order Staff opened orders but not menu/reports/team. Reservation Handler and Reservation Staff opened reservations/tables but not orders/menu. Inventory Manager opened inventory/menu but not orders/reports. Menu Manager opened menu but not orders/reports/team. Team management remained owner-only for these positions.
+- A new controlled customer pickup order was placed through the UI: Cass ordered one Spanish Latte from Daily Grind, pickup, COD. `POST /api/customer/checkout` returned HTTP 201, checkout 24, order 27 (`SALO-ORD-20261207-4112`), payment 27, order item 27; total PHP 115, COD pending. Ivy as Order Handler accepted it through the staff UI; `POST /api/restaurant/orders/27/accept?restaurant_id=3` returned HTTP 200 and `Order accepted.` Staff then marked it Preparing and Ready, each HTTP 200. It remains Ready for pickup with COD pending; it was not falsely marked picked up/paid.
+- Cross-restaurant API probe as active Ivy: `GET /api/restaurant/orders?page=1&per_page=15&restaurant_id=1` returned HTTP 403 with `Forbidden: you are not authorized to manage orders for this restaurant.` Direct UI URL `/owner/orders?restaurant_id=1` remained scoped to Daily Grind and continued showing its own orders; it did not display another restaurant's orders.
+- Last-manager removal: Ivy's only active staff assignment was changed to Manager, then Vonny removed her through the UI. `DELETE /api/restaurant/staff/1` returned HTTP 200 with status `inactive`; the UI said historical records would be preserved. In Ivy's already-authenticated browser session, the same restaurant-order API that had returned 200 before removal then returned HTTP 403: `Forbidden: insufficient role permissions.` Thus removal of the last Manager was allowed and access was revoked without requiring logout.
+- Vonny sent a second invitation to Ivy; UI/API returned HTTP 200 and it appeared in Ivy's inbox as pending, Order Handler, with a 7-day expiry. Ivy declined it through the inbox; `POST /api/account/staff-invitations/1/decline` returned HTTP 200, `Staff invitation declined.` An unknown invitation ID (`POST /api/account/staff-invitations/999999/accept`, with the browser CSRF token) returned HTTP 404, `Staff invitation not found.` The expired-invitation case was not tested because the invitation had not expired.
+- The final staff invitation record is declined; the original active assignment was removed. No new user account was created.
+
+### 4. Branch UI
+
+The branch switcher opened and listed only `Daily Grind Café` / Main as the current branch; with one branch, switching between branches and customer visibility of an additional branch could not be verified.
+
+The Add Branch form was filled through the UI with a temporary Zamboanga del Sur / Zamboanga City / Pasonanca address and a temporary branch name, but was not submitted. Client validation required a Mayor's/Business Permit or a truthful local exemption; no legitimate permit or exemption evidence was available, so no branch was created and no branch API POST occurred. The form also required naming the currently unlabeled main branch before adding another branch. UI copy calls the map pin optional, while `backend/app/Features/Restaurants/Requests/StoreBranchRequest.php:33` requires latitude (and the next rule requires longitude). Since the permit validation stopped submission, the server-side coordinate rule was not exercised through the UI.
+
+### Test data and final state
+
+- Retained: category 22, menu item 106 and its locally stored photo, add-on group 11 / option 31.
+- Retained: order 27 / checkout 24 / payment 27 / order item 27. Order 27 is Ready for pickup, COD pending; it was not completed because no actual pickup or cash collection took place.
+- Staff row/invitation ID 1 was removed while active, reinvited, and finally declined. No new account was created.
+- No branch was created. The unknown `.invalid` email did not create a staff record.
+- Existing orders 1-3 and user `qa_audit_20261203` were not touched. Older pending orders 18 and 19 were visible in the owner list and were not changed during this batch.
+- No database rows were directly deleted. No code, migration, or schema changes were made.
+
+## Continuation: approved owner-workspace fixes and order 27 cleanup (2026-12-07)
+
+### Changes and verification
+
+- Added guarded post-commit realtime dispatch for order status and Connect-call events. A `BroadcastException` is logged with the order and event details rather than turning an already-committed action into an HTTP 500; unrelated exceptions still surface.
+- Replaced the Owner Activity Logs placeholder with a restaurant-scoped, paginated API/UI. Vonny opened `/owner/activity`; `GET /api/restaurant/activity-logs?restaurant_id=3` returned HTTP 200 with 108 records, 20 on page 1. The page showed actor/current restaurant position, module/action, timestamp and reason; expanding a record showed before/after JSON. No data was changed by this check.
+- Added server-side activity-log authorization and cross-restaurant scoping. The feature test verifies that another restaurant's history returns HTTP 403.
+- Branch creation now requires latitude and longitude in client validation, matching existing backend validation; the form identifies the map pin as required.
+- Fixed the admin force-cancel dialog callback to read its `{reason}` argument.
+
+### Order 27 resolution
+
+- Admin Cassidy used the normal order-detail UI to cancel order 27. `POST /api/admin/orders/27/cancel` returned HTTP 200 with `Order cancelled by administrator.` The order is now `cancelled`; its COD payment remains `pending` because no cash was collected, and no refund was created. The audit reason records that this cleanup did not confirm COD receipt.
+- No new accounts, orders, or other test records were created in this continuation. Orders 18 and 19 were already cancelled in the earlier continuation; no rows were deleted directly.
+
+### Test results and remaining environment issue
+
+- `php artisan test`: PASS, 534 tests / 7,038 assertions.
+- `npm test`: PASS, 275 tests, 0 failures.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- Focused PHP tests: PASS, 9 tests / 118 assertions. Focused frontend tests: PASS, 10 tests.
+- No migrations were run. The verified test database `salo_test` has the table-combinations migration applied; the configured application database `salo_db` still has it pending and lacks `table_combinations`. The owner tables endpoint therefore remains blocked on that approved migration; this code change does not mask or alter the schema issue.
+- No commit or push was made.
+
+## Approved table-combinations migration (2026-12-07)
+
+- Confirmed the active Laravel connection was local MariaDB `salo_db` at `127.0.0.1:3306`. Several unrelated migrations are still pending; did not run the general `php artisan migrate` command.
+- Created and verified a full pre-migration backup: `C:\xampp\salo-audit-backups\salo_db_before_table_combinations_2026-12-07_190226.sql` (298,565 bytes; SHA-256 `640755EB1FC1AD6062914D3AA94D79F284BB224B4A2C7B278E1C5C1CE115BA02`).
+- Applied only `2026_11_30_000012_add_table_combinations_and_reservation_tables` with `php artisan migrate --database=mysql --path=database/migrations/2026_11_30_000012_add_table_combinations_and_reservation_tables.php --force`. It completed successfully. `migrate:status` reports it as Ran (batch 4); the other pending migrations remain pending.
+- Schema verification: `table_combinations`, `table_combination_items`, and `reservation_tables` exist with their expected unique indexes and foreign keys; `reservations.table_combination_id` is nullable and has the expected `ON DELETE SET NULL` relationship. Row counts after migration: reservations 0, each new table 0. The migration has no data backfill/deletion.
+- Owner UI smoke test as Vonny: reservation list `GET /api/restaurant/reservations` returned HTTP 200 with zero items; reservation calendar returned HTTP 200; tables list returned HTTP 200; `GET /api/restaurant/table-combinations?restaurant_id=3` returned HTTP 200, `success: true`, and an empty combinations list. The tables page now loads its empty state instead of the prior 500.
+- Added the schema, data-impact, and rollback notes to `docs/OWNER_WORKSPACE.md`. No test data was created, no other pending migration was applied, and no commit or push was made.

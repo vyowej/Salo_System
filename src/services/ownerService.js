@@ -1328,6 +1328,19 @@ export const ownerService = {
     const res = await apiClient.get(`/restaurant/reports/sales${qs ? `?${qs}` : ''}`);
     return res?.data ?? null;
   },
+
+  async getActivityLogs(restaurantId, params = {}) {
+    const sp = new URLSearchParams();
+    if (restaurantId) sp.set('restaurant_id', String(restaurantId));
+    ['search', 'actor_user_id', 'module', 'action', 'from', 'to', 'page', 'per_page'].forEach((key) => {
+      if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+        sp.set(key, String(params[key]));
+      }
+    });
+    const qs = sp.toString();
+    const res = await apiClient.get(`/restaurant/activity-logs${qs ? `?${qs}` : ''}`);
+    return res?.data ?? null;
+  },
 };
 
 export default ownerService;

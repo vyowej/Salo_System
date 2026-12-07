@@ -259,6 +259,9 @@ Restaurant table floor plan management (`tables.view`, `tables.add`, `tables.edi
 - `POST /api/restaurant/tables/{id}/archive` — archives a table (`is_active = 0`); idempotent; returns `409` if future blocking reservations exist.
 - `POST /api/restaurant/tables/{id}/reactivate` — reactivates an archived table (`is_active = 1`); idempotent.
 
+### `GET /api/restaurant/activity-logs` (Protected: Owner / Staff with `activity.view`)
+Returns restaurant-scoped audit history with actor, their current restaurant position, affected entity, timestamp, and before/after values. Supports `restaurant_id`, `search`, `actor_user_id`, `module`, `action`, `from`, `to`, `page`, and `per_page` filters. The restaurant context is authorized server-side; requesting another restaurant's history returns `403`.
+
 ### `GET /api/owner/earnings` & `POST /api/owner/payouts`
 Returns 7-day sales velocity, platform commission ledger (10%), and submits bank disbursement requests.
 

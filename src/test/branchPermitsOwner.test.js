@@ -30,9 +30,17 @@ function makeValidBaseForm(overrides = {}) {
     province: 'Metro Manila',
     city: 'Taguig',
     barangay: 'Fort Bonifacio',
+    latitude: 14.55,
+    longitude: 121.02,
     ...overrides,
   };
 }
+
+test('Add Branch requires a map pin and rejects missing coordinates', () => {
+  const errors = validateAddBranchForm(makeValidBaseForm({ latitude: null, longitude: null }));
+  assert.match(errors.latitude, /required branch coordinates/i);
+  assert.match(errors.longitude, /required branch coordinates/i);
+});
 
 test('Add Branch validation requires permit file or local exemption and checks file type, size, and exemption length', () => {
   // Neither file nor exemption -> blocked

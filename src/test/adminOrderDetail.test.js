@@ -78,4 +78,6 @@ test('AdminOrderDetailPage connects to adminApiService.getOrderTracking with loa
   assert.match(source, /title="Order not found"/);
   assert.match(source, /state="error"/);
   assert.match(source, /err\?\.status === 404/);
+  assert.match(source, /const handleForceCancel = async \(\{\s*reason\s*\}\)/);
+  assert.match(source, /adminApiService\.cancelOrder\(order\.order_id, \{ reason, idempotencyKey \}\)/);
 });

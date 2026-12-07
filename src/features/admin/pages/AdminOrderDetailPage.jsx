@@ -79,7 +79,7 @@ export default function AdminOrderDetailPage() {
     loadOrder();
   }, [loadOrder]);
 
-  const handleForceCancel = async (reason) => {
+  const handleForceCancel = async ({ reason }) => {
     if (!order) return;
     setCancelling(true);
     setActionError('');

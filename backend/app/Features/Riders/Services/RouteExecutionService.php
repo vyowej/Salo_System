@@ -4,6 +4,7 @@ namespace App\Features\Riders\Services;
 
 use App\Features\Connect\Events\OrderStatusUpdated;
 use App\Features\Connect\Services\OrderConnectService;
+use App\Features\Connect\Services\OrderRealtimeEventDispatcher;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Riders\Exceptions\RouteVersionChangedException;
@@ -29,6 +30,7 @@ class RouteExecutionService
         private readonly OrderConnectService $connectService,
         private readonly AuditLogService $auditLogService,
         private readonly NotificationService $notificationService,
+        private readonly OrderRealtimeEventDispatcher $orderRealtimeEventDispatcher,
     ) {}
 
     /**
@@ -463,13 +465,14 @@ class RouteExecutionService
 
             $arrivedIso = OrderTimestampFormatter::toManilaIso($order->arrived_at);
             $serverNowIso = OrderTimestampFormatter::toManilaIso($now) ?? $now->toIso8601String();
-            DB::afterCommit(static function () use ($orderId, $arrivedIso, $serverNowIso): void {
-                event(new OrderStatusUpdated(
+            $eventDispatcher = $this->orderRealtimeEventDispatcher;
+            DB::afterCommit(static function () use ($orderId, $arrivedIso, $serverNowIso, $eventDispatcher): void {
+                $eventDispatcher->dispatch(new OrderStatusUpdated(
                     orderId: $orderId,
                     orderStatus: 'customer_reached',
                     arrivedAt: $arrivedIso,
                     serverNow: $serverNowIso,
-                ));
+                ), $orderId);
             });
 
             return [

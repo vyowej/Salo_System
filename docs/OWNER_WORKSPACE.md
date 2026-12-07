@@ -52,3 +52,14 @@
 - Whether owner-created menu items on an already active restaurant should require admin approval (currently auto-approved).
 - Category limits, max items per restaurant, max photos per item (1 per item in schema), and `restaurant_closures` management.
 - Unbacked UI fields (`discountedPrice`, `preparationInfo`, `dietaryInfo`) have no columns in `menu_items` and are disabled as "Coming soon".
+
+## 5. Table Combination and Reservation Assignment Schema
+
+The local `salo_db` schema uses `backend/database/migrations/2026_11_30_000012_add_table_combinations_and_reservation_tables.php` for multi-table reservations. The migration was applied to `salo_db` on 2026-12-07 using an explicit migration path; other pending migrations were not run.
+
+- Creates `table_combinations` (restaurant FK), `table_combination_items` (combination and restaurant-table FKs, unique combination/table pair), and `reservation_tables` (reservation and restaurant-table FKs, unique reservation/table pair).
+- Adds nullable `reservations.table_combination_id`, referencing `table_combinations.combination_id` with `ON DELETE SET NULL`.
+- Data impact: the three new tables were empty after migration; `reservations` had no existing rows. The migration does not backfill or delete reservation records.
+- Rollback: the migration's `down()` drops the new tables and `reservations.table_combination_id`. Any combinations or table assignments created after deployment would be lost if rolled back; take a fresh backup before any rollback.
+- Pre-migration backup: `C:\xampp\salo-audit-backups\salo_db_before_table_combinations_2026-12-07_190226.sql`.
+- Verification: the migration is `Ran` in `salo_db`; all three new tables and the reservation FK are present. Owner reservation list/calendar, table list, and table-combination endpoints returned HTTP 200. No migration was run against `salo_test`.

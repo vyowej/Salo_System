@@ -31,6 +31,7 @@ class OrderConnectService
         private readonly WorkspaceAccessResolver $workspaceAccessResolver,
         private readonly NotificationService $notificationService,
         private readonly AuditLogService $auditLogService,
+        private readonly OrderRealtimeEventDispatcher $orderRealtimeEventDispatcher,
     ) {}
 
     /**
@@ -98,14 +99,14 @@ class OrderConnectService
 
             $arrivedIso = OrderTimestampFormatter::toManilaIso($now);
             $serverNowIso = OrderTimestampFormatter::toManilaIso($now) ?? $now->toIso8601String();
-
-            DB::afterCommit(static function () use ($orderId, $arrivedIso, $serverNowIso): void {
-                event(new OrderStatusUpdated(
+            $eventDispatcher = $this->orderRealtimeEventDispatcher;
+            DB::afterCommit(static function () use ($orderId, $arrivedIso, $serverNowIso, $eventDispatcher): void {
+                $eventDispatcher->dispatch(new OrderStatusUpdated(
                     orderId: $orderId,
                     orderStatus: 'arrived',
                     arrivedAt: $arrivedIso,
                     serverNow: $serverNowIso,
-                ));
+                ), $orderId);
             });
         });
 
@@ -321,20 +322,21 @@ class OrderConnectService
                 $callPayload = $this->formatCallLog(DB::table('call_logs')->where('id', $pendingCall->id)->first());
                 $serverNowIso = OrderTimestampFormatter::toManilaIso($now) ?? $now->toIso8601String();
                 $arrivedIso = OrderTimestampFormatter::toManilaIso($order->arrived_at);
+                $eventDispatcher = $this->orderRealtimeEventDispatcher;
 
-                DB::afterCommit(static function () use ($orderId, $callPayload, $arrivedIso, $serverNowIso): void {
-                    event(new CallAccepted(
+                DB::afterCommit(static function () use ($orderId, $callPayload, $arrivedIso, $serverNowIso, $eventDispatcher): void {
+                    $eventDispatcher->dispatch(new CallAccepted(
                         orderId: $orderId,
                         call: $callPayload,
                         orderStatus: 'customer_reached',
                         serverNow: $serverNowIso,
-                    ));
-                    event(new OrderStatusUpdated(
+                    ), $orderId);
+                    $eventDispatcher->dispatch(new OrderStatusUpdated(
                         orderId: $orderId,
                         orderStatus: 'customer_reached',
                         arrivedAt: $arrivedIso,
                         serverNow: $serverNowIso,
-                    ));
+                    ), $orderId);
                 });
 
                 return;

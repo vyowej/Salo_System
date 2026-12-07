@@ -220,6 +220,29 @@ class WorkspaceAccessResolver
     }
 
     /**
+     * Resolve and authorize an active restaurant for activity-log viewing.
+     */
+    public function requireActiveAuthorizedRestaurantForActivity(User $user, ?int $restaurantId = null): object
+    {
+        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
+        $restaurant = $this->findOwnedOrStaffRestaurant(
+            user: $user,
+            restaurantId: $resolvedId,
+            positionCheck: static fn (?string $pos): bool => User::positionHasPermission($pos, 'activity.view'),
+        );
+
+        if (! $restaurant) {
+            abort(403, 'Forbidden: you are not authorized to view activity for this restaurant.');
+        }
+
+        if ($restaurant->restaurant_status !== 'active') {
+            abort(403, 'Restaurant activity logs are only available for active restaurants.');
+        }
+
+        return $restaurant;
+    }
+
+    /**
      * Resolve and authorize an active rider whose user account is also active.
      */
     public function requireActiveRider(
