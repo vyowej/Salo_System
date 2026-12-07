@@ -308,8 +308,35 @@ return [
     ],
 
     'dispatch' => [
+        // Batch 1 safeguard: auto_batch_enabled stays false until Batch 3 activates R3 dispatch.
+        'auto_batch_enabled' => false,
         // Soft schedule enforcement by default; runtime override in platform_settings.
         'enforce_rider_schedule' => filter_var(env('SALO_DISPATCH_ENFORCE_RIDER_SCHEDULE', false), FILTER_VALIDATE_BOOLEAN),
+        'max_orders_motorcycle' => min(4, max(1, (int) env('SALO_DISPATCH_MAX_ORDERS_MOTORCYCLE', 3))),
+        'max_orders_light_vehicle' => min(4, max(1, (int) env('SALO_DISPATCH_MAX_ORDERS_LIGHT_VEHICLE', 2))),
+        'max_orders_walking' => min(4, max(1, (int) env('SALO_DISPATCH_MAX_ORDERS_WALKING', 1))),
+        'offer_timeout_seconds' => max(15, (int) env('SALO_DISPATCH_OFFER_TIMEOUT_SECONDS', 45)),
+        'same_checkout_hold_seconds' => max(0, (int) env('SALO_DISPATCH_SAME_CHECKOUT_HOLD_SECONDS', 90)),
+        'allow_urgent_pool_fallback' => filter_var(env('SALO_DISPATCH_ALLOW_URGENT_POOL_FALLBACK', true), FILTER_VALIDATE_BOOLEAN),
+        'max_pickup_spread_km' => (float) env('SALO_DISPATCH_MAX_PICKUP_SPREAD_KM', 1.5),
+        'max_dropoff_spread_km' => (float) env('SALO_DISPATCH_MAX_DROPOFF_SPREAD_KM', 3.0),
+        'max_dropoff_detour_minutes' => (int) env('SALO_DISPATCH_MAX_DROPOFF_DETOUR_MINUTES', 12),
+        'walking_max_trip_km' => (float) env('SALO_DISPATCH_WALKING_MAX_TRIP_KM', 1.5),
+        'max_batch_item_qty' => (int) env('SALO_DISPATCH_MAX_BATCH_ITEM_QTY', 15),
+        'rider_online_ttl_seconds' => (int) env('SALO_DISPATCH_RIDER_ONLINE_TTL_SECONDS', 600),
+        'freshness' => [
+            'max_restaurant_wait_minutes' => 10,
+            'max_in_bag_minutes' => 25,
+            'max_total_trip_minutes' => 45,
+        ],
+        'scoring' => [
+            'w_dist' => 10.0,
+            'w_idle' => 1.0,
+            'idle_cap_minutes' => 60,
+            'gps_bonus_60s' => 15,
+            'gps_bonus_120s' => 5,
+            'schedule_bonus' => 15,
+        ],
     ],
 
     'routing' => [

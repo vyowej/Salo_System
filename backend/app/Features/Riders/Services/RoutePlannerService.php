@@ -399,4 +399,357 @@ class RoutePlannerService
 
         return $parts !== [] ? implode(', ', $parts) : $fallback;
     }
+
+    /**
+     * Approved vehicle batch size caps (1-3 orders; never exceeds 3 in R3).
+     */
+    public function vehicleMaxOrders(string $vehicleType): int
+    {
+        return match ($vehicleType) {
+            'motorcycle' => min(3, max(1, (int) config('salo.dispatch.max_orders_motorcycle', 3))),
+            'e_bike', 'e_scooter', 'bicycle' => min(3, max(1, (int) config('salo.dispatch.max_orders_light_vehicle', 2))),
+            'walking' => 1,
+            default => 1,
+        };
+    }
+
+    /**
+     * Exact precedence-constrained route optimization for 1-3 ready orders.
+     *
+     * @param  list<array<string, mixed>>  $orders
+     * @param  array{latitude: float, longitude: float, age_seconds?: int}|null  $riderOrigin
+     * @return array<string, mixed>|null
+     */
+    public function planCandidateRoute(
+        array $orders,
+        string $vehicleType = 'motorcycle',
+        ?array $riderOrigin = null,
+        ?CarbonImmutable $now = null,
+    ): ?array {
+        $count = count($orders);
+        if ($count < 1 || $count > 3 || $count > $this->vehicleMaxOrders($vehicleType)) {
+            return null;
+        }
+
+        $maxItemQty = (int) config('salo.dispatch.max_batch_item_qty', 15);
+        $totalQty = 0;
+        foreach ($orders as $order) {
+            $totalQty += max(0, (int) ($order['total_item_qty'] ?? 0));
+        }
+        if ($totalQty > $maxItemQty) {
+            return null;
+        }
+
+        if ($count > 1) {
+            foreach ($orders as $order) {
+                $hasPickupCoords = ($order['pickup_lat'] ?? null) !== null && ($order['pickup_lng'] ?? null) !== null;
+                $hasDropoffIdentity = ($order['delivery_address_id'] ?? null) !== null
+                    && ($order['customer_id'] ?? null) !== null;
+                $hasVerifiedDropoff = (bool) ($order['has_verified_dropoff_coords'] ?? false)
+                    && ($order['dropoff_lat'] ?? null) !== null
+                    && ($order['dropoff_lng'] ?? null) !== null;
+
+                if (! $hasPickupCoords || ! $hasDropoffIdentity || ! $hasVerifiedDropoff) {
+                    return null;
+                }
+            }
+
+            $maxPickupSpreadKm = (float) config('salo.dispatch.max_pickup_spread_km', 1.5);
+            $maxDropoffSpreadKm = (float) config('salo.dispatch.max_dropoff_spread_km', 3.0);
+            for ($i = 0; $i < $count; $i++) {
+                for ($j = $i + 1; $j < $count; $j++) {
+                    $pickupKm = DeliveryFeeCalculator::haversineMeters(
+                        (float) $orders[$i]['pickup_lat'],
+                        (float) $orders[$i]['pickup_lng'],
+                        (float) $orders[$j]['pickup_lat'],
+                        (float) $orders[$j]['pickup_lng'],
+                    ) / 1000.0;
+                    if ($pickupKm > $maxPickupSpreadKm) {
+                        return null;
+                    }
+
+                    $dropoffKm = DeliveryFeeCalculator::haversineMeters(
+                        (float) $orders[$i]['dropoff_lat'],
+                        (float) $orders[$i]['dropoff_lng'],
+                        (float) $orders[$j]['dropoff_lat'],
+                        (float) $orders[$j]['dropoff_lng'],
+                    ) / 1000.0;
+                    if ($dropoffKm > $maxDropoffSpreadKm) {
+                        return null;
+                    }
+                }
+            }
+        }
+
+        $permutations = $this->generatePrecedencePermutations($count);
+        $best = null;
+        $evaluated = 0;
+
+        foreach ($permutations as $perm) {
+            $evaluated++;
+            $candidate = $this->evaluateRoutePermutation($orders, $perm, $vehicleType, $riderOrigin, $now);
+            if ($candidate === null) {
+                continue;
+            }
+
+            if ($best === null || $candidate['objective_minutes'] < $best['objective_minutes']) {
+                $best = $candidate;
+            }
+        }
+
+        if ($best === null) {
+            return null;
+        }
+
+        $best['permutations_evaluated'] = $evaluated;
+
+        return $best;
+    }
+
+    /**
+     * Deterministic rider ranking score per RIDER_DELIVERY_PLAN.md §9.2 #7.
+     *
+     * @param  array<string, mixed>  $candidate
+     */
+    public function scoreRiderCandidate(array $candidate): float
+    {
+        $wDist = (float) config('salo.dispatch.scoring.w_dist', 10.0);
+        $wIdle = (float) config('salo.dispatch.scoring.w_idle', 1.0);
+        $idleCap = (int) config('salo.dispatch.scoring.idle_cap_minutes', 60);
+        $gpsBonus60 = (float) config('salo.dispatch.scoring.gps_bonus_60s', 15);
+        $gpsBonus120 = (float) config('salo.dispatch.scoring.gps_bonus_120s', 5);
+        $scheduleBonusVal = (float) config('salo.dispatch.scoring.schedule_bonus', 15);
+
+        $dPickup1Km = max(0.0, (float) ($candidate['d_pickup1_km'] ?? 0.0));
+        $idleMinutes = min($idleCap, max(0.0, (float) ($candidate['idle_minutes'] ?? 0.0)));
+
+        $gpsAge = $candidate['gps_age_seconds'] ?? null;
+        $gpsBonus = 0.0;
+        if ($gpsAge !== null && (int) $gpsAge >= 0) {
+            if ((int) $gpsAge <= 60) {
+                $gpsBonus = $gpsBonus60;
+            } elseif ((int) $gpsAge <= 120) {
+                $gpsBonus = $gpsBonus120;
+            }
+        }
+
+        $schedBonus = ! empty($candidate['matches_schedule']) ? $scheduleBonusVal : 0.0;
+
+        return round(-($wDist * $dPickup1Km) + ($wIdle * $idleMinutes) + $gpsBonus + $schedBonus, 4);
+    }
+
+    /**
+     * Generate all valid pickup-before-dropoff event sequences for N orders (1, 6, 90).
+     *
+     * @return list<list<array{order_idx: int, type: string}>>
+     */
+    public function generatePrecedencePermutations(int $orderCount): array
+    {
+        $results = [];
+        $picked = array_fill(0, $orderCount, false);
+        $dropped = array_fill(0, $orderCount, false);
+        $current = [];
+
+        $backtrack = function () use ($orderCount, &$picked, &$dropped, &$current, &$results, &$backtrack): void {
+            if (count($current) === $orderCount * 2) {
+                $results[] = $current;
+                return;
+            }
+
+            for ($i = 0; $i < $orderCount; $i++) {
+                if (! $picked[$i]) {
+                    $picked[$i] = true;
+                    $current[] = ['order_idx' => $i, 'type' => 'PICKUP'];
+                    $backtrack();
+                    array_pop($current);
+                    $picked[$i] = false;
+                }
+                if ($picked[$i] && ! $dropped[$i]) {
+                    $dropped[$i] = true;
+                    $current[] = ['order_idx' => $i, 'type' => 'DROPOFF'];
+                    $backtrack();
+                    array_pop($current);
+                    $dropped[$i] = false;
+                }
+            }
+        };
+
+        $backtrack();
+
+        return $results;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $orders
+     * @param  list<array{order_idx: int, type: string}>  $perm
+     * @param  array{latitude: float, longitude: float, age_seconds?: int}|null  $riderOrigin
+     * @return array<string, mixed>|null
+     */
+    private function evaluateRoutePermutation(
+        array $orders,
+        array $perm,
+        string $vehicleType,
+        ?array $riderOrigin,
+        ?CarbonImmutable $now,
+    ): ?array {
+        $roadFactor = (float) config('salo.routing.road_factor', 1.35);
+        $speedTiers = (array) config('salo.routing.vehicle_speed_kmh', []);
+        $speedKmh = (float) ($speedTiers[$vehicleType] ?? $speedTiers['motorcycle'] ?? 22.0);
+        if ($speedKmh <= 0) {
+            $speedKmh = 22.0;
+        }
+        $pickupDwell = (float) config('salo.routing.pickup_dwell_minutes', 3);
+        $dropoffDwell = (float) config('salo.routing.dropoff_dwell_minutes', 4);
+        $maxWaitMin = (float) config('salo.dispatch.freshness.max_restaurant_wait_minutes', 10);
+        $maxInBagMin = (float) config('salo.dispatch.freshness.max_in_bag_minutes', 25);
+        $maxTripMin = (float) config('salo.dispatch.freshness.max_total_trip_minutes', 45);
+        $maxDetourMin = (float) config('salo.dispatch.max_dropoff_detour_minutes', 12);
+        $walkingMaxKm = (float) config('salo.dispatch.walking_max_trip_km', 1.5);
+
+        // Collapse consecutive identical physical stops and reject split visits to the same physical stop.
+        $stops = [];
+        $seenStopKeys = [];
+        foreach ($perm as $step) {
+            $order = $orders[$step['order_idx']];
+            $isPickup = $step['type'] === 'PICKUP';
+            $physicalKey = $isPickup
+                ? 'P:'.$order['restaurant_id']
+                : 'D:'.($order['customer_id'] ?? 'x').':'.($order['delivery_address_id'] ?? 'solo_'.$order['order_id']);
+
+            $lastIdx = count($stops) - 1;
+            if ($lastIdx >= 0 && $stops[$lastIdx]['physical_key'] === $physicalKey) {
+                $stops[$lastIdx]['order_indices'][] = $step['order_idx'];
+                continue;
+            }
+
+            if (isset($seenStopKeys[$physicalKey])) {
+                return null;
+            }
+            $seenStopKeys[$physicalKey] = true;
+
+            $stops[] = [
+                'seq' => count($stops) + 1,
+                'stop_type' => $step['type'],
+                'physical_key' => $physicalKey,
+                'latitude' => $isPickup ? $order['pickup_lat'] : $order['dropoff_lat'],
+                'longitude' => $isPickup ? $order['pickup_lng'] : $order['dropoff_lng'],
+                'order_indices' => [$step['order_idx']],
+            ];
+        }
+
+        $orderSeqs = [];
+        foreach ($stops as $stop) {
+            foreach ($stop['order_indices'] as $idx) {
+                $oid = (int) $orders[$idx]['order_id'];
+                if ($stop['stop_type'] === 'PICKUP') {
+                    $orderSeqs[$oid]['pickup_seq'] = $stop['seq'];
+                } else {
+                    $orderSeqs[$oid]['dropoff_seq'] = $stop['seq'];
+                }
+            }
+        }
+
+        // Simulate distances & times along the physical stop sequence.
+        $freshnessLimit = (int) config('salo.routing.gps_freshness_seconds', 120);
+        $useOrigin = $riderOrigin !== null
+            && ($riderOrigin['age_seconds'] ?? 0) <= $freshnessLimit
+            && ($riderOrigin['latitude'] ?? null) !== null
+            && ($riderOrigin['longitude'] ?? null) !== null;
+
+        $prevLat = $useOrigin ? (float) $riderOrigin['latitude'] : null;
+        $prevLng = $useOrigin ? (float) $riderOrigin['longitude'] : null;
+        $elapsedMin = 0.0;
+        $totalDistanceKm = 0.0;
+        $pickupDepartMin = [];
+        $dropoffArriveMin = [];
+
+        foreach ($stops as $stop) {
+            $lat = $stop['latitude'] !== null ? (float) $stop['latitude'] : null;
+            $lng = $stop['longitude'] !== null ? (float) $stop['longitude'] : null;
+
+            if ($prevLat !== null && $prevLng !== null && $lat !== null && $lng !== null) {
+                $legKm = (DeliveryFeeCalculator::haversineMeters($prevLat, $prevLng, $lat, $lng) * $roadFactor) / 1000.0;
+                $totalDistanceKm += $legKm;
+                $elapsedMin += ($legKm / $speedKmh) * 60.0;
+            }
+
+            if ($stop['stop_type'] === 'PICKUP') {
+                if ($elapsedMin > $maxWaitMin && count($orders) > 1) {
+                    return null;
+                }
+                $elapsedMin += $pickupDwell;
+                foreach ($stop['order_indices'] as $idx) {
+                    $pickupDepartMin[$idx] = $elapsedMin;
+                }
+            } else {
+                foreach ($stop['order_indices'] as $idx) {
+                    $dropoffArriveMin[$idx] = $elapsedMin;
+                }
+                $elapsedMin += $dropoffDwell;
+            }
+
+            if ($lat !== null && $lng !== null) {
+                $prevLat = $lat;
+                $prevLng = $lng;
+            }
+        }
+
+        if ($vehicleType === 'walking' && $totalDistanceKm > $walkingMaxKm) {
+            return null;
+        }
+
+        if (count($orders) > 1) {
+            if ($elapsedMin > $maxTripMin) {
+                return null;
+            }
+
+            foreach ($orders as $idx => $order) {
+                $inBag = ($dropoffArriveMin[$idx] ?? 0.0) - ($pickupDepartMin[$idx] ?? 0.0);
+                if ($inBag > $maxInBagMin) {
+                    return null;
+                }
+
+                // Direct solo trip from pickup -> dropoff (plus origin -> pickup if available)
+                $directKm = (DeliveryFeeCalculator::haversineMeters(
+                    (float) $order['pickup_lat'],
+                    (float) $order['pickup_lng'],
+                    (float) $order['dropoff_lat'],
+                    (float) $order['dropoff_lng'],
+                ) * $roadFactor) / 1000.0;
+                $originToPickupKm = ($useOrigin)
+                    ? (DeliveryFeeCalculator::haversineMeters(
+                        (float) $riderOrigin['latitude'],
+                        (float) $riderOrigin['longitude'],
+                        (float) $order['pickup_lat'],
+                        (float) $order['pickup_lng'],
+                    ) * $roadFactor) / 1000.0
+                    : 0.0;
+                $directArriveMin = (($originToPickupKm + $directKm) / $speedKmh) * 60.0 + $pickupDwell;
+                $detour = ($dropoffArriveMin[$idx] ?? 0.0) - $directArriveMin;
+                if ($detour > $maxDetourMin) {
+                    return null;
+                }
+            }
+        }
+
+        // Apply -8 min Multi-Cart affinity bonus when >= 2 orders share the same checkout_id.
+        $checkoutCounts = [];
+        foreach ($orders as $order) {
+            $cid = (int) ($order['checkout_id'] ?? 0);
+            if ($cid > 0) {
+                $checkoutCounts[$cid] = ($checkoutCounts[$cid] ?? 0) + 1;
+            }
+        }
+        $hasMultiCartAffinity = count(array_filter($checkoutCounts, static fn (int $c): bool => $c >= 2)) > 0;
+        $affinityBonus = $hasMultiCartAffinity ? 8.0 : 0.0;
+
+        return [
+            'stops' => $stops,
+            'order_sequences' => $orderSeqs,
+            'total_distance_km' => round($totalDistanceKm, 3),
+            'total_trip_minutes' => round($elapsedMin, 2),
+            'objective_minutes' => round($elapsedMin - $affinityBonus, 2),
+            'has_multi_cart_affinity' => $hasMultiCartAffinity,
+        ];
+    }
 }

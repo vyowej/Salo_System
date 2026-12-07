@@ -497,6 +497,12 @@ class RiderDeliveryService
         }
 
         DB::transaction(function () use ($user, $rider, $riderId, $orderId, $request): void {
+            // Canonical lock order: riders -> delivery_batches -> orders ASC -> deliveries ASC
+            DB::table('riders')
+                ->where('rider_id', $riderId)
+                ->lockForUpdate()
+                ->first();
+
             $order = DB::table('orders')
                 ->where('order_id', $orderId)
                 ->lockForUpdate()
@@ -567,16 +573,25 @@ class RiderDeliveryService
 
                 $now = now();
                 $previousStatus = (string) $existing->delivery_status;
-                $batchId = (int) DB::table('delivery_batches')->insertGetId([
-                    'rider_id' => $riderId,
-                    'zone_city_id' => $zoneCityId,
-                    'batch_status' => 'accepted',
-                    'route_version' => 1,
-                    'current_stop_seq' => 1,
-                    'accepted_at' => $now,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
+                try {
+                    $batchId = (int) DB::table('delivery_batches')->insertGetId([
+                        'rider_id' => $riderId,
+                        'zone_city_id' => $zoneCityId,
+                        'batch_status' => 'accepted',
+                        'dispatch_state' => 'assigned',
+                        'dispatch_round' => 1,
+                        'route_version' => 1,
+                        'current_stop_seq' => 1,
+                        'accepted_at' => $now,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                } catch (QueryException $e) {
+                    if ($this->isDuplicateKeyException($e)) {
+                        throw new ConflictHttpException('You already have an unfinished delivery.');
+                    }
+                    throw $e;
+                }
 
                 DB::table('deliveries')
                     ->where('delivery_id', $existing->delivery_id)
@@ -614,16 +629,25 @@ class RiderDeliveryService
             }
 
             $now = now();
-            $batchId = (int) DB::table('delivery_batches')->insertGetId([
-                'rider_id' => $riderId,
-                'zone_city_id' => $zoneCityId,
-                'batch_status' => 'accepted',
-                'route_version' => 1,
-                'current_stop_seq' => 1,
-                'accepted_at' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
+            try {
+                $batchId = (int) DB::table('delivery_batches')->insertGetId([
+                    'rider_id' => $riderId,
+                    'zone_city_id' => $zoneCityId,
+                    'batch_status' => 'accepted',
+                    'dispatch_state' => 'assigned',
+                    'dispatch_round' => 1,
+                    'route_version' => 1,
+                    'current_stop_seq' => 1,
+                    'accepted_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            } catch (QueryException $e) {
+                if ($this->isDuplicateKeyException($e)) {
+                    throw new ConflictHttpException('You already have an unfinished delivery.');
+                }
+                throw $e;
+            }
 
             try {
                 $deliveryId = (int) DB::table('deliveries')->insertGetId([
@@ -1196,9 +1220,21 @@ class RiderDeliveryService
 
     private function hasUnfinishedDelivery(int $riderId): bool
     {
-        return DB::table('deliveries')
+        return DB::table('riders')
             ->where('rider_id', $riderId)
-            ->whereIn('delivery_status', ['accepted', 'picked_up'])
+            ->where(function ($query) use ($riderId): void {
+                $query->whereExists(function ($sub) use ($riderId): void {
+                    $sub->select(DB::raw(1))
+                        ->from('delivery_batches')
+                        ->where('rider_id', $riderId)
+                        ->whereIn('batch_status', ['offered', 'accepted', 'in_progress', 'paused_emergency']);
+                })->orWhereExists(function ($sub) use ($riderId): void {
+                    $sub->select(DB::raw(1))
+                        ->from('deliveries')
+                        ->where('rider_id', $riderId)
+                        ->whereIn('delivery_status', ['accepted', 'picked_up', 'in_transit']);
+                });
+            })
             ->exists();
     }
 

@@ -634,6 +634,8 @@ class PlatformSettingsService
             'max_pay' => Money::fromCents($maxPayCents),
             'max_pay_cents' => $maxPayCents,
             'enforce_rider_schedule' => $enforceSchedule,
+            // Batch 1 safeguard: auto_batch_enabled remains false until Batch 3 activates R3 dispatch.
+            'auto_batch_enabled' => false,
             'source' => $rows->isNotEmpty() ? 'platform_settings' : 'config_default',
             'updated_at' => $rows->max('updated_at'),
         ];
@@ -649,6 +651,15 @@ class PlatformSettingsService
     {
         $current = $this->getRiderOperationsSettings();
         $errors = [];
+
+        if (array_key_exists('auto_batch_enabled', $input)) {
+            $requestedAutoBatch = filter_var($input['auto_batch_enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($requestedAutoBatch === true) {
+                $errors['auto_batch_enabled'] = [
+                    'Multi-order auto-batching cannot be enabled until R3 dispatch offer lifecycle is implemented (Batch 3).',
+                ];
+            }
+        }
 
         $rawBase = $input['base_pay'] ?? $current['base_pay'];
         $baseStr = is_scalar($rawBase) ? trim((string) $rawBase) : '';

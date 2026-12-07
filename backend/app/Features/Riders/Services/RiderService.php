@@ -157,21 +157,46 @@ class RiderService
             inactiveRiderMessage: 'Only active riders with an active account can change online availability.',
         );
 
-        if ($status !== 'online') {
-            $hasActiveDelivery = DB::table('deliveries')
-                ->where('rider_id', $rider->rider_id)
-                ->whereIn('delivery_status', ['accepted', 'picked_up'])
-                ->exists();
-
-            if ($hasActiveDelivery) {
-                throw new ConflictHttpException('Cannot go offline while handling an unfinished delivery.');
-            }
-        }
-
         $previous = $this->getAvailabilityState((int) $rider->rider_id);
         $now = CarbonImmutable::now();
 
-        if ($status === 'online') {
+        if ($status !== 'online') {
+            $nextState = DB::transaction(function () use ($rider, $status, $now): array {
+                // Serialize offline transition with rider assignment via riders row lock.
+                DB::table('riders')
+                    ->where('rider_id', $rider->rider_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $hasActiveBatch = DB::table('delivery_batches')
+                    ->where('rider_id', $rider->rider_id)
+                    ->whereIn('batch_status', ['offered', 'accepted', 'in_progress', 'paused_emergency'])
+                    ->exists();
+
+                $hasActiveDelivery = DB::table('deliveries')
+                    ->where('rider_id', $rider->rider_id)
+                    ->whereIn('delivery_status', ['accepted', 'picked_up', 'in_transit'])
+                    ->exists();
+
+                if ($hasActiveBatch || $hasActiveDelivery) {
+                    throw new ConflictHttpException('Cannot go offline while handling an unfinished delivery.');
+                }
+
+                $offlineState = [
+                    'status' => $status,
+                    'is_online' => false,
+                    'zone_city_id' => null,
+                    'zone_city_name' => null,
+                    'stop_after_current_trip' => false,
+                    'updated_at' => $now->toIso8601String(),
+                    'expires_at' => null,
+                ];
+
+                Cache::put($this->availabilityKey((int) $rider->rider_id), $offlineState, $now->addDays(7));
+
+                return $offlineState;
+            });
+        } elseif ($status === 'online') {
             $riderOps = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
             if ((bool) $riderOps['enforce_rider_schedule'] && ! $this->isRiderOnApprovedSchedule($rider, $now)) {
                 abort(403, 'Forbidden: you can only go online during your approved schedule.');
@@ -194,18 +219,6 @@ class RiderService
             ];
 
             Cache::put($this->availabilityKey((int) $rider->rider_id), $nextState, $expiresAt);
-        } else {
-            $nextState = [
-                'status' => $status,
-                'is_online' => false,
-                'zone_city_id' => null,
-                'zone_city_name' => null,
-                'stop_after_current_trip' => false,
-                'updated_at' => $now->toIso8601String(),
-                'expires_at' => null,
-            ];
-
-            Cache::put($this->availabilityKey((int) $rider->rider_id), $nextState, $now->addDays(7));
         }
 
         $this->auditLogService->record(
