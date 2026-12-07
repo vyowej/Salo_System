@@ -36,6 +36,11 @@
   - Owner-created items on an active restaurant are set to `approval_status = 'approved'` immediately.
   - Deleting an item referenced by `order_items` is refused with **`409 Conflict`** (set `availability_status = 'hidden'` instead).
 
+### Inventory — Menu Item Stock
+- `GET|PATCH /api/restaurant/inventory/config` reads and updates the restaurant's stock-deduction mode.
+- `PATCH /api/restaurant/inventory/items/{menu_item_id}` updates a menu item's availability, tracked stock quantity, or low-stock threshold. The item must belong to the authorized restaurant.
+- The owner Inventory page lists backend menu items and uses this endpoint for stock updates. Raw ingredient/supply CRUD, supplier and expiry tracking, and stock-movement history do not have backend persistence or APIs; the page does not present those unsupported controls.
+
 ---
 
 ## 3. Availability States & Public Visibility

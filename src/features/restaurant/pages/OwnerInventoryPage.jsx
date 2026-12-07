@@ -20,13 +20,10 @@ import {
 } from './inventoryMenuDisplayConfig';
 import './OwnerInventoryPage.css';
 
-const EMPTY_ITEM = INVENTORY_MENU_DISPLAY.defaults.ingredientItem;
-
 export default function OwnerInventoryPage() {
   const access = useRestaurantAccess();
   const restaurantId = access.selectedRestaurantId;
   const navigate = useNavigate();
-  const [_items, setItems] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [settings, setSettings] = useState(INVENTORY_MENU_DISPLAY.defaults.settings);
@@ -37,16 +34,11 @@ export default function OwnerInventoryPage() {
   const [statusFilter, setStatusFilter] = useState(MENU_STOCK_FILTER.ALL);
   const [alertOnly, setAlertOnly] = useState(false);
   const [collapsedCategories, setCollapsedCategories] = useState({});
-  const [itemFormOpen, setItemFormOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState(null);
-  const [itemForm, setItemForm] = useState(EMPTY_ITEM);
   const [actionItem, setActionItem] = useState(null);
   const [actionType, setActionType] = useState(MENU_STOCK_ACTION.RECEIVE);
   const [actionQuantity, setActionQuantity] = useState('');
   const [actionReason, setActionReason] = useState('');
   const [actionError, setActionError] = useState('');
-  const [historyItem, setHistoryItem] = useState(null);
-  const [history, setHistory] = useState([]);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [warning, setWarning] = useState('');
@@ -62,7 +54,6 @@ export default function OwnerInventoryPage() {
         ownerService.fetchMenuCategories(restaurantId),
         ownerService.getInventoryConfig(restaurantId),
       ]);
-      setItems(ownerService.getInventoryItems(restaurantId));
       setMenuItems(
         (rawItems || [])
           .map((item) =>
@@ -86,13 +77,12 @@ export default function OwnerInventoryPage() {
         }),
       );
       setSettings((current) => ({ ...current, ...inventoryConfig }));
-      if (historyItem) setHistory(ownerService.getInventoryMovements(restaurantId, historyItem));
     } catch (loadError) {
       setError(loadError?.message || INVENTORY_MENU_DISPLAY.errors.load);
     } finally {
       setLoading(false);
     }
-  }, [historyItem, restaurantId]);
+  }, [restaurantId]);
 
   useEffect(() => {
     loadInventory();
@@ -125,41 +115,6 @@ export default function OwnerInventoryPage() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const openNewItem = () => {
-    setEditingItem(null);
-    setItemForm(EMPTY_ITEM);
-    setItemFormOpen(true);
-  };
-
-  const _openEditItem = (item) => {
-    setEditingItem(item);
-    setItemForm({
-      ...EMPTY_ITEM,
-      ...item,
-      quantity: String(item.quantity),
-      minimumLevel: String(item.minimumLevel),
-      maximumLevel: item.maximumLevel == null ? '' : String(item.maximumLevel),
-    });
-    setItemFormOpen(true);
-  };
-
-  const saveItem = (event) => {
-    event.preventDefault();
-    runAction(() => {
-      const payload = {
-        ...itemForm,
-        quantity: Number(itemForm.quantity),
-        minimumLevel: Number(itemForm.minimumLevel),
-        maximumLevel: itemForm.maximumLevel === '' ? null : Number(itemForm.maximumLevel),
-      };
-      if (editingItem) ownerService.updateInventoryItem(editingItem.id, payload, restaurantId);
-      else ownerService.createInventoryItem(payload, restaurantId);
-      setItemFormOpen(false);
-      setEditingItem(null);
-      setItemForm(EMPTY_ITEM);
-    });
   };
 
   const openMenuStockAction = (item, type) => {
@@ -205,21 +160,6 @@ export default function OwnerInventoryPage() {
     });
   };
 
-  const toggleHistory = (item) => {
-    if (historyItem === item.id) {
-      setHistoryItem(null);
-      setHistory([]);
-      return;
-    }
-    setError('');
-    try {
-      setHistory(ownerService.getInventoryMovements(restaurantId, item.id));
-      setHistoryItem(item.id);
-    } catch (historyError) {
-      setWarning(historyError.message || INVENTORY_MENU_DISPLAY.errors.history);
-    }
-  };
-
   const toggleMenuAvailability = (item, restoreAvailability) => {
     const nextAvailability = restoreAvailability
       ? 'available'
@@ -246,12 +186,7 @@ export default function OwnerInventoryPage() {
   return (
     <OwnerLayout>
       <div className="owner-inventory-page">
-        {can('inventory.addStock') && (
-          <div className="owner-inventory-header">
-            <Button onClick={openNewItem}>{INVENTORY_MENU_DISPLAY.page.addIngredient}</Button>
-          </div>
-        )}
-
+        <p className="owner-inventory-description">{INVENTORY_MENU_DISPLAY.page.description}</p>
         {statusMessage && <div className="owner-inventory-success" role="status">{statusMessage}</div>}
         {loading ? <LoadingSpinner size="lg" label={INVENTORY_MENU_DISPLAY.page.loading} />
           : error && menuItems.length === 0 ? <ErrorState title={INVENTORY_MENU_DISPLAY.page.loadErrorTitle} description={error} onRetry={loadInventory} />
@@ -297,57 +232,6 @@ export default function OwnerInventoryPage() {
                     {saving && <span className="owner-inventory-saving">{INVENTORY_MENU_DISPLAY.settings.saving}</span>}
                   </label>
                 </section>
-
-                {itemFormOpen && (
-                  <form className="owner-inventory-form" onSubmit={saveItem}>
-                    <div className="owner-inventory-form-heading">
-                      <h2>{editingItem ? INVENTORY_MENU_DISPLAY.ingredientForm.editTitle : INVENTORY_MENU_DISPLAY.ingredientForm.addTitle}</h2>
-                      <p>{INVENTORY_MENU_DISPLAY.ingredientForm.description}</p>
-                    </div>
-                    <div className="owner-inventory-form-grid">
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.name}</span>
-                        <input value={itemForm.name} onChange={(event) => setItemForm({ ...itemForm, name: event.target.value })} required maxLength={INVENTORY_MENU_DISPLAY.ingredientForm.limits.name} />
-                      </label>
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.category}</span>
-                        <input value={itemForm.category} onChange={(event) => setItemForm({ ...itemForm, category: event.target.value })} required maxLength={INVENTORY_MENU_DISPLAY.ingredientForm.limits.category} />
-                      </label>
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.unit}</span>
-                        <input value={itemForm.unit} onChange={(event) => setItemForm({ ...itemForm, unit: event.target.value })} placeholder={INVENTORY_MENU_DISPLAY.ingredientForm.unitPlaceholder} required maxLength={INVENTORY_MENU_DISPLAY.ingredientForm.limits.unit} />
-                      </label>
-                      {!editingItem && (
-                        <label>
-                          <span>{INVENTORY_MENU_DISPLAY.ingredientForm.startingQuantity}</span>
-                          <input type="number" min={INVENTORY_MENU_DISPLAY.minimumQuantity} step={INVENTORY_MENU_DISPLAY.quantityStep} value={itemForm.quantity} onChange={(event) => setItemForm({ ...itemForm, quantity: event.target.value })} />
-                        </label>
-                      )}
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.minimumLevel}</span>
-                        <input type="number" min={INVENTORY_MENU_DISPLAY.minimumQuantity} step={INVENTORY_MENU_DISPLAY.quantityStep} value={itemForm.minimumLevel} onChange={(event) => setItemForm({ ...itemForm, minimumLevel: event.target.value })} />
-                      </label>
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.maximumLevel}</span>
-                        <input type="number" min={INVENTORY_MENU_DISPLAY.minimumQuantity} step={INVENTORY_MENU_DISPLAY.quantityStep} value={itemForm.maximumLevel} onChange={(event) => setItemForm({ ...itemForm, maximumLevel: event.target.value })} />
-                      </label>
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.supplier}</span>
-                        <input value={itemForm.supplier} onChange={(event) => setItemForm({ ...itemForm, supplier: event.target.value })} />
-                      </label>
-                      <label>
-                        <span>{INVENTORY_MENU_DISPLAY.ingredientForm.expirationDate}</span>
-                        <input type="date" value={itemForm.expirationDate} onChange={(event) => setItemForm({ ...itemForm, expirationDate: event.target.value })} />
-                      </label>
-                    </div>
-                    <div className="owner-inventory-form-actions">
-                      <Button type="submit" loading={saving}>
-                        {editingItem ? INVENTORY_MENU_DISPLAY.ingredientForm.save : INVENTORY_MENU_DISPLAY.ingredientForm.create}
-                      </Button>
-                      <Button variant="ghost" onClick={() => setItemFormOpen(false)}>{INVENTORY_MENU_DISPLAY.ingredientForm.cancel}</Button>
-                    </div>
-                  </form>
-                )}
 
                 <section className="owner-inventory-filters" aria-label={INVENTORY_MENU_DISPLAY.labels.stockFilters}>
                   <div className="owner-inventory-status-filters" role="group" aria-label={INVENTORY_MENU_DISPLAY.labels.stockFilters}>
@@ -495,14 +379,6 @@ export default function OwnerInventoryPage() {
                                             {INVENTORY_MENU_DISPLAY.labels.editDetails}
                                           </Button>
                                         )}
-                                        {can('inventory.viewHistory') && (
-                                          <Button size="sm" variant="ghost" onClick={(event) => {
-                                            toggleHistory(item);
-                                            closeMoreMenu(event);
-                                          }}>
-                                            {historyItem === item.id ? INVENTORY_MENU_DISPLAY.labels.hideHistory : INVENTORY_MENU_DISPLAY.labels.movementHistory}
-                                          </Button>
-                                        )}
                                       </div>
                                     </details>
                                   </div>
@@ -544,18 +420,6 @@ export default function OwnerInventoryPage() {
                                     </form>
                                   )}
 
-                                  {historyItem === item.id && (
-                                    <div className="owner-inventory-history">
-                                      <h3>{INVENTORY_MENU_DISPLAY.labels.historyTitle}</h3>
-                                      {history.length ? history.map((movement) => (
-                                        <div key={movement.id}>
-                                          <strong>{movement.type} · {movement.quantity > 0 ? '+' : ''}{movement.quantity} {item.stockDisplayUnit}</strong>
-                                          <span>{movement.before} → {movement.after} · {new Date(movement.date).toLocaleString()}</span>
-                                          <span>{movement.responsibleUser}{movement.reason ? ` · ${movement.reason}` : ''}</span>
-                                        </div>
-                                      )) : <p>{INVENTORY_MENU_DISPLAY.labels.noHistory}</p>}
-                                    </div>
-                                  )}
                                 </article>
                               );
                             })}

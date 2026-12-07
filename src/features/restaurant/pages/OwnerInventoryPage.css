@@ -6,7 +6,11 @@
   color: var(--text-primary);
 }
 
-.owner-inventory-header,
+.owner-inventory-description {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
 .owner-inventory-settings,
 .owner-inventory-alert-summary,
 .owner-inventory-card-heading,
@@ -17,10 +21,7 @@
   gap: var(--space-3);
 }
 
-.owner-inventory-header { justify-content: flex-end; }
-
-.owner-inventory-settings p,
-.owner-inventory-form-heading p {
+.owner-inventory-settings p {
   margin: var(--space-1) 0 0;
   color: var(--text-secondary);
 }
@@ -48,7 +49,6 @@
 
 .owner-inventory-alert-summary,
 .owner-inventory-settings,
-.owner-inventory-form,
 .owner-inventory-filters {
   border: var(--card-border-width) solid var(--border-primary);
   border-radius: var(--card-radius);
@@ -67,15 +67,13 @@
   font-weight: 700;
 }
 
-.owner-inventory-settings h2,
-.owner-inventory-form h2 {
+.owner-inventory-settings h2 {
   margin: 0;
   font-size: var(--font-size-md);
 }
 
 .owner-inventory-settings label,
 .owner-inventory-filters label,
-.owner-inventory-form-grid label,
 .owner-stock-action-form label {
   display: grid;
   gap: var(--space-1);
@@ -87,8 +85,6 @@
 .owner-inventory-settings select,
 .owner-inventory-filters input,
 .owner-inventory-filters select,
-.owner-inventory-form input,
-.owner-inventory-form select,
 .owner-stock-action-form input {
   min-width: 0;
   width: 100%;
@@ -103,22 +99,6 @@
 .owner-inventory-settings select {
   min-width: 190px;
   margin-top: var(--space-1);
-}
-
-.owner-inventory-form-heading {
-  margin-bottom: var(--space-4);
-}
-
-.owner-inventory-form-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.owner-inventory-form-actions {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-4);
 }
 
 .owner-inventory-filters {
@@ -352,8 +332,7 @@
   text-align: left;
 }
 
-.owner-stock-action-form,
-.owner-inventory-history {
+.owner-stock-action-form {
   display: grid;
   gap: var(--space-2);
   border-top: var(--card-border-width) solid var(--border-primary);
@@ -372,25 +351,6 @@
   font-size: var(--font-size-xs);
 }
 
-.owner-inventory-history h3 {
-  margin: 0;
-  font-size: var(--font-size-sm);
-}
-
-.owner-inventory-history > div {
-  display: grid;
-  gap: var(--space-1);
-  border-radius: var(--radius-md);
-  padding: var(--space-2);
-  background: var(--bg-secondary);
-  font-size: var(--font-size-xs);
-  overflow-wrap: anywhere;
-}
-
-.owner-inventory-history span {
-  color: var(--text-secondary);
-}
-
 .owner-inventory-page input:focus-visible,
 .owner-inventory-page select:focus-visible {
   outline: var(--card-focus-ring-width) solid var(--input-border-focus);
@@ -398,10 +358,6 @@
 }
 
 @media (max-width: 800px) {
-  .owner-inventory-form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .owner-inventory-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -412,21 +368,17 @@
 }
 
 @media (max-width: 540px) {
-  .owner-inventory-header,
   .owner-inventory-settings,
   .owner-inventory-alert-summary {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .owner-inventory-header { align-items: flex-end; }
-
   .owner-inventory-grid {
     grid-template-columns: 1fr;
   }
 
-  .owner-inventory-filters,
-  .owner-inventory-form-grid {
+  .owner-inventory-filters {
     grid-template-columns: 1fr;
   }
 

@@ -596,3 +596,22 @@ The Add Branch form was filled through the UI with a temporary Zamboanga del Sur
 - Confirmed mismatch: the slot-table overview reports `NO_FIT` for 3 guests while the month/day availability APIs and reservation submission treat the combination as available. The reservation succeeded, so assignment is implemented, but customer availability display/slot-table endpoint is inconsistent. No code was changed.
 - Restored both reservation flags to their original values (`accepts_reservations=0`, `accepting_reservations=0`) through the owner Settings UI, then restored `reservation_duration_tiers=NULL` through the settings API (HTTP 200). Final DB check confirmed flags and tiers restored; turnover buffer remains the migration default 15. The test reservation remains pending and assigned to the combination; no database rows were deleted.
 - Test data now retained: tables 10 and 11, combination 1 and its two item links, and reservation 1 (`SALO-RES-20261207-RYTY`) with two `reservation_tables` links. Owner settings audit entries are retained.
+
+## Owner-workspace test continuation (2026-12-08)
+
+- Reopened Daily Grind's Inventory page. Existing menu items were shown as `Not tracked`; `Record usage` was disabled for them. The Add inventory item form collected a name, category, unit, starting quantity, and stock thresholds.
+- Submitted a uniquely named QA inventory item through that form. The UI showed an `Inventory Warning` with `ownerService.createInventoryItem is not a function`; the item was not created. The failure occurs in `src/features/restaurant/pages/OwnerInventoryPage.jsx:158`, which calls a method absent from `src/services/ownerService.js` (the service's `getInventoryItems()` and `getInventoryMovements()` methods return empty arrays at lines 1075 and 1079). The exception occurs before an API request, so no inventory row was submitted. Cancelled the unsaved form. No code or database changes were made.
+- Opened Promotions. The real-backed page showed the empty state, `No promotions yet`. Submitting the blank Create Promo form was stopped at the required Promo Code field; no promo was created and no data was changed. Closed the unsaved form.
+- Staff invitations/permissions and branch-form checks were not repeated: their results are already recorded above. The expired-invitation scenario remains untested because the pending invitation expires after seven days; branch creation remains blocked pending genuine permit or exemption evidence. Inventory CRUD and promotion CRUD are still not comprehensively tested.
+- No new accounts, orders, promotions, inventory rows, or other test records were created. No database rows were deleted and no code was changed.
+
+## Log timestamp correction (2026-12-07)
+
+- The preceding owner-workspace continuation heading was dated 2026-12-08 in error. The browser checks were performed on 2026-12-07; the earlier entry's results remain unchanged.
+
+## Inventory UI blocker fix (2026-12-07)
+
+- Removed the unsupported raw-ingredient create/edit form and menu-stock movement-history controls from the owner Inventory page. Those controls depended on service methods or data persistence that do not exist. The page now describes its supported scope and retains backend-backed menu-item stock updates, availability controls, filtering, and deduction settings.
+- The attempted QA item from the earlier test was never submitted; no inventory rows or other database data were changed. No migration or backend/API change was needed.
+- Verification: `npm test -- src/test/ownerInventoryAndDashboard.test.js` passed (3 tests); targeted ESLint passed; `npm run build` passed. Browser verification of `/owner/inventory` showed the scope description, no Add inventory item or Movement history controls, 21 existing Receive controls, and no inventory warning dialog.
+- Raw ingredient/supply tracking and persistent movement history remain unsupported; they are not represented as working features.

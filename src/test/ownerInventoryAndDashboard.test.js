@@ -26,6 +26,11 @@ test('OwnerInventoryPage uses real ownerService menu/availability/config methods
   assert.doesNotMatch(source, /ownerService\.updateMenuItem\(/);
   assert.doesNotMatch(source, /ownerService\.getInventorySettings\b/);
   assert.doesNotMatch(source, /ownerService\.setInventoryDeductionMode\b/);
+  assert.doesNotMatch(
+    source,
+    /Add inventory item|ingredientForm|ownerService\.(?:createInventoryItem|updateInventoryItem|getInventoryMovements)\b/,
+  );
+  assert.match(source, /ownerService\.updateMenuItemStock/);
 });
 
 test('OwnerDashboard uses fetchRestaurantOrders and real order transition methods without nonexistent calls', async () => {

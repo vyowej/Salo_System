@@ -1076,10 +1076,6 @@ export const ownerService = {
     return [];
   },
 
-  getInventoryMovements() {
-    return [];
-  },
-
   async getInventoryConfig(restaurantId) {
     const query = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : '';
     const res = await apiClient.get(`/restaurant/inventory/config${query}`);
