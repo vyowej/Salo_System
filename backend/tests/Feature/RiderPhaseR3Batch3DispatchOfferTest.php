@@ -13,10 +13,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\Process\Process;
+use Tests\Concerns\RunsTwoConnectionLockRace;
 use Tests\TestCase;
 
 class RiderPhaseR3Batch3DispatchOfferTest extends TestCase
 {
+    use RunsTwoConnectionLockRace;
     private array $cleanup = [
         'order_items_order_ids' => [],
         'delivery_ids' => [],
@@ -637,7 +639,8 @@ PHP;
             $this->assertFileExists($bStartedFile, 'Connection B did not start.');
             $infoB = json_decode((string) file_get_contents($bStartedFile), true);
             $threadB = (int) ($infoB['mysql_thread_id'] ?? 0);
-            $this->assertNotSame((int) $infoA['mysql_thread_id'], $threadB);
+            $threadA = (int) ($infoA['mysql_thread_id'] ?? 0);
+            $this->assertNotSame($threadA, $threadB);
 
             // Deterministic InnoDB lock-wait verification: Connection B must be in LOCK WAIT
             $sawLockWait = false;
@@ -646,11 +649,7 @@ PHP;
                 if (! $procB->isRunning()) {
                     break;
                 }
-                $trx = DB::selectOne(
-                    'SELECT trx_state FROM INFORMATION_SCHEMA.INNODB_TRX WHERE trx_mysql_thread_id = ?',
-                    [$threadB]
-                );
-                if ($trx && $trx->trx_state === 'LOCK WAIT') {
+                if ($this->isThreadWaitingOnConnectionLock($threadA, $threadB)) {
                     $sawLockWait = true;
                     break;
                 }

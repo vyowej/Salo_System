@@ -13,10 +13,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\Process\Process;
+use Tests\Concerns\RunsTwoConnectionLockRace;
 use Tests\TestCase;
 
 class RiderPhaseR3Batch4EConcurrencyClosureTest extends TestCase
 {
+    use RunsTwoConnectionLockRace;
     private array $cleanup = [
         'order_items_order_ids' => [],
         'delivery_ids' => [],
@@ -129,7 +131,7 @@ $held = false;
     if (! $held && str_contains($s, 'delivery_batches') && str_contains($s, 'for update')) {
         $held = true;
         file_put_contents($acq, json_encode(['mysql_thread_id' => $cid]));
-        $dl = microtime(true) + 20.0;
+        $dl = microtime(true) + 35.0;
         while (! file_exists($rel)) {
             if (microtime(true) > $dl) { throw new \RuntimeException('Timeout waiting for release'); }
             usleep(20000);
@@ -211,7 +213,7 @@ $held = false;
     if (! $held && str_contains($s, 'delivery_batches') && str_contains($s, 'for update')) {
         $held = true;
         file_put_contents($acq, json_encode(['mysql_thread_id' => $cid]));
-        $dl = microtime(true) + 20.0;
+        $dl = microtime(true) + 35.0;
         while (! file_exists($rel)) {
             if (microtime(true) > $dl) { throw new \RuntimeException('Timeout waiting for release'); }
             usleep(20000);
@@ -314,7 +316,7 @@ $held = false;
     if (! $held && str_contains($s, 'delivery_batches') && str_contains($s, 'for update')) {
         $held = true;
         file_put_contents($acq, json_encode(['mysql_thread_id' => $cid]));
-        $dl = microtime(true) + 20.0;
+        $dl = microtime(true) + 35.0;
         while (! file_exists($rel)) {
             if (microtime(true) > $dl) { throw new \RuntimeException('Timeout waiting for release'); }
             usleep(20000);
@@ -405,7 +407,7 @@ $held = false;
     if (! $held && str_contains($s, 'delivery_batches') && str_contains($s, 'for update')) {
         $held = true;
         file_put_contents($acq, json_encode(['mysql_thread_id' => $cid]));
-        $dl = microtime(true) + 20.0;
+        $dl = microtime(true) + 35.0;
         while (! file_exists($rel)) {
             if (microtime(true) > $dl) { throw new \RuntimeException('Timeout waiting for release'); }
             usleep(20000);
@@ -492,7 +494,7 @@ $held = false;
     if (! $held && str_contains($s, 'delivery_batches') && str_contains($s, 'for update')) {
         $held = true;
         file_put_contents($acq, json_encode(['mysql_thread_id' => $cid]));
-        $dl = microtime(true) + 20.0;
+        $dl = microtime(true) + 35.0;
         while (! file_exists($rel)) {
             if (microtime(true) > $dl) { throw new \RuntimeException('Timeout waiting for release'); }
             usleep(20000);
@@ -543,132 +545,6 @@ PHP;
         $this->assertSame('closed', $batch->dispatch_state);
         $this->assertNull($batch->active_rider_key);
         $this->assertSame(0, DB::table('delivery_batches')->where('active_rider_key', $riderId)->count());
-    }
-
-    /**
-     * Spawn two independent PHP subprocesses / MariaDB connections, prove Connection B enters
-     * InnoDB LOCK WAIT behind Connection A's lock, release A, and return [stdoutA, stdoutB].
-     *
-     * @param  list<string>  $argsA
-     * @param  list<string>  $argsB
-     * @return array{string, string}
-     */
-    private function runTwoConnectionLockRace(string $bodyA, array $argsA, string $bodyB, array $argsB): array
-    {
-        $uid = uniqid('r3b4e_', true);
-        $acqFile = sys_get_temp_dir().DIRECTORY_SEPARATOR.$uid.'_acq.json';
-        $relFile = sys_get_temp_dir().DIRECTORY_SEPARATOR.$uid.'_rel.flag';
-        $bStartFile = sys_get_temp_dir().DIRECTORY_SEPARATOR.$uid.'_bstart.json';
-        $scriptA = sys_get_temp_dir().DIRECTORY_SEPARATOR.$uid.'_a.php';
-        $scriptB = sys_get_temp_dir().DIRECTORY_SEPARATOR.$uid.'_b.php';
-
-        $bootstrap = <<<'PHP'
-require getcwd() . '/vendor/autoload.php';
-putenv('APP_ENV=testing');
-putenv('DB_DATABASE=salo_test');
-putenv('CACHE_STORE=file');
-$app = require getcwd() . '/bootstrap/app.php';
-$app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-config(['cache.default' => 'file']);
-$dbName = \Illuminate\Support\Facades\DB::selectOne('SELECT DATABASE() AS db')->db;
-if ($dbName !== 'salo_test') {
-    fwrite(STDERR, 'Wrong DB: ' . $dbName);
-    exit(2);
-}
-$cid = (int) \Illuminate\Support\Facades\DB::selectOne('SELECT CONNECTION_ID() AS cid')->cid;
-PHP;
-
-        file_put_contents($scriptA, "<?php\n".$bootstrap."\n".$bodyA."\n");
-        file_put_contents($scriptB, "<?php\n".$bootstrap."\n".$bodyB."\n");
-
-        $env = ['APP_ENV' => 'testing', 'DB_DATABASE' => 'salo_test', 'CACHE_STORE' => 'file'];
-        $procA = new Process(array_merge([PHP_BINARY, $scriptA, $acqFile, $relFile], $argsA), base_path(), $env);
-        $procB = new Process(array_merge([PHP_BINARY, $scriptB, $bStartFile], $argsB), base_path(), $env);
-
-        try {
-            $t0 = microtime(true);
-            $procA->start();
-            $dlA = microtime(true) + 10.0;
-            while (! file_exists($acqFile) && $procA->isRunning() && microtime(true) < $dlA) {
-                usleep(20000);
-            }
-            $tA = microtime(true);
-            $this->assertFileExists(
-                $acqFile,
-                'Connection A did not acquire lock in time. stderr='.$procA->getErrorOutput().' stdout='.$procA->getOutput()
-            );
-            $threadA = (int) (json_decode((string) file_get_contents($acqFile), true)['mysql_thread_id'] ?? 0);
-            $parentCid = (int) DB::selectOne('SELECT CONNECTION_ID() AS cid')->cid;
-            $this->assertNotSame($parentCid, $threadA);
-
-            $procB->start();
-            $dlB = microtime(true) + 10.0;
-            while (! file_exists($bStartFile) && $procB->isRunning() && microtime(true) < $dlB) {
-                usleep(20000);
-            }
-            $tB = microtime(true);
-            $this->assertFileExists(
-                $bStartFile,
-                'Connection B did not start in time. stderr='.$procB->getErrorOutput().' stdout='.$procB->getOutput()
-            );
-            $threadB = (int) (json_decode((string) file_get_contents($bStartFile), true)['mysql_thread_id'] ?? 0);
-            $this->assertNotSame($threadA, $threadB);
-
-            $sawLockWait = false;
-            $wDl = microtime(true) + 12.0;
-            while (microtime(true) < $wDl) {
-                if (! $procB->isRunning()) {
-                    break;
-                }
-                $trx = DB::selectOne(
-                    'SELECT trx_state FROM INFORMATION_SCHEMA.INNODB_TRX WHERE trx_mysql_thread_id = ?',
-                    [$threadB]
-                );
-                if ($trx && $trx->trx_state === 'LOCK WAIT') {
-                    $sawLockWait = true;
-                    break;
-                }
-                usleep(20000);
-            }
-            $tW = microtime(true);
-            if (! $sawLockWait) {
-                $allTrx = json_encode(DB::select('SELECT trx_id, trx_state, trx_mysql_thread_id, trx_query FROM INFORMATION_SCHEMA.INNODB_TRX'));
-                $procList = json_encode(DB::select('SELECT ID, COMMAND, TIME, STATE, INFO FROM INFORMATION_SCHEMA.PROCESSLIST WHERE ID IN (?, ?)', [$threadA, $threadB]));
-                $this->fail(
-                    'Expected Connection B to enter InnoDB LOCK WAIT behind Connection A. '
-                    .'timings='.round($tA - $t0, 2).'/'.round($tB - $tA, 2).'/'.round($tW - $tB, 2)
-                    .' threadA='.$threadA.' threadB='.$threadB
-                    .' allTrx='.$allTrx
-                    .' procList='.$procList
-                    .' ProcB running='.($procB->isRunning() ? 'true' : 'false')
-                    .' exit='.$procB->getExitCode()
-                    .' stderr='.$procB->getErrorOutput()
-                    .' stdout='.$procB->getOutput()
-                );
-            }
-
-            file_put_contents($relFile, '1');
-            $procA->wait();
-            $procB->wait();
-
-            $this->assertSame(0, $procA->getExitCode(), 'Connection A failed: '.$procA->getErrorOutput().' '.$procA->getOutput());
-            $this->assertSame(0, $procB->getExitCode(), 'Connection B failed: '.$procB->getErrorOutput().' '.$procB->getOutput());
-
-            return [$procA->getOutput(), $procB->getOutput()];
-        } finally {
-            if ($procA->isRunning()) {
-                @file_put_contents($relFile, '1');
-                $procA->stop(1);
-            }
-            if ($procB->isRunning()) {
-                $procB->stop(1);
-            }
-            @unlink($acqFile);
-            @unlink($relFile);
-            @unlink($bStartFile);
-            @unlink($scriptA);
-            @unlink($scriptB);
-        }
     }
 
     /**

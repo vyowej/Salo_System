@@ -16,10 +16,12 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\Process\Process;
+use Tests\Concerns\RunsTwoConnectionLockRace;
 use Tests\TestCase;
 
 class RiderPhaseR3Batch4CPartialCancellationTest extends TestCase
 {
+    use RunsTwoConnectionLockRace;
     private array $cleanup = [
         'order_items_order_ids' => [],
         'delivery_ids' => [],
@@ -415,17 +417,18 @@ $app = require getcwd() . '/bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['cache.default' => 'file']);
 if (\Illuminate\Support\Facades\DB::selectOne('SELECT DATABASE() AS db')->db !== 'salo_test') { exit(2); }
+$connId = (int) \Illuminate\Support\Facades\DB::selectOne('SELECT CONNECTION_ID() AS cid')->cid;
 $user = \App\Models\User::findOrFail((int) $argv[1]);
 $batchId = (int) $argv[2];
 $acq = $argv[3];
 $rel = $argv[4];
 $held = false;
-\Illuminate\Support\Facades\DB::listen(function ($q) use (&$held, $acq, $rel): void {
+\Illuminate\Support\Facades\DB::listen(function ($q) use (&$held, $acq, $rel, $connId): void {
     $s = strtolower($q->sql);
     if (! $held && str_contains($s, 'delivery_batches') && str_contains($s, 'for update')) {
         $held = true;
-        file_put_contents($acq, '1');
-        $dl = microtime(true) + 10.0;
+        file_put_contents($acq, json_encode(['mysql_thread_id' => $connId]));
+        $dl = microtime(true) + 35.0;
         while (! file_exists($rel)) { if (microtime(true) > $dl) exit(3); usleep(20000); }
     }
 });
@@ -474,11 +477,14 @@ PHP;
             $this->assertFileExists($bStartFile);
             $threadB = (int) (json_decode((string) file_get_contents($bStartFile), true)['mysql_thread_id'] ?? 0);
 
+            $threadA = (int) (json_decode((string) file_get_contents($acquiredFile), true)['mysql_thread_id'] ?? 0);
             $sawLockWait = false;
-            $wDl = microtime(true) + 5.0;
+            $wDl = microtime(true) + 12.0;
             while (microtime(true) < $wDl) {
-                $trx = DB::selectOne('SELECT trx_state FROM INFORMATION_SCHEMA.INNODB_TRX WHERE trx_mysql_thread_id = ?', [$threadB]);
-                if ($trx && $trx->trx_state === 'LOCK WAIT') {
+                if (! $procB->isRunning()) {
+                    break;
+                }
+                if ($this->isThreadWaitingOnConnectionLock($threadA, $threadB)) {
                     $sawLockWait = true;
                     break;
                 }
