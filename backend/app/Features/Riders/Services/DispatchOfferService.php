@@ -1284,7 +1284,8 @@ class DispatchOfferService
     }
 
     /**
-     * One-minute backup sweep: expire overdue offers, escalate building batches, and discover new ready orders.
+     * One-minute backup sweep: expire overdue offers, escalate building batches,
+     * discover new ready orders, and emit deduplicated stalled-pickup alerts.
      *
      * @return array<string, int>
      */
@@ -1292,6 +1293,13 @@ class DispatchOfferService
     {
         $tz = (string) config('app.timezone', 'Asia/Manila');
         $currentNow = ($now ?? CarbonImmutable::now($tz))->setTimezone($tz);
+
+        $stalledAlerts = 0;
+        try {
+            $stalledAlerts = $this->detectAndNotifyStalledPickups($currentNow);
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         $expired = $this->expireOverdueOffers(null, $currentNow);
         $dispatched = $this->dispatchPendingBatches(null, $currentNow);
@@ -1302,7 +1310,155 @@ class DispatchOfferService
             'offered' => $dispatched['offered'],
             'urgent_pool' => $dispatched['urgent_pool'],
             'exhausted' => $dispatched['exhausted'],
+            'stalled_alerts' => $stalledAlerts,
         ];
+    }
+
+    /**
+     * Detect active accepted/in_progress batches whose earliest awaiting pickup has
+     * exceeded dispatch.no_pickup_progress_alert_minutes without pickup progress, and
+     * emit at most one concurrency-safe admin_dispatch_escalation alert per condition.
+     */
+    public function detectAndNotifyStalledPickups(?CarbonImmutable $now = null): int
+    {
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $currentNow = ($now ?? CarbonImmutable::now($tz))->setTimezone($tz);
+        $thresholdMinutes = max(1, (int) config('salo.dispatch.no_pickup_progress_alert_minutes', 15));
+        $cutoffStr = $currentNow->subMinutes($thresholdMinutes)->toDateTimeString();
+
+        $candidateBatchIds = DB::table('delivery_batches as b')
+            ->join('deliveries as d', 'd.batch_id', '=', 'b.batch_id')
+            ->whereIn('b.batch_status', ['accepted', 'in_progress'])
+            ->where('b.dispatch_state', 'assigned')
+            ->where('d.delivery_status', 'accepted')
+            ->whereNotNull('d.pickup_seq')
+            ->whereRaw('COALESCE(d.pickup_arrived_at, d.accepted_at, b.accepted_at) <= ?', [$cutoffStr])
+            ->orderBy('b.batch_id')
+            ->distinct()
+            ->limit(100)
+            ->pluck('b.batch_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        if ($candidateBatchIds === []) {
+            return 0;
+        }
+
+        $alertsSent = 0;
+
+        foreach ($candidateBatchIds as $batchId) {
+            $sent = DB::transaction(function () use ($batchId, $currentNow, $cutoffStr, $tz): bool {
+                // Canonical lock order: delivery_batches (PK) -> deliveries ASC
+                $batch = DB::table('delivery_batches')
+                    ->where('batch_id', $batchId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (
+                    ! $batch
+                    || ! in_array((string) $batch->batch_status, ['accepted', 'in_progress'], true)
+                    || (string) $batch->dispatch_state !== 'assigned'
+                ) {
+                    return false;
+                }
+
+                $deliveries = DB::table('deliveries')
+                    ->where('batch_id', $batchId)
+                    ->orderBy('delivery_id')
+                    ->lockForUpdate()
+                    ->get([
+                        'delivery_id',
+                        'order_id',
+                        'rider_id',
+                        'delivery_status',
+                        'pickup_seq',
+                        'pickup_arrived_at',
+                        'accepted_at',
+                    ]);
+
+                $stalledDelivery = null;
+                $stalledAt = null;
+                foreach ($deliveries as $deliv) {
+                    if ((string) $deliv->delivery_status !== 'accepted' || $deliv->pickup_seq === null) {
+                        continue;
+                    }
+                    $rawTs = $deliv->pickup_arrived_at ?? $deliv->accepted_at ?? $batch->accepted_at;
+                    if ($rawTs === null) {
+                        continue;
+                    }
+                    $progressAt = CarbonImmutable::parse((string) $rawTs, $tz);
+                    if ($progressAt->toDateTimeString() <= $cutoffStr) {
+                        if (
+                            $stalledDelivery === null
+                            || (int) $deliv->pickup_seq < (int) $stalledDelivery->pickup_seq
+                        ) {
+                            $stalledDelivery = $deliv;
+                            $stalledAt = $progressAt;
+                        }
+                    }
+                }
+
+                if (! $stalledDelivery || ! $stalledAt) {
+                    return false;
+                }
+
+                $deliveryId = (int) $stalledDelivery->delivery_id;
+                $orderId = (int) $stalledDelivery->order_id;
+                $riderId = (int) ($stalledDelivery->rider_id ?? $batch->rider_id ?? 0);
+                $conditionKey = "stalled_pickup:{$deliveryId}:{$stalledAt->getTimestamp()}";
+
+                $alreadyAlerted = DB::table('audit_logs')
+                    ->where('entity_type', 'delivery_batches')
+                    ->where('entity_id', (string) $batchId)
+                    ->where('action', 'admin_stalled_pickup_alert_sent')
+                    ->where('reason', $conditionKey)
+                    ->exists();
+
+                if ($alreadyAlerted) {
+                    return false;
+                }
+
+                $elapsedMinutes = max(1, (int) $stalledAt->diffInMinutes($currentNow));
+
+                $this->auditLogService->record(
+                    actorUserId: null,
+                    action: 'admin_stalled_pickup_alert_sent',
+                    entityType: 'delivery_batches',
+                    entityId: $batchId,
+                    oldValues: null,
+                    newValues: [
+                        'batch_id' => $batchId,
+                        'order_id' => $orderId,
+                        'delivery_id' => $deliveryId,
+                        'rider_id' => $riderId,
+                        'elapsed_minutes' => $elapsedMinutes,
+                        'progress_at' => $stalledAt->toIso8601String(),
+                    ],
+                    reason: $conditionKey,
+                );
+
+                $adminIds = $this->notificationService->resolveActiveAdminUserIds();
+                if ($adminIds !== []) {
+                    $this->notificationService->notifyUsers(
+                        userIds: $adminIds,
+                        workspace: 'admin',
+                        type: 'admin_dispatch_escalation',
+                        title: "Stalled pickup on Batch #{$batchId}",
+                        body: "Batch #{$batchId} (Order #{$orderId}, Rider #{$riderId}) has had no pickup progress for {$elapsedMinutes} minutes.",
+                        relatedEntityType: 'delivery_batches',
+                        relatedEntityId: $batchId,
+                    );
+                }
+
+                return true;
+            }, 3);
+
+            if ($sent) {
+                $alertsSent++;
+            }
+        }
+
+        return $alertsSent;
     }
 
     /**

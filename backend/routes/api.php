@@ -8,6 +8,7 @@ use App\Features\Account\Controllers\AccountStaffInvitationController;
 use App\Features\Admin\Controllers\AdminApplicationController;
 use App\Features\Admin\Controllers\AdminBranchPermitController;
 use App\Features\Admin\Controllers\AdminConfigController;
+use App\Features\Admin\Controllers\AdminDispatchController;
 use App\Features\Admin\Controllers\AdminDisputesController;
 use App\Features\Admin\Controllers\AdminFinanceController;
 use App\Features\Admin\Controllers\AdminManagementController;
@@ -186,6 +187,7 @@ Route::prefix('rider')->middleware('auth')->group(function (): void {
         Route::get('/batches/offer', [RiderBatchController::class, 'offer']);
         Route::post('/batches/{batchId}/accept', [RiderBatchController::class, 'accept'])->whereNumber('batchId')->middleware('throttle:30,1');
         Route::post('/batches/{batchId}/decline', [RiderBatchController::class, 'decline'])->whereNumber('batchId')->middleware('throttle:60,1');
+        Route::post('/batches/{batchId}/emergency', [RiderBatchController::class, 'emergency'])->whereNumber('batchId')->middleware('throttle:20,1');
 
         Route::get('/route/current', [RiderRouteController::class, 'current']);
         Route::post('/route/stops/{seq}/arrive', [RiderRouteController::class, 'arrive'])->whereNumber('seq');
@@ -453,6 +455,10 @@ Route::prefix('admin')->middleware(['auth', 'role:admin'])->group(function (): v
     Route::get('/orders', [AdminOrderController::class, 'index']);
     Route::get('/orders/{id}', [AdminOrderController::class, 'show'])->whereNumber('id');
     Route::post('/orders/{id}/cancel', [AdminOrderController::class, 'cancel'])->whereNumber('id')->middleware('throttle:20,1');
+
+    Route::get('/dispatch/board', [AdminDispatchController::class, 'board']);
+    Route::post('/dispatch/assign', [AdminDispatchController::class, 'assign'])->middleware('throttle:30,1');
+    Route::post('/dispatch/deliveries/{orderId}/reassign', [AdminDispatchController::class, 'reassign'])->whereNumber('orderId')->middleware('throttle:30,1');
     Route::get('/orders/{id}/tracking', [TrackingController::class, 'adminOrderTracking'])->whereNumber('id');
     Route::get('/orders/{id}/delivery-proof', [RiderDeliveryController::class, 'adminProof'])->whereNumber('id');
 

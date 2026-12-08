@@ -526,6 +526,59 @@ export const adminApiService = {
     });
     return response?.data ?? null;
   },
+
+  async getDispatchBoard({ zoneCityId, perPage = 25 } = {}) {
+    const qs = toQueryString({
+      zone_city_id: zoneCityId,
+      per_page: perPage,
+    });
+    const response = await apiClient.get(`/admin/dispatch/board${qs}`);
+    return response?.data ?? {
+      server_now: null,
+      needs_attention: {
+        expired_offers: [],
+        stalled_pickups: [],
+        paused_emergency_batches: [],
+        failed_deliveries: [],
+      },
+      unassigned_urgent_pool: {
+        urgent_pool_batches: [],
+        unassigned_ready_orders: [],
+      },
+      live_active_trips: [],
+      online_riders: [],
+    };
+  },
+
+  async assignDispatch({ riderId, batchId = null, orderId = null, reason = '' }) {
+    const hasBatch = batchId !== null && batchId !== undefined && batchId !== '';
+    const hasOrder = orderId !== null && orderId !== undefined && orderId !== '';
+    if (hasBatch && hasOrder) {
+      throw new Error('Cannot specify both batchId and orderId.');
+    }
+    if (!hasBatch && !hasOrder) {
+      throw new Error('Either batchId or orderId is required.');
+    }
+
+    const payload = { rider_id: Number(riderId) };
+    if (hasBatch) payload.batch_id = Number(batchId);
+    if (hasOrder) payload.order_id = Number(orderId);
+    if (reason && String(reason).trim() !== '') {
+      payload.reason = String(reason).trim();
+    }
+
+    const response = await apiClient.post('/admin/dispatch/assign', payload);
+    return response?.data ?? null;
+  },
+
+  async reassignDelivery(orderId, { riderId, reason, expectedRouteVersion }) {
+    const response = await apiClient.post(`/admin/dispatch/deliveries/${encodeURIComponent(orderId)}/reassign`, {
+      rider_id: Number(riderId),
+      reason: String(reason ?? '').trim(),
+      expected_route_version: Number(expectedRouteVersion),
+    });
+    return response?.data ?? null;
+  },
 };
 
 export default adminApiService;

@@ -79,6 +79,7 @@ const AdminBranchPermitsPage = lazy(() => import('./features/admin/pages/AdminBr
 const AdminRestaurantsPage = lazy(() => import('./features/admin/pages/AdminRestaurantsPage'));
 const AdminRidersPage = lazy(() => import('./features/admin/pages/AdminRidersPage'));
 const AdminOrdersPage = lazy(() => import('./features/admin/pages/AdminOrdersPage'));
+const AdminDispatchPage = lazy(() => import('./features/admin/pages/AdminDispatchPage'));
 const AdminOrderDetailPage = lazy(() => import('./features/admin/pages/AdminOrderDetailPage'));
 const AdminReservationsPage = lazy(() => import('./features/admin/pages/AdminReservationsPage'));
 const AdminDisputesPage = lazy(() => import('./features/admin/pages/AdminDisputesPage'));
@@ -294,6 +295,10 @@ function AppShell() {
         title: 'Orders | SALO Admin',
         description: 'Monitor platform orders and disputes.',
       },
+      '/admin/dispatch': {
+        title: 'Dispatch Board | SALO Admin',
+        description: 'Monitor active delivery batches, urgent orders, and rider availability.',
+      },
       '/admin/reservations': {
         title: 'Reservations | SALO Admin',
         description: 'Monitor reservation activity and escalations.',
@@ -473,6 +478,7 @@ function AppShell() {
             <Route path="branch-permits" element={<AdminPermissionRoute module="applications" topic="applications"><AdminBranchPermitsPage /></AdminPermissionRoute>} />
             <Route path="riders" element={<AdminPermissionRoute module="riders" topic="riders"><AdminRidersPage /></AdminPermissionRoute>} />
             <Route path="orders" element={<AdminPermissionRoute module="orders" topic="orders"><AdminOrdersPage /></AdminPermissionRoute>} />
+            <Route path="dispatch" element={<AdminPermissionRoute module="dispatch" topic="dispatch"><AdminDispatchPage /></AdminPermissionRoute>} />
             <Route path="orders/disputes" element={<AdminPermissionRoute module="orders" topic="disputes"><AdminDisputesPage /></AdminPermissionRoute>} />
             <Route path="orders/disputes/:caseId" element={<AdminPermissionRoute module="orders" topic="disputes"><AdminDisputesPage /></AdminPermissionRoute>} />
             <Route path="orders/:id" element={<AdminPermissionRoute module="orders" topic="orders"><AdminOrderDetailPage /></AdminPermissionRoute>} />

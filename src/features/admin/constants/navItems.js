@@ -21,6 +21,7 @@ export const ADMIN_NAV_ITEMS = [
   { id: 'applications', section: 'PEOPLE', label: 'Applications', href: '/admin/applications', module: 'applications', requiredPermission: { module: 'applications', action: 'view' } },
   { id: 'branchPermits', section: 'PEOPLE', label: 'Branch Permits', href: '/admin/branch-permits', module: 'applications', requiredPermission: { module: 'applications', action: 'view' } },
   { id: 'orders', section: 'OPERATIONS', label: 'Orders', href: '/admin/orders', module: 'orders', requiredPermission: { module: 'orders', action: 'view' } },
+  { id: 'dispatch', section: 'OPERATIONS', label: 'Dispatch Board', href: '/admin/dispatch', module: 'dispatch', requiredPermission: { module: 'dispatch', action: 'view' } },
   { id: 'reservations', section: 'OPERATIONS', label: 'Reservations', href: '/admin/reservations', module: 'reservations', requiredPermission: { module: 'reservations', action: 'view' } },
   { id: 'serviceAreas', section: 'OPERATIONS', label: 'Service Areas', href: '/admin/service-areas', module: 'serviceAreas', requiredPermission: { module: 'serviceAreas', action: 'view' } },
   { id: 'support', section: 'OPERATIONS', label: 'Support and Complaints', href: '/admin/support', module: 'support', requiredPermission: { module: 'support', action: 'view' } },

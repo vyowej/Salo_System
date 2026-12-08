@@ -7,6 +7,7 @@ use App\Features\Connect\Services\OrderConnectService;
 use App\Features\Connect\Services\OrderRealtimeEventDispatcher;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderTimestampFormatter;
+use App\Features\Riders\Exceptions\DispatchConflictException;
 use App\Features\Riders\Exceptions\RouteVersionChangedException;
 use App\Models\User;
 use App\Support\AuditLogService;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -68,6 +70,8 @@ class RouteExecutionService
             if ((int) $batch->route_version !== $expectedVersion) {
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
+
+            $this->assertBatchNotPausedEmergency($batch);
 
             $targetLookup = DB::table('deliveries')
                 ->where('batch_id', (int) $batch->batch_id)
@@ -249,6 +253,8 @@ class RouteExecutionService
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
 
+            $this->assertBatchNotPausedEmergency($batch);
+
             if (! $order) {
                 throw new NotFoundHttpException('Order not found.');
             }
@@ -424,6 +430,8 @@ class RouteExecutionService
             if ((int) $batch->route_version !== $expectedVersion) {
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
+
+            $this->assertBatchNotPausedEmergency($batch);
 
             if (! $order) {
                 throw new NotFoundHttpException('Order not found.');
@@ -602,6 +610,8 @@ class RouteExecutionService
             if ((int) $batch->route_version !== $expectedVersion) {
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
+
+            $this->assertBatchNotPausedEmergency($batch);
 
             if ((int) $batch->current_stop_seq !== $seq) {
                 throw new ConflictHttpException(
@@ -997,5 +1007,211 @@ class RouteExecutionService
         }
 
         return $batch;
+    }
+
+    /**
+     * Pause an accepted or in-progress batch due to a rider safety/breakdown emergency.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function reportEmergencyPause(User $user, int $batchId, array $payload, Request $request): array
+    {
+        $rider = $this->workspaceAccessResolver->requireActiveRider($user);
+        $riderId = (int) $rider->rider_id;
+        $type = trim((string) ($payload['type'] ?? ''));
+        $notes = isset($payload['notes']) && is_string($payload['notes']) && trim($payload['notes']) !== ''
+            ? trim($payload['notes'])
+            : null;
+        $latitude = isset($payload['latitude']) && is_numeric($payload['latitude']) ? (float) $payload['latitude'] : null;
+        $longitude = isset($payload['longitude']) && is_numeric($payload['longitude']) ? (float) $payload['longitude'] : null;
+
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $now = CarbonImmutable::now($tz);
+        $nowStr = $now->toDateTimeString();
+
+        $txOutcome = DB::transaction(function () use (
+            $user,
+            $riderId,
+            $batchId,
+            $type,
+            $notes,
+            $latitude,
+            $longitude,
+            $nowStr,
+            $request
+        ): array {
+            // Canonical lock order: riders -> delivery_batches (PK) -> orders ASC -> deliveries ASC
+            DB::table('riders')
+                ->where('rider_id', $riderId)
+                ->lockForUpdate()
+                ->first();
+
+            $batch = DB::table('delivery_batches')
+                ->where('batch_id', $batchId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $batch) {
+                throw new NotFoundHttpException('Delivery batch not found.');
+            }
+
+            if ((int) $batch->rider_id !== $riderId) {
+                throw new AccessDeniedHttpException('You do not own this delivery batch.');
+            }
+
+            if ((string) $batch->batch_status === 'paused_emergency') {
+                return [
+                    'batch_id' => $batchId,
+                    'batch_status' => 'paused_emergency',
+                    'route_version' => (int) $batch->route_version,
+                    'current_stop_seq' => (int) $batch->current_stop_seq,
+                    'already_paused' => true,
+                ];
+            }
+
+            if (! in_array((string) $batch->batch_status, ['accepted', 'in_progress'], true)) {
+                throw new DispatchConflictException(
+                    'BATCH_NOT_ACTIVE',
+                    'Only accepted or in-progress batches can be paused for an emergency.'
+                );
+            }
+
+            $batchOrderIds = DB::table('deliveries')
+                ->where('batch_id', $batchId)
+                ->orderBy('order_id')
+                ->pluck('order_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            $orders = $batchOrderIds !== []
+                ? DB::table('orders')
+                    ->whereIn('order_id', $batchOrderIds)
+                    ->orderBy('order_id')
+                    ->lockForUpdate()
+                    ->get(['order_id', 'customer_id', 'order_reference'])
+                    ->keyBy('order_id')
+                : collect();
+
+            $deliveries = DB::table('deliveries')
+                ->where('batch_id', $batchId)
+                ->orderBy('delivery_id')
+                ->lockForUpdate()
+                ->get(['delivery_id', 'order_id', 'delivery_status']);
+
+            $newVersion = (int) $batch->route_version + 1;
+
+            DB::table('delivery_batches')
+                ->where('batch_id', $batchId)
+                ->update([
+                    'batch_status' => 'paused_emergency',
+                    'route_version' => $newVersion,
+                    'updated_at' => $nowStr,
+                ]);
+
+            $activeCount = 0;
+            $pickedUpCount = 0;
+            $customerNotifications = [];
+            foreach ($deliveries as $deliv) {
+                $status = (string) $deliv->delivery_status;
+                if (in_array($status, ['accepted', 'picked_up', 'in_transit'], true)) {
+                    $activeCount++;
+                    if ($status === 'picked_up') {
+                        $pickedUpCount++;
+                    }
+                    $order = $orders->get((int) $deliv->order_id);
+                    if ($order) {
+                        $customerNotifications[] = [
+                            'customer_id' => (int) $order->customer_id,
+                            'order_id' => (int) $order->order_id,
+                            'order_reference' => (string) $order->order_reference,
+                        ];
+                    }
+                }
+            }
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'rider_batch_emergency_paused',
+                entityType: 'delivery_batches',
+                entityId: $batchId,
+                oldValues: [
+                    'batch_status' => $batch->batch_status,
+                    'route_version' => (int) $batch->route_version,
+                ],
+                newValues: [
+                    'batch_status' => 'paused_emergency',
+                    'route_version' => $newVersion,
+                    'rider_id' => $riderId,
+                    'emergency_type' => $type,
+                    'notes' => $notes,
+                    'latitude' => $latitude,
+                    'longitude' => $longitude,
+                    'active_delivery_count' => $activeCount,
+                    'picked_up_count' => $pickedUpCount,
+                ],
+                reason: $notes ?? $type,
+                request: $request,
+            );
+
+            $adminIds = $this->notificationService->resolveActiveAdminUserIds();
+            if ($adminIds !== []) {
+                $this->notificationService->notifyUsers(
+                    userIds: $adminIds,
+                    workspace: 'admin',
+                    type: 'rider_batch_emergency_paused',
+                    title: "Emergency pause on Batch #{$batchId}",
+                    body: "Rider #{$riderId} reported '{$type}' on Batch #{$batchId} ({$activeCount} active, {$pickedUpCount} picked up).",
+                    relatedEntityType: 'delivery_batches',
+                    relatedEntityId: $batchId,
+                );
+            }
+
+            foreach ($customerNotifications as $cn) {
+                $this->notificationService->notifyUser(
+                    userId: $cn['customer_id'],
+                    workspace: 'customer',
+                    type: 'delivery_emergency_paused',
+                    title: "Delivery delayed for {$cn['order_reference']}",
+                    body: 'Your rider reported an emergency and delivery is temporarily paused while support coordinates assistance.',
+                    relatedEntityType: 'order',
+                    relatedEntityId: $cn['order_id'],
+                );
+            }
+
+            return [
+                'batch_id' => $batchId,
+                'batch_status' => 'paused_emergency',
+                'route_version' => $newVersion,
+                'current_stop_seq' => (int) $batch->current_stop_seq,
+                'already_paused' => false,
+            ];
+        }, 3);
+
+        $availabilityStatus = 'temporarily_unavailable';
+        try {
+            $state = app(RiderService::class)->markTemporarilyUnavailableAfterEmergency($riderId, $now);
+            $availabilityStatus = (string) ($state['status'] ?? 'temporarily_unavailable');
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return array_merge($txOutcome, [
+            'availability_status' => $availabilityStatus,
+            'emergency_type' => $type,
+        ]);
+    }
+
+    private function assertBatchNotPausedEmergency(object $batch): void
+    {
+        if ((string) $batch->batch_status === 'paused_emergency') {
+            throw new DispatchConflictException(
+                'BATCH_PAUSED_EMERGENCY',
+                'This batch is currently paused due to an emergency. Route actions are disabled until an administrator resolves it.'
+            );
+        }
     }
 }

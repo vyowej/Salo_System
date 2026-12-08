@@ -6,6 +6,59 @@ export function sanitizeFourDigitInput(value) {
   return String(value ?? '').replace(/\D+/g, '').slice(0, 4);
 }
 
+export function isBatchPausedEmergency(route) {
+  return route?.batch_status === 'paused_emergency';
+}
+
+export function isBatchPausedEmergencyError(err) {
+  if (!err || Number(err.status) !== 409) {
+    return false;
+  }
+
+  return (
+    err.code === 'BATCH_PAUSED_EMERGENCY'
+    || err.data?.code === 'BATCH_PAUSED_EMERGENCY'
+    || err.errors?.code === 'BATCH_PAUSED_EMERGENCY'
+  );
+}
+
+export const EMERGENCY_TYPES = [
+  { value: 'breakdown', label: 'Vehicle Breakdown' },
+  { value: 'accident', label: 'Road Accident' },
+  { value: 'medical', label: 'Medical Emergency' },
+  { value: 'weather', label: 'Severe Weather / Hazard' },
+  { value: 'security', label: 'Safety / Security Incident' },
+  { value: 'other', label: 'Other Emergency' },
+];
+
+export function validateEmergencyPayload({ type, notes = '', latitude = null, longitude = null } = {}) {
+  const cleanType = String(type ?? '').trim();
+  if (!EMERGENCY_TYPES.some((item) => item.value === cleanType)) {
+    return { valid: false, message: 'Please select a valid emergency type.' };
+  }
+
+  const cleanNotes = String(notes ?? '').trim();
+  if (cleanNotes.length > 500) {
+    return { valid: false, message: 'Notes must not exceed 500 characters.' };
+  }
+
+  const hasLat = latitude !== null && latitude !== undefined && latitude !== '';
+  const hasLng = longitude !== null && longitude !== undefined && longitude !== '';
+  if (hasLat !== hasLng) {
+    return { valid: false, message: 'Latitude and longitude must be provided together.' };
+  }
+
+  if (hasLat && hasLng) {
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return { valid: false, message: 'Coordinates are out of valid range.' };
+    }
+  }
+
+  return { valid: true, message: '' };
+}
+
 export function isRouteVersionChangedError(err) {
   if (!err || Number(err.status) !== 409) {
     return false;

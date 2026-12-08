@@ -323,6 +323,7 @@ return [
         'max_dropoff_detour_minutes' => (int) env('SALO_DISPATCH_MAX_DROPOFF_DETOUR_MINUTES', 12),
         'walking_max_trip_km' => (float) env('SALO_DISPATCH_WALKING_MAX_TRIP_KM', 1.5),
         'max_batch_item_qty' => (int) env('SALO_DISPATCH_MAX_BATCH_ITEM_QTY', 15),
+        'no_pickup_progress_alert_minutes' => max(1, (int) env('SALO_DISPATCH_NO_PICKUP_PROGRESS_ALERT_MINUTES', 15)),
         'rider_online_ttl_seconds' => (int) env('SALO_DISPATCH_RIDER_ONLINE_TTL_SECONDS', 600),
         'freshness' => [
             'max_restaurant_wait_minutes' => 10,

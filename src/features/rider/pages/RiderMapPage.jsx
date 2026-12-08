@@ -19,6 +19,8 @@ import { buildRiderMapState } from '../utils/riderMapData';
 import {
   deriveRouteStops,
   extractRouteErrorMessage,
+  isBatchPausedEmergency,
+  isBatchPausedEmergencyError,
   isFourDigitCode,
   isRouteVersionChangedError,
   sanitizeFourDigitInput,
@@ -391,7 +393,7 @@ export default function RiderMapPage() {
   };
 
   const handleStartCall = async () => {
-    if (!delivery || connectBusy) return;
+    if (!delivery || connectBusy || isBatchPausedEmergency(route)) return;
     setConnectBusy(true);
     setConnectError('');
     setConnectToast('');
@@ -413,7 +415,7 @@ export default function RiderMapPage() {
   };
 
   const handleManualArrive = async () => {
-    if (!delivery || connectBusy || staleRefreshFailed) return;
+    if (!delivery || connectBusy || staleRefreshFailed || isBatchPausedEmergency(route)) return;
     setConnectBusy(true);
     setConnectError('');
     try {
@@ -430,6 +432,9 @@ export default function RiderMapPage() {
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
         await handleStaleRouteRecovery();
+      } else if (isBatchPausedEmergencyError(err)) {
+        await loadDelivery({ silent: true });
+        setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to mark arrived.'));
       }
@@ -441,7 +446,7 @@ export default function RiderMapPage() {
   const handleArrivePickup = async () => {
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
     const targetSeq = deriveRouteStops(route).currentStop?.seq ?? 1;
-    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
+    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed || isBatchPausedEmergency(route)) return;
     setConnectBusy(true);
     setConnectError('');
     try {
@@ -452,6 +457,9 @@ export default function RiderMapPage() {
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
         await handleStaleRouteRecovery();
+      } else if (isBatchPausedEmergencyError(err)) {
+        await loadDelivery({ silent: true });
+        setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to mark arrival at restaurant.'));
       }
@@ -465,7 +473,7 @@ export default function RiderMapPage() {
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
     const currentRouteStop = deriveRouteStops(route).currentStop;
     const targetSeq = currentRouteStop?.seq ?? 1;
-    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
+    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed || isBatchPausedEmergency(route)) return;
     if (!isFourDigitCode(pickupCode)) {
       setConnectError('Enter the 4-digit numeric pickup code.');
       return;
@@ -486,6 +494,9 @@ export default function RiderMapPage() {
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
         await handleStaleRouteRecovery();
+      } else if (isBatchPausedEmergencyError(err)) {
+        await loadDelivery({ silent: true });
+        setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to verify pickup code.'));
       }
@@ -497,7 +508,7 @@ export default function RiderMapPage() {
   const handleVerifyDeliveryPin = async (e) => {
     e.preventDefault();
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
-    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
+    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed || isBatchPausedEmergency(route)) return;
     if (!isFourDigitCode(deliveryPin)) {
       setConnectError('Enter the 4-digit numeric delivery PIN.');
       return;
@@ -517,6 +528,9 @@ export default function RiderMapPage() {
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
         await handleStaleRouteRecovery();
+      } else if (isBatchPausedEmergencyError(err)) {
+        await loadDelivery({ silent: true });
+        setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to verify delivery PIN.'));
       }
@@ -526,7 +540,7 @@ export default function RiderMapPage() {
   };
 
   const submitDeliveryWithPhoto = async (photoFile) => {
-    if (!delivery || deliverBusy || !photoFile) return;
+    if (!delivery || deliverBusy || !photoFile || isBatchPausedEmergency(route)) return;
     if (delivery.requires_cod_collection && !codConfirmed) {
       setConnectError(`Confirm exact cash collection of ${formatPeso(delivery.amount_to_collect)} first.`);
       return;
@@ -553,6 +567,9 @@ export default function RiderMapPage() {
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
         await handleStaleRouteRecovery();
+      } else if (isBatchPausedEmergencyError(err)) {
+        await loadDelivery({ silent: true });
+        setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
       } else {
         setConnectError(extractRouteErrorMessage(err, 'Unable to mark order delivered.'));
       }
@@ -583,6 +600,7 @@ export default function RiderMapPage() {
   };
 
   const handleMarkDelivered = async () => {
+    if (isBatchPausedEmergency(route)) return;
     if (!proofPhoto) {
       setCameraOpen(true);
       return;
@@ -677,9 +695,12 @@ export default function RiderMapPage() {
             ? { variant: 'info', label: 'Out for delivery' }
             : { variant: 'warning', label: 'Heading to pickup' };
 
+  const isPausedEmergency = isBatchPausedEmergency(route);
+
   const callButtonDisabled =
     !isArrived ||
     connectBusy ||
+    isPausedEmergency ||
     Boolean(pendingCall) ||
     cooldownSecondsLeft > 0 ||
     callAttempts >= maxStrikes;
@@ -756,6 +777,12 @@ export default function RiderMapPage() {
                 {connectToast && (
                   <div className="rider-connect-toast" role="status">
                     {connectToast}
+                  </div>
+                )}
+
+                {isPausedEmergency && (
+                  <div role="alert" style={{ fontSize: 'var(--font-size-xs)', padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: 'var(--status-error-bg, #ffebee)', color: 'var(--status-error-text, #c62828)', border: '1px solid var(--status-error-text, #c62828)' }}>
+                    <strong>Batch paused for emergency:</strong> Route actions are paused and your status is temporarily unavailable while support coordinates assistance.
                   </div>
                 )}
 
@@ -881,7 +908,7 @@ export default function RiderMapPage() {
                           variant="secondary"
                           size="sm"
                           fullWidth
-                          disabled={deliverBusy || (delivery.requires_cod_collection && !codConfirmed)}
+                          disabled={deliverBusy || isPausedEmergency || (delivery.requires_cod_collection && !codConfirmed)}
                           onClick={() => setCameraOpen(true)}
                         >
                           {deliverBusy
@@ -895,7 +922,7 @@ export default function RiderMapPage() {
                             variant="primary"
                             fullWidth
                             onClick={handleMarkDelivered}
-                            disabled={deliverBusy || (delivery.requires_cod_collection && !codConfirmed)}
+                            disabled={deliverBusy || isPausedEmergency || (delivery.requires_cod_collection && !codConfirmed)}
                           >
                             {deliverBusy ? 'Completing delivery…' : 'Mark delivered'}
                           </Button>
@@ -916,7 +943,7 @@ export default function RiderMapPage() {
                       variant="primary"
                       size="sm"
                       fullWidth
-                      disabled={connectBusy || staleRefreshFailed}
+                      disabled={connectBusy || staleRefreshFailed || isPausedEmergency}
                       onClick={handleArrivePickup}
                     >
                       {connectBusy ? 'Updating…' : 'Arrive at restaurant'}
@@ -932,7 +959,7 @@ export default function RiderMapPage() {
                         maxLength={4}
                         pattern="\d{4}"
                         value={pickupCode}
-                        disabled={connectBusy || staleRefreshFailed}
+                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency}
                         onChange={(e) => setPickupCode(sanitizeFourDigitInput(e.target.value))}
                         placeholder="4-digit pickup code"
                         style={{ padding: '8px 10px', textAlign: 'center', letterSpacing: '0.25em', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
@@ -942,7 +969,7 @@ export default function RiderMapPage() {
                         variant="primary"
                         size="sm"
                         fullWidth
-                        disabled={connectBusy || staleRefreshFailed || !isFourDigitCode(pickupCode)}
+                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency || !isFourDigitCode(pickupCode)}
                       >
                         {connectBusy ? 'Verifying…' : 'Verify pickup code'}
                       </Button>
@@ -958,7 +985,7 @@ export default function RiderMapPage() {
                         maxLength={4}
                         pattern="\d{4}"
                         value={deliveryPin}
-                        disabled={connectBusy || staleRefreshFailed}
+                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency}
                         onChange={(e) => setDeliveryPin(sanitizeFourDigitInput(e.target.value))}
                         placeholder="4-digit delivery PIN"
                         style={{ padding: '8px 10px', textAlign: 'center', letterSpacing: '0.25em', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
@@ -968,7 +995,7 @@ export default function RiderMapPage() {
                         variant="primary"
                         size="sm"
                         fullWidth
-                        disabled={connectBusy || staleRefreshFailed || !isFourDigitCode(deliveryPin)}
+                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency || !isFourDigitCode(deliveryPin)}
                       >
                         {connectBusy ? 'Verifying…' : 'Verify delivery PIN'}
                       </Button>
@@ -980,7 +1007,7 @@ export default function RiderMapPage() {
                       variant="secondary"
                       size="sm"
                       fullWidth
-                      disabled={connectBusy}
+                      disabled={connectBusy || isPausedEmergency}
                       onClick={simulation.isSimulating ? simulation.stopSimulation : simulation.startSimulation}
                     >
                       {simulation.isSimulating
@@ -996,7 +1023,7 @@ export default function RiderMapPage() {
                       variant="secondary"
                       size="sm"
                       fullWidth
-                      disabled={connectBusy}
+                      disabled={connectBusy || isPausedEmergency}
                       onClick={handleManualArrive}
                     >
                       {connectBusy ? 'Marking arrived…' : 'Mark arrived at drop-off'}

@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
 import {
+  EMERGENCY_TYPES,
   createStaleRecoveryController,
   deriveRouteStops,
   extractRouteErrorMessage,
+  isBatchPausedEmergency,
+  isBatchPausedEmergencyError,
   isFourDigitCode,
   isRouteVersionChangedError,
   isUnbatchEligible,
   sanitizeFourDigitInput,
+  validateEmergencyPayload,
 } from '../features/rider/utils/riderRouteState.js';
 import { ApiError } from '../services/apiClient.js';
 import riderService from '../services/riderService.js';
@@ -400,4 +404,57 @@ test('riderService.unbatchDelayed sends expected_route_version, order_id, and no
   assert.match(activePageSrc, /Kitchen Delayed — Request Unbatch/);
   assert.match(activePageSrc, /Confirm Unbatch/);
   assert.match(activePageSrc, /isUnbatchEligible/);
+});
+
+test('rider emergency validation, paused state helpers, and reportBatchEmergency API handle optional GPS and errors', async () => {
+  assert.deepEqual(
+    EMERGENCY_TYPES.map((t) => t.value),
+    ['breakdown', 'accident', 'medical', 'weather', 'security', 'other'],
+  );
+
+  assert.equal(validateEmergencyPayload({ type: 'invalid' }).valid, false);
+  assert.equal(validateEmergencyPayload({ type: 'breakdown', notes: 'x'.repeat(501) }).valid, false);
+  assert.equal(validateEmergencyPayload({ type: 'breakdown', latitude: 8.48 }).valid, false);
+  assert.equal(validateEmergencyPayload({ type: 'breakdown', notes: 'Flat tire' }).valid, true);
+  assert.equal(validateEmergencyPayload({ type: 'accident', latitude: 8.48, longitude: 124.63 }).valid, true);
+
+  assert.equal(isBatchPausedEmergency({ batch_status: 'paused_emergency' }), true);
+  assert.equal(isBatchPausedEmergency({ batch_status: 'in_progress' }), false);
+  assert.equal(isBatchPausedEmergencyError(new ApiError('Paused', 409, { code: 'BATCH_PAUSED_EMERGENCY' })), true);
+
+  const requests = [];
+  await withMockFetch(async (url, options) => {
+    requests.push({ url, method: options.method, body: JSON.parse(options.body) });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        data: { batch_id: 77, batch_status: 'paused_emergency', availability_status: 'temporarily_unavailable' },
+      }),
+    };
+  }, async () => {
+    // GPS denied/unavailable -> omits coordinates safely
+    const res1 = await riderService.reportBatchEmergency(77, { type: 'breakdown', notes: 'Chain snapped' });
+    assert.equal(res1.batch_status, 'paused_emergency');
+    assert.deepEqual(requests[0].body, { type: 'breakdown', notes: 'Chain snapped' });
+
+    // Paired coordinates included when available
+    await riderService.reportBatchEmergency(77, { type: 'medical', latitude: 8.481, longitude: 124.636 });
+    assert.deepEqual(requests[1].body, { type: 'medical', latitude: 8.481, longitude: 124.636 });
+  });
+
+  const activePageSrc = await fs.readFile(new URL('../features/rider/pages/RiderActiveDeliveryPage.jsx', import.meta.url), 'utf8');
+  assert.match(activePageSrc, /Report an Emergency/);
+  assert.match(activePageSrc, /Confirm Emergency Pause/);
+  assert.match(activePageSrc, /Batch paused for emergency:/);
+  assert.match(activePageSrc, /isBatchPausedEmergency/);
+  assert.doesNotMatch(activePageSrc, /Resume Batch/i);
+
+  const mapPageSrc = await fs.readFile(new URL('../features/rider/pages/RiderMapPage.jsx', import.meta.url), 'utf8');
+  assert.match(mapPageSrc, /isBatchPausedEmergency/);
+  assert.match(mapPageSrc, /isBatchPausedEmergencyError/);
+  assert.match(mapPageSrc, /Batch paused for emergency:/);
+  assert.match(mapPageSrc, /isPausedEmergency/);
+  assert.doesNotMatch(mapPageSrc, /Resume Batch/i);
 });

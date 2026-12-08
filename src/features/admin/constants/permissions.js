@@ -21,6 +21,7 @@ export const ADMIN_MODULES = [
   'riders',
   'applications',
   'orders',
+  'dispatch',
   'reservations',
   'finance',
   'fees',

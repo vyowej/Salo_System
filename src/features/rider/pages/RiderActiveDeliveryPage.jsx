@@ -7,12 +7,16 @@ import { StateView as GlobalStateView } from '../../../components/feedback';
 import PageHeader from '../components/PageHeader';
 import riderService from '../../../services/riderService';
 import {
+  EMERGENCY_TYPES,
   deriveRouteStops,
   extractRouteErrorMessage,
+  isBatchPausedEmergency,
+  isBatchPausedEmergencyError,
   isFourDigitCode,
   isRouteVersionChangedError,
   isUnbatchEligible,
   sanitizeFourDigitInput,
+  validateEmergencyPayload,
 } from '../utils/riderRouteState';
 import { formatDateTimeManila, formatPeso } from '../../../utils/format';
 
@@ -35,6 +39,10 @@ export default function RiderActiveDeliveryPage() {
   const [failNotes, setFailNotes] = useState('');
   const [confirmUnbatchSeq, setConfirmUnbatchSeq] = useState(null);
   const [unbatchNotes, setUnbatchNotes] = useState('');
+  const [showEmergencyPanel, setShowEmergencyPanel] = useState(false);
+  const [emergencyType, setEmergencyType] = useState('breakdown');
+  const [emergencyNotes, setEmergencyNotes] = useState('');
+  const [confirmEmergency, setConfirmEmergency] = useState(false);
 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -347,12 +355,86 @@ export default function RiderActiveDeliveryPage() {
     );
   }
 
+  const isPausedEmergency = isBatchPausedEmergency(route);
   const orderId = currentStop?.order_id ?? delivery?.order_id;
   const orderRef = currentStop?.order_reference ?? delivery?.order_reference ?? `#${orderId}`;
-  const actionBlocked = submitting || staleRefreshFailed;
+  const actionBlocked = submitting || staleRefreshFailed || isPausedEmergency;
   const isDelivered = delivery?.delivery_status === 'delivered';
   const isFailed = delivery?.delivery_status === 'failed';
-  const canFail = Boolean(route) && !isDelivered && !isFailed;
+  const canFail = Boolean(route) && !isDelivered && !isFailed && !isPausedEmergency;
+  const canReportEmergency = Boolean(route?.batch_id) && !isDelivered && !isFailed && !isPausedEmergency;
+
+  const getOptionalCurrentCoords = () =>
+    new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        resolve(null);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos?.coords?.latitude;
+          const lng = pos?.coords?.longitude;
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            resolve({ latitude: lat, longitude: lng });
+          } else {
+            resolve(null);
+          }
+        },
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 3000, maximumAge: 60000 },
+      );
+    });
+
+  const handleReportEmergency = async (e) => {
+    e.preventDefault();
+    if (!route?.batch_id || submitting || isPausedEmergency) return;
+
+    if (!confirmEmergency) {
+      setConfirmEmergency(true);
+      return;
+    }
+
+    const coords = await getOptionalCurrentCoords();
+    const validation = validateEmergencyPayload({
+      type: emergencyType,
+      notes: emergencyNotes,
+      latitude: coords?.latitude ?? null,
+      longitude: coords?.longitude ?? null,
+    });
+    if (!validation.valid) {
+      setError(validation.message);
+      return;
+    }
+
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await riderService.reportBatchEmergency(route.batch_id, {
+        type: emergencyType,
+        notes: emergencyNotes,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
+      });
+      setShowEmergencyPanel(false);
+      setConfirmEmergency(false);
+      setEmergencyNotes('');
+      await loadCurrent({ silent: true });
+      window.dispatchEvent(new Event('salo:riderUpdated'));
+      setNotice(
+        result?.already_paused
+          ? 'This batch is already paused for an emergency.'
+          : 'Emergency reported. Your batch is paused and your status is temporarily unavailable while support assists.',
+      );
+    } catch (err) {
+      if (isBatchPausedEmergencyError(err)) {
+        await loadCurrent({ silent: true });
+      }
+      setError(extractRouteErrorMessage(err, 'Unable to submit emergency report.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="rider-page-shell">
@@ -380,6 +462,12 @@ export default function RiderActiveDeliveryPage() {
       {notice && (
         <div role="status" style={{ marginBottom: 'var(--space-4)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-success-bg, #e8f5e9)', color: 'var(--status-success-text, #1b5e20)' }}>
           {notice}
+        </div>
+      )}
+
+      {route && isPausedEmergency && (
+        <div role="alert" style={{ marginBottom: 'var(--space-4)', padding: 'var(--space-3)', borderRadius: 'var(--radius-md)', background: 'var(--status-error-bg, #ffebee)', color: 'var(--status-error-text, #c62828)', border: '1px solid var(--status-error-text, #c62828)' }}>
+          <strong>Batch paused for emergency:</strong> Normal route actions are paused and your availability is set to temporarily unavailable. Existing orders remain preserved until an administrator coordinates resolution.
         </div>
       )}
 
@@ -772,11 +860,84 @@ export default function RiderActiveDeliveryPage() {
         </Card>
       )}
 
-      {canFail && !showFailPanel && (
+      {showEmergencyPanel && canReportEmergency && (
+        <Card style={{ marginBottom: 'var(--space-4)', borderColor: 'var(--status-error-text, #c62828)' }}>
+          <CardBody>
+            <form onSubmit={handleReportEmergency} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700 }}>Report an Emergency</div>
+              <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                Pauses your active batch, marks you temporarily unavailable, and alerts administrators. Your current orders remain preserved.
+              </p>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
+                <span>Emergency type *</span>
+                <select
+                  value={emergencyType}
+                  disabled={submitting}
+                  onChange={(e) => {
+                    setEmergencyType(e.target.value);
+                    setConfirmEmergency(false);
+                  }}
+                  style={{ padding: '10px', minHeight: 44, borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+                >
+                  {EMERGENCY_TYPES.map((item) => (
+                    <option key={item.value} value={item.value}>{item.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'var(--font-size-xs)' }}>
+                <span>Notes (optional, max 500 characters)</span>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={emergencyNotes}
+                  disabled={submitting}
+                  onChange={(e) => {
+                    setEmergencyNotes(e.target.value);
+                    setConfirmEmergency(false);
+                  }}
+                  placeholder="Describe the situation (optional)"
+                  style={{ padding: '8px 10px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+                />
+              </label>
+              {confirmEmergency && (
+                <div role="status" style={{ fontSize: 'var(--font-size-xs)', color: 'var(--status-warning-text, #795548)' }}>
+                  Confirm submitting this emergency pause? Route progression will be locked until admin review.
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <Button type="submit" variant="danger" size="sm" disabled={submitting} loading={submitting}>
+                  {confirmEmergency ? 'Confirm Emergency Pause' : 'Submit Emergency'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => {
+                    setShowEmergencyPanel(false);
+                    setConfirmEmergency(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
+      )}
+
+      {(canFail || canReportEmergency) && !showFailPanel && !showEmergencyPanel && (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <Button variant="danger" size="sm" disabled={submitting} onClick={() => setShowFailPanel(true)}>
-            Report Failed Delivery
-          </Button>
+          {canFail && (
+            <Button variant="danger" size="sm" disabled={submitting} onClick={() => setShowFailPanel(true)}>
+              Report Failed Delivery
+            </Button>
+          )}
+          {canReportEmergency && (
+            <Button variant="secondary" size="sm" disabled={submitting} onClick={() => setShowEmergencyPanel(true)}>
+              Report an Emergency
+            </Button>
+          )}
         </div>
       )}
 

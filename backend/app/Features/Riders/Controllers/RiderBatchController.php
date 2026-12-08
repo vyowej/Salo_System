@@ -2,7 +2,9 @@
 
 namespace App\Features\Riders\Controllers;
 
+use App\Features\Riders\Requests\ReportBatchEmergencyRequest;
 use App\Features\Riders\Services\DispatchOfferService;
+use App\Features\Riders\Services\RouteExecutionService;
 use App\Http\Controllers\Controller;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -12,6 +14,7 @@ class RiderBatchController extends Controller
 {
     public function __construct(
         private readonly DispatchOfferService $dispatchOfferService,
+        private readonly RouteExecutionService $routeExecutionService,
     ) {}
 
     public function offer(Request $request): JsonResponse
@@ -38,6 +41,19 @@ class RiderBatchController extends Controller
         return ApiResponse::success(
             data: $this->dispatchOfferService->declineBatch($request->user(), $batchId, $request, $cleanReason),
             message: 'Batch offer declined.',
+        );
+    }
+
+    public function emergency(ReportBatchEmergencyRequest $request, int $batchId): JsonResponse
+    {
+        return ApiResponse::success(
+            data: $this->routeExecutionService->reportEmergencyPause(
+                $request->user(),
+                $batchId,
+                $request->validated(),
+                $request,
+            ),
+            message: 'Delivery batch paused for emergency.',
         );
     }
 }

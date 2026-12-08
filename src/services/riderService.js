@@ -307,6 +307,25 @@ export const riderService = {
     const response = await apiClient.patch(`/rider/support/tickets/${encodeURIComponent(ticketId)}/close`, {});
     return response?.data?.ticket ?? null;
   },
+
+  async reportBatchEmergency(batchId, { type, notes = '', latitude = null, longitude = null }) {
+    const payload = {
+      type: String(type ?? '').trim(),
+    };
+    const trimmedNotes = String(notes ?? '').trim();
+    if (trimmedNotes !== '') {
+      payload.notes = trimmedNotes;
+    }
+    const latNum = latitude !== null && latitude !== undefined && latitude !== '' ? Number(latitude) : null;
+    const lngNum = longitude !== null && longitude !== undefined && longitude !== '' ? Number(longitude) : null;
+    if (latNum !== null && lngNum !== null && Number.isFinite(latNum) && Number.isFinite(lngNum)) {
+      payload.latitude = latNum;
+      payload.longitude = lngNum;
+    }
+
+    const response = await apiClient.post(`/rider/batches/${encodeURIComponent(batchId)}/emergency`, payload);
+    return response?.data ?? null;
+  },
 };
 
 export default riderService;

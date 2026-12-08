@@ -243,6 +243,22 @@ class RiderService
                 app(DispatchOfferService::class)->escalateReleasedBatch($releasedOfferedBatchId, $now, $request);
             }
         } elseif ($status === 'online') {
+            DB::transaction(function () use ($rider): void {
+                DB::table('riders')
+                    ->where('rider_id', $rider->rider_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $hasPausedBatch = DB::table('delivery_batches')
+                    ->where('rider_id', $rider->rider_id)
+                    ->where('batch_status', 'paused_emergency')
+                    ->exists();
+
+                if ($hasPausedBatch) {
+                    throw new ConflictHttpException('Cannot go online while your delivery batch is paused for an emergency.');
+                }
+            });
+
             $riderOps = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
             if ((bool) $riderOps['enforce_rider_schedule'] && ! $this->isRiderOnApprovedSchedule($rider, $now)) {
                 abort(403, 'Forbidden: you can only go online during your approved schedule.');
@@ -309,6 +325,29 @@ class RiderService
         $state = $this->getAvailabilityState($riderId);
 
         return ($state['status'] ?? 'offline') === 'online';
+    }
+
+    /**
+     * Post-commit cache transition after an emergency pause.
+     *
+     * @return array<string, mixed>
+     */
+    public function markTemporarilyUnavailableAfterEmergency(int $riderId, ?CarbonImmutable $now = null): array
+    {
+        $ts = ($now ?? CarbonImmutable::now())->setTimezone((string) config('app.timezone', 'Asia/Manila'));
+        $state = [
+            'status' => 'temporarily_unavailable',
+            'is_online' => false,
+            'zone_city_id' => null,
+            'zone_city_name' => null,
+            'stop_after_current_trip' => false,
+            'updated_at' => $ts->toIso8601String(),
+            'expires_at' => null,
+        ];
+
+        Cache::put($this->availabilityKey($riderId), $state, $ts->addDays(7));
+
+        return $state;
     }
 
     public function refreshOnlineTtlIfOnline(int $riderId): void

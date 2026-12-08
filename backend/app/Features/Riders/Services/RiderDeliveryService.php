@@ -880,6 +880,12 @@ class RiderDeliveryService
                     if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
                         throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
                     }
+                    if ((string) $activeBatch->batch_status === 'paused_emergency') {
+                        throw new DispatchConflictException(
+                            'BATCH_PAUSED_EMERGENCY',
+                            'This batch is currently paused due to an emergency. Route actions are disabled until an administrator resolves it.'
+                        );
+                    }
                     if ($delivery->dropoff_seq === null || (int) $activeBatch->current_stop_seq !== (int) $delivery->dropoff_seq) {
                         throw new ConflictHttpException(
                             "Cannot mark delivered for order {$orderId} while current_stop_seq is {$activeBatch->current_stop_seq}."
@@ -1084,6 +1090,12 @@ class RiderDeliveryService
                 }
                 if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
                     throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
+                }
+                if ((string) $activeBatch->batch_status === 'paused_emergency') {
+                    throw new DispatchConflictException(
+                        'BATCH_PAUSED_EMERGENCY',
+                        'This batch is currently paused due to an emergency. Route actions are disabled until an administrator resolves it.'
+                    );
                 }
                 if (
                     (int) $activeBatch->current_stop_seq !== (int) ($delivery->pickup_seq ?? 0)
