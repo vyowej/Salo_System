@@ -28,6 +28,7 @@ class DispatchOfferService
         private readonly PlatformSettingsService $platformSettingsService,
         private readonly NotificationService $notificationService,
         private readonly AuditLogService $auditLogService,
+        private readonly ?RiderCodExposureService $codExposureService = null,
     ) {}
 
     public function isAutoBatchEnabled(bool $sharedLock = false): bool
@@ -187,7 +188,11 @@ class DispatchOfferService
         $firstPickupLat = $firstPickupOrder?->pickup_lat !== null ? (float) $firstPickupOrder->pickup_lat : null;
         $firstPickupLng = $firstPickupOrder?->pickup_lng !== null ? (float) $firstPickupOrder->pickup_lng : null;
 
-        $enforceSchedule = $this->platformSettingsService->getRiderOperationsSettings()['enforce_rider_schedule'] ?? false;
+        $riderOps = $this->platformSettingsService->getRiderOperationsSettings();
+        $enforceSchedule = $riderOps['enforce_rider_schedule'] ?? false;
+        $codExposure = $this->codExposureService ?? app(RiderCodExposureService::class);
+        $proposedCodCents = $codExposure->calculateOrdersCodCents($orderIds);
+        $maxCodCapCents = $codExposure->getMaxCodCashOnHandCents($riderOps);
         $freshnessSeconds = (int) config('salo.routing.gps_freshness_seconds', 120);
         $skewSeconds = (int) config('salo.routing.gps_max_future_skew_seconds', 60);
         $walkingMaxKm = (float) config('salo.dispatch.walking_max_trip_km', 1.5);
@@ -285,6 +290,13 @@ class DispatchOfferService
 
             if ($orderCount > $this->routePlannerService->vehicleMaxOrders($vehicleType)) {
                 continue;
+            }
+
+            if ($proposedCodCents > 0) {
+                $currentExposureCents = $codExposure->calculateRiderExposureCents($riderId);
+                if (($currentExposureCents + $proposedCodCents) > $maxCodCapCents) {
+                    continue;
+                }
             }
 
             $matchesSchedule = $this->riderService->isRiderOnApprovedSchedule($rider, $currentNow);
@@ -689,6 +701,9 @@ class DispatchOfferService
                         abort(403, 'Forbidden: riders cannot accept deliveries from a restaurant they own or work at.');
                     }
                 }
+
+                ($this->codExposureService ?? app(RiderCodExposureService::class))
+                    ->assertWithinCap($riderId, $orderIds, null, $compSettings);
 
                 $deliveryIds = $deliveries->pluck('delivery_id')->map(static fn ($id): int => (int) $id)->sort()->values()->all();
                 DB::table('deliveries')

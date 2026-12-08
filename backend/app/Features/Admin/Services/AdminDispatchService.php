@@ -9,6 +9,7 @@ use App\Features\Riders\Exceptions\DispatchConflictException;
 use App\Features\Riders\Exceptions\RouteVersionChangedException;
 use App\Features\Riders\Services\DispatchOfferService;
 use App\Features\Riders\Services\RiderCompensationCalculator;
+use App\Features\Riders\Services\RiderCodExposureService;
 use App\Features\Riders\Services\RiderService;
 use App\Features\Riders\Services\RouteExecutionService;
 use App\Features\Riders\Services\RoutePlannerService;
@@ -31,6 +32,7 @@ class AdminDispatchService
         private readonly PlatformSettingsService $platformSettingsService,
         private readonly NotificationService $notificationService,
         private readonly AuditLogService $auditLogService,
+        private readonly ?RiderCodExposureService $codExposureService = null,
     ) {}
 
     /**
@@ -537,6 +539,8 @@ class AdminDispatchService
 
                 $this->assertOrdersAssignableToRider($orders->all(), $rider);
                 $this->assertTotalBatchItemQtyWithinLimit($orderIds);
+                ($this->codExposureService ?? app(RiderCodExposureService::class))
+                    ->assertWithinCap($riderId, $orderIds, null, $compSettings);
 
                 $restAddresses = $this->loadRestaurantAddresses($orders->pluck('restaurant_id')->unique()->all());
                 $dropAddresses = $this->loadAddresses($orders->pluck('delivery_address_id')->filter()->unique()->all());
@@ -591,6 +595,8 @@ class AdminDispatchService
                 }
 
                 $this->assertOrdersAssignableToRider([$order], $rider);
+                ($this->codExposureService ?? app(RiderCodExposureService::class))
+                    ->assertWithinCap($riderId, [$orderId], null, $compSettings);
 
                 $restAddr = DB::table('restaurants as r')
                     ->join('addresses as a', 'a.address_id', '=', 'r.address_id')
@@ -858,6 +864,8 @@ class AdminDispatchService
             }
 
             $this->assertOrdersAssignableToRider([$order], $newRider);
+            ($this->codExposureService ?? app(RiderCodExposureService::class))
+                ->assertWithinCap($newRiderId, [$orderId], $orderId, $compSettings);
 
             $restAddr = DB::table('restaurants as r')
                 ->join('addresses as a', 'a.address_id', '=', 'r.address_id')

@@ -591,6 +591,7 @@ class PlatformSettingsService
         $baseDist = (float) config('salo.riders.base_distance_km', 2.0);
         $extraPay = (string) config('salo.riders.per_extra_km_pay', '8.00');
         $maxPay = (string) config('salo.riders.max_pay', '120.00');
+        $maxCodCash = (string) config('salo.riders.max_cod_cash_on_hand', '3000.00');
         $enforceSchedule = (bool) config('salo.dispatch.enforce_rider_schedule', false);
         $autoBatchEnabled = (bool) config('salo.dispatch.auto_batch_enabled', false);
 
@@ -600,6 +601,7 @@ class PlatformSettingsService
                 'riders.base_distance_km',
                 'riders.per_extra_km_pay',
                 'riders.max_pay',
+                'riders.max_cod_cash_on_hand',
                 'dispatch.enforce_rider_schedule',
                 'dispatch.auto_batch_enabled',
             ])
@@ -619,6 +621,9 @@ class PlatformSettingsService
         if ($row = $map->get('riders.max_pay')) {
             $maxPay = Money::fromCents(Money::toCents((string) $row->setting_value));
         }
+        if ($row = $map->get('riders.max_cod_cash_on_hand')) {
+            $maxCodCash = Money::fromCents(Money::toCents((string) $row->setting_value));
+        }
         if ($row = $map->get('dispatch.enforce_rider_schedule')) {
             $enforceSchedule = (bool) $this->castValue((string) $row->setting_value, (string) $row->value_type);
         }
@@ -629,6 +634,7 @@ class PlatformSettingsService
         $basePayCents = Money::toCents($basePay);
         $extraPayCents = Money::toCents($extraPay);
         $maxPayCents = max($basePayCents, Money::toCents($maxPay));
+        $maxCodCashCents = max(0, Money::toCents($maxCodCash));
 
         return [
             'base_pay' => Money::fromCents($basePayCents),
@@ -638,6 +644,8 @@ class PlatformSettingsService
             'per_extra_km_pay_cents' => $extraPayCents,
             'max_pay' => Money::fromCents($maxPayCents),
             'max_pay_cents' => $maxPayCents,
+            'max_cod_cash_on_hand' => Money::fromCents($maxCodCashCents),
+            'max_cod_cash_on_hand_cents' => $maxCodCashCents,
             'enforce_rider_schedule' => $enforceSchedule,
             'auto_batch_enabled' => $autoBatchEnabled,
             'source' => $rows->isNotEmpty() ? 'platform_settings' : 'config_default',
@@ -711,6 +719,18 @@ class PlatformSettingsService
             }
         }
 
+        $rawMaxCod = $input['max_cod_cash_on_hand'] ?? $current['max_cod_cash_on_hand'];
+        $maxCodStr = is_scalar($rawMaxCod) ? trim((string) $rawMaxCod) : '';
+        $maxCodCents = $current['max_cod_cash_on_hand_cents'];
+        if ($maxCodStr === '' || preg_match('/^\d+(?:\.\d{1,2})?$/', $maxCodStr) !== 1) {
+            $errors['max_cod_cash_on_hand'] = ['Maximum COD cash-on-hand cap must be a non-negative amount with up to 2 decimal places.'];
+        } else {
+            $maxCodCents = Money::parseStrictCents($maxCodStr);
+            if ($maxCodCents < 0 || $maxCodCents > 10000000) {
+                $errors['max_cod_cash_on_hand'] = ['Maximum COD cash-on-hand cap must be between 0.00 and 100,000.00 PHP.'];
+            }
+        }
+
         $enforceSchedule = $current['enforce_rider_schedule'];
         if (array_key_exists('enforce_rider_schedule', $input)) {
             $parsedBool = filter_var($input['enforce_rider_schedule'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
@@ -735,6 +755,7 @@ class PlatformSettingsService
             'base_distance_km' => (string) $distVal,
             'per_extra_km_pay' => Money::fromCents($extraCents),
             'max_pay' => Money::fromCents($maxCents),
+            'max_cod_cash_on_hand' => Money::fromCents($maxCodCents),
             'enforce_rider_schedule' => $enforceSchedule,
             'auto_batch_enabled' => $autoBatchEnabled,
         ];
@@ -744,6 +765,7 @@ class PlatformSettingsService
             'base_distance_km' => (string) $current['base_distance_km'],
             'per_extra_km_pay' => $current['per_extra_km_pay'],
             'max_pay' => $current['max_pay'],
+            'max_cod_cash_on_hand' => $current['max_cod_cash_on_hand'],
             'enforce_rider_schedule' => $current['enforce_rider_schedule'],
             'auto_batch_enabled' => $current['auto_batch_enabled'],
         ];
@@ -755,6 +777,7 @@ class PlatformSettingsService
                 'riders.base_distance_km' => [$newValues['base_distance_km'], 'decimal', 'riders', 'Base distance covered by base rider pay (km).'],
                 'riders.per_extra_km_pay' => [$newValues['per_extra_km_pay'], 'decimal', 'riders', 'Additional rider compensation per extra km (PHP).'],
                 'riders.max_pay' => [$newValues['max_pay'], 'decimal', 'riders', 'Maximum rider compensation per delivery order (PHP).'],
+                'riders.max_cod_cash_on_hand' => [$newValues['max_cod_cash_on_hand'], 'decimal', 'riders', 'Maximum unconfirmed COD cash-on-hand cap per rider (PHP).'],
                 'dispatch.enforce_rider_schedule' => [$newValues['enforce_rider_schedule'] ? 'true' : 'false', 'boolean', 'dispatch', 'Whether riders must be inside their approved schedule to go online.'],
                 'dispatch.auto_batch_enabled' => [$newValues['auto_batch_enabled'] ? 'true' : 'false', 'boolean', 'dispatch', 'Whether R3 automatic multi-order batching is enabled.'],
             ];

@@ -295,6 +295,7 @@ return [
         'base_distance_km' => max(0.1, (float) env('SALO_RIDER_BASE_DISTANCE_KM', 2.0)),
         'per_extra_km_pay' => (string) env('SALO_RIDER_PER_EXTRA_KM_PAY', '8.00'),
         'max_pay' => (string) env('SALO_RIDER_MAX_PAY', '120.00'),
+        'max_cod_cash_on_hand' => (string) env('SALO_RIDER_MAX_COD_CASH_ON_HAND', '3000.00'),
         'online_ttl_seconds' => max(60, (int) env('SALO_RIDER_ONLINE_TTL_SECONDS', 600)),
         // Asia/Manila shift windows corresponding to riders.preferred_shifts SET values.
         'shift_windows' => [
