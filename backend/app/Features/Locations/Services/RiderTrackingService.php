@@ -3,6 +3,7 @@
 namespace App\Features\Locations\Services;
 
 use App\Features\Riders\Services\RiderService;
+use App\Features\Riders\Services\RoutePlannerService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,7 @@ class RiderTrackingService
 
     public function __construct(
         private readonly ?RiderService $riderService = null,
+        private readonly ?RoutePlannerService $routePlannerService = null,
     ) {}
 
     public static function maxFutureSkewSeconds(): int
@@ -115,8 +117,13 @@ class RiderTrackingService
         $order = $this->loadAuthorizedOrderForTracking($orderId, $viewer, $isAdmin);
         $delivery = $this->loadDeliverySummary($orderId);
         $riderLocation = $this->loadLatestActiveRiderLocation($delivery);
+        $routeMetrics = $this->computeBatchEtaAndMasking($orderId, $delivery, $isAdmin);
 
-        return $this->formatTrackingPayload($order, $delivery, $riderLocation, $isAdmin);
+        if ($routeMetrics['rider_location_masked']) {
+            $riderLocation = null;
+        }
+
+        return $this->formatTrackingPayload($order, $delivery, $riderLocation, $routeMetrics, $isAdmin);
     }
 
     private function requireActiveRider(User $user): object
@@ -220,18 +227,25 @@ class RiderTrackingService
     private function loadDeliverySummary(int $orderId): ?object
     {
         return DB::table('deliveries as d')
+            ->leftJoin('delivery_batches as db', 'db.batch_id', '=', 'd.batch_id')
             ->leftJoin('riders as ri', 'ri.rider_id', '=', 'd.rider_id')
             ->leftJoin('users as ru', 'ru.user_id', '=', 'ri.user_id')
             ->where('d.order_id', $orderId)
             ->select([
                 'd.delivery_id',
+                'd.batch_id',
                 'd.rider_id',
                 'd.delivery_status',
+                'd.pickup_seq',
+                'd.dropoff_seq',
                 'd.assigned_at',
                 'd.accepted_at',
                 'd.picked_up_at',
                 'd.delivered_at',
                 'd.failed_at',
+                'db.batch_status',
+                'db.current_stop_seq',
+                'db.route_version',
                 'ri.vehicle_type',
                 'ri.plate_number',
                 'ru.first_name as rider_first_name',
@@ -252,6 +266,7 @@ class RiderTrackingService
         $latestGps = DB::table('rider_locations')
             ->where('rider_id', $delivery->rider_id)
             ->orderByDesc('recorded_at')
+            ->orderByDesc('rider_location_id')
             ->first();
 
         if (! $latestGps) {
@@ -275,11 +290,109 @@ class RiderTrackingService
     }
 
     /**
+     * Compute on-read batch ETA, remaining stops ahead, and upstream-customer GPS masking.
+     *
+     * @return array{eta_at: ?string, stops_ahead_count: int, batch_status: ?string, rider_location_masked: bool}
+     */
+    private function computeBatchEtaAndMasking(int $orderId, ?object $delivery, bool $isAdmin): array
+    {
+        $batchStatus = $delivery?->batch_status !== null ? (string) $delivery->batch_status : null;
+        $default = [
+            'eta_at' => null,
+            'stops_ahead_count' => 0,
+            'batch_status' => $batchStatus,
+            'rider_location_masked' => false,
+        ];
+
+        if (
+            ! $delivery
+            || ! $delivery->batch_id
+            || ! $delivery->rider_id
+            || ! in_array((string) $delivery->delivery_status, self::ACTIVE_DELIVERY_STATUSES, true)
+            || ! in_array($batchStatus, ['accepted', 'in_progress', 'paused_emergency'], true)
+        ) {
+            return $default;
+        }
+
+        $route = ($this->routePlannerService ?? app(RoutePlannerService::class))->buildRouteForBatch(
+            (int) $delivery->batch_id,
+            (int) $delivery->rider_id,
+            (string) ($delivery->vehicle_type ?? 'motorcycle'),
+        );
+
+        if ($route === null) {
+            return $default;
+        }
+
+        $stops = $route['stops'] ?? [];
+        $myDropoffStop = null;
+        foreach ($stops as $stop) {
+            if ((int) ($stop['order_id'] ?? 0) === $orderId && ($stop['stop_type'] ?? '') === 'DROPOFF') {
+                $myDropoffStop = $stop;
+                break;
+            }
+        }
+
+        $myDropoffSeq = $myDropoffStop !== null
+            ? (int) $myDropoffStop['seq']
+            : ($delivery->dropoff_seq !== null ? (int) $delivery->dropoff_seq : null);
+
+        $stopsAheadCount = 0;
+        if ($myDropoffSeq !== null) {
+            foreach ($stops as $stop) {
+                if (
+                    (int) ($stop['seq'] ?? 0) < $myDropoffSeq
+                    && ! in_array((string) ($stop['stop_status'] ?? ''), ['completed', 'failed', 'cancelled'], true)
+                ) {
+                    $stopsAheadCount++;
+                }
+            }
+        }
+
+        $etaAt = null;
+        if ($batchStatus !== 'paused_emergency' && $myDropoffStop !== null) {
+            $etaAt = $myDropoffStop['eta_at'] ?? null;
+        }
+
+        $riderLocationMasked = false;
+        if (! $isAdmin && $myDropoffSeq !== null) {
+            $currentStopSeq = (int) ($route['current_stop_seq'] ?? 0);
+            foreach ($stops as $stop) {
+                if ((int) ($stop['seq'] ?? 0) !== $currentStopSeq) {
+                    continue;
+                }
+                if (
+                    ($stop['stop_type'] ?? '') === 'DROPOFF'
+                    && (int) ($stop['order_id'] ?? 0) !== $orderId
+                    && (int) ($stop['seq'] ?? 0) < $myDropoffSeq
+                    && ! in_array((string) ($stop['stop_status'] ?? ''), ['completed', 'failed', 'cancelled'], true)
+                ) {
+                    $riderLocationMasked = true;
+                }
+                break;
+            }
+        }
+
+        return [
+            'eta_at' => $etaAt,
+            'stops_ahead_count' => $stopsAheadCount,
+            'batch_status' => $batchStatus,
+            'rider_location_masked' => $riderLocationMasked,
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>|null  $riderLocation
+     * @param  array{eta_at: ?string, stops_ahead_count: int, batch_status: ?string, rider_location_masked: bool}  $routeMetrics
      * @return array<string, mixed>
      */
-    private function formatTrackingPayload(object $order, ?object $delivery, ?array $riderLocation, bool $isAdmin = false): array
-    {
+    private function formatTrackingPayload(
+        object $order,
+        ?object $delivery,
+        ?array $riderLocation,
+        array $routeMetrics,
+        bool $isAdmin = false,
+    ): array {
         $riderPayload = null;
         if ($delivery && $delivery->rider_id) {
             $firstName = trim((string) ($delivery->rider_first_name ?? ''));
@@ -329,6 +442,10 @@ class RiderTrackingService
             ] : null,
             'rider' => $riderPayload,
             'rider_location' => $riderLocation,
+            'eta_at' => $routeMetrics['eta_at'],
+            'stops_ahead_count' => $routeMetrics['stops_ahead_count'],
+            'batch_status' => $routeMetrics['batch_status'],
+            'rider_location_masked' => $routeMetrics['rider_location_masked'],
         ];
     }
 }
