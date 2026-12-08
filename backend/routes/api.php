@@ -190,6 +190,7 @@ Route::prefix('rider')->middleware('auth')->group(function (): void {
         Route::get('/route/current', [RiderRouteController::class, 'current']);
         Route::post('/route/stops/{seq}/arrive', [RiderRouteController::class, 'arrive'])->whereNumber('seq');
         Route::post('/route/stops/{seq}/pickup', [RiderRouteController::class, 'pickup'])->whereNumber('seq');
+        Route::post('/route/stops/{seq}/unbatch-delayed', [RiderRouteController::class, 'unbatchDelayed'])->whereNumber('seq');
 
         Route::get('/deliveries/available', [RiderDeliveryController::class, 'available']);
         Route::get('/deliveries/current', [RiderDeliveryController::class, 'current']);

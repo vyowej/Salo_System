@@ -52,13 +52,18 @@ class RoutePlannerService
             return null;
         }
 
-        $row = $this->loadBatchDeliveryRow((int) $batch->batch_id, $riderId);
-        if (! $row) {
+        $rows = $this->loadBatchDeliveryRows((int) $batch->batch_id, $riderId);
+        $hasActive = $this->hasActiveDeliveryRows($rows);
+        if (! $hasActive) {
             return null;
         }
 
-        // Sync SALO Connect call/wait timers before reading final state.
-        $this->connectService->syncAndGetConnectState((int) $row->order_id);
+        // Sync SALO Connect call/wait timers for active deliveries before reading final state.
+        foreach ($rows as $row) {
+            if (in_array((string) $row->delivery_status, ['accepted', 'picked_up'], true)) {
+                $this->connectService->syncAndGetConnectState((int) $row->order_id);
+            }
+        }
 
         $freshBatch = DB::table('delivery_batches as b')
             ->leftJoin('cities as c', 'c.city_id', '=', 'b.zone_city_id')
@@ -81,12 +86,12 @@ class RoutePlannerService
             return null;
         }
 
-        $freshRow = $this->loadBatchDeliveryRow((int) $freshBatch->batch_id, $riderId);
-        if (! $freshRow) {
+        $freshRows = $this->loadBatchDeliveryRows((int) $freshBatch->batch_id, $riderId);
+        if (! $this->hasActiveDeliveryRows($freshRows)) {
             return null;
         }
 
-        return $this->assembleRoutePayload($freshBatch, $freshRow, (string) ($rider->vehicle_type ?? 'motorcycle'));
+        return $this->assembleRoutePayload($freshBatch, $freshRows, (string) ($rider->vehicle_type ?? 'motorcycle'));
     }
 
     /**
@@ -116,15 +121,18 @@ class RoutePlannerService
             return null;
         }
 
-        $row = $this->loadBatchDeliveryRow($batchId, $riderId);
-        if (! $row) {
+        $rows = $this->loadBatchDeliveryRows($batchId, $riderId);
+        if ($rows === []) {
             return null;
         }
 
-        return $this->assembleRoutePayload($batch, $row, $vehicleType);
+        return $this->assembleRoutePayload($batch, $rows, $vehicleType);
     }
 
-    private function loadBatchDeliveryRow(int $batchId, int $riderId): ?object
+    /**
+     * @return list<object>
+     */
+    private function loadBatchDeliveryRows(int $batchId, int $riderId): array
     {
         return DB::table('deliveries as d')
             ->join('orders as o', 'o.order_id', '=', 'd.order_id')
@@ -136,9 +144,12 @@ class RoutePlannerService
             ->leftJoin('addresses as da', 'da.address_id', '=', 'o.delivery_address_id')
             ->where('d.batch_id', $batchId)
             ->where('d.rider_id', $riderId)
-            ->whereIn('d.delivery_status', ['accepted', 'picked_up'])
+            ->whereIn('d.delivery_status', ['accepted', 'picked_up', 'delivered', 'failed', 'cancelled'])
+            ->whereNotNull('d.pickup_seq')
+            ->whereNotNull('d.dropoff_seq')
             ->orderBy('d.pickup_seq')
-            ->first([
+            ->orderBy('d.delivery_id')
+            ->get([
                 'd.delivery_id',
                 'd.order_id',
                 'd.batch_id',
@@ -169,13 +180,29 @@ class RoutePlannerService
                 'o.delivery_notes',
                 'da.latitude as source_address_latitude',
                 'da.longitude as source_address_longitude',
-            ]);
+            ])
+            ->all();
     }
 
     /**
+     * @param  list<object>  $rows
+     */
+    private function hasActiveDeliveryRows(array $rows): bool
+    {
+        foreach ($rows as $row) {
+            if (in_array((string) $row->delivery_status, ['accepted', 'picked_up'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<object>  $rows
      * @return array<string, mixed>
      */
-    private function assembleRoutePayload(object $batch, object $row, string $vehicleType): array
+    private function assembleRoutePayload(object $batch, array $rows, string $vehicleType): array
     {
         $now = CarbonImmutable::now('Asia/Manila');
         $roadFactor = (float) config('salo.routing.road_factor', 1.35);
@@ -209,131 +236,109 @@ class RoutePlannerService
             }
         }
 
-        // 2. Pickup coordinates & address
-        $restaurantDisplayName = RestaurantBranchService::formatDisplayName(
-            (string) $row->restaurant_name,
-            $row->branch_name ?? null
-        );
-        $pickupAddressText = $this->formatAddressText(
-            $row->pickup_street,
-            $row->pickup_barangay,
-            $row->pickup_city,
-            $row->pickup_province,
-            $restaurantDisplayName,
-        );
-        $pickupLat = $row->pickup_latitude !== null ? (float) $row->pickup_latitude : null;
-        $pickupLng = $row->pickup_longitude !== null ? (float) $row->pickup_longitude : null;
-        $pickupNavUrl = $this->buildNavigationUrl($pickupLat, $pickupLng, $pickupAddressText);
-
-        // 3. Legacy destination-coordinate safeguard via original orders.delivery_address_id
-        $hasVerifiedDropoffCoords = $row->delivery_address_id !== null
-            && $row->source_address_latitude !== null
-            && $row->source_address_longitude !== null;
-
-        $destinationPinIsApproximate = ! $hasVerifiedDropoffCoords;
-        $dropoffLat = $hasVerifiedDropoffCoords ? (float) $row->source_address_latitude : null;
-        $dropoffLng = $hasVerifiedDropoffCoords ? (float) $row->source_address_longitude : null;
-        $dropoffAddressText = (string) ($row->delivery_address_text ?? '');
-        $dropoffNavUrl = $this->buildNavigationUrl($dropoffLat, $dropoffLng, $dropoffAddressText);
-
-        // 4. Stop statuses
-        $currentStopSeq = (int) $batch->current_stop_seq;
-        $pickupCompleted = in_array((string) $row->delivery_status, ['picked_up', 'delivered'], true);
-        $pickupStatus = match (true) {
-            $pickupCompleted => 'completed',
-            $row->pickup_arrived_at !== null => 'arrived',
-            $currentStopSeq === 1 => 'current',
-            default => 'pending',
-        };
-
-        $dropoffCompleted = (string) $row->delivery_status === 'delivered';
-        $dropoffArrived = in_array((string) $row->order_status, ['arrived', 'customer_reached'], true);
-        $dropoffStatus = match (true) {
-            $dropoffCompleted => 'completed',
-            $dropoffArrived => 'arrived',
-            $currentStopSeq === 2 => 'current',
-            default => 'pending',
-        };
-
-        // 5. On-read distance & ETA calculation (no persisted ETA columns)
-        $pickupDistanceMeters = null;
-        $pickupTravelMinutes = null;
-        $pickupEtaAt = null;
-        $leg2Baseline = $now;
-
-        if (! $pickupCompleted && ! $originGpsStale && $origin !== null && $pickupLat !== null && $pickupLng !== null) {
-            $straight = DeliveryFeeCalculator::haversineMeters(
-                $origin['latitude'],
-                $origin['longitude'],
-                $pickupLat,
-                $pickupLng
-            );
-            $pickupDistanceMeters = round($straight * $roadFactor, 1);
-            $pickupTravelMinutes = round((($pickupDistanceMeters / 1000.0) / $speedKmh) * 60.0, 1);
-            $pickupEtaAt = $now->addSeconds((int) round($pickupTravelMinutes * 60));
-            $leg2Baseline = $pickupEtaAt->addMinutes($pickupDwellMinutes);
-        } elseif ($pickupCompleted) {
-            $leg2Baseline = $now;
-        }
-
-        $dropoffDistanceMeters = null;
-        $dropoffTravelMinutes = null;
-        $dropoffEtaAt = null;
-
-        if (! $dropoffCompleted && ! $destinationPinIsApproximate && $dropoffLat !== null && $dropoffLng !== null) {
-            if ($pickupCompleted && ! $originGpsStale && $origin !== null) {
-                $straight = DeliveryFeeCalculator::haversineMeters(
-                    $origin['latitude'],
-                    $origin['longitude'],
-                    $dropoffLat,
-                    $dropoffLng
-                );
-                $dropoffDistanceMeters = round($straight * $roadFactor, 1);
-                $dropoffTravelMinutes = round((($dropoffDistanceMeters / 1000.0) / $speedKmh) * 60.0, 1);
-                $dropoffEtaAt = $now->addSeconds((int) round($dropoffTravelMinutes * 60));
-            } elseif (! $pickupCompleted && ! $originGpsStale && $pickupLat !== null && $pickupLng !== null) {
-                $straight = DeliveryFeeCalculator::haversineMeters(
-                    $pickupLat,
-                    $pickupLng,
-                    $dropoffLat,
-                    $dropoffLng
-                );
-                $dropoffDistanceMeters = round($straight * $roadFactor, 1);
-                $dropoffTravelMinutes = round((($dropoffDistanceMeters / 1000.0) / $speedKmh) * 60.0, 1);
-                $dropoffEtaAt = $leg2Baseline->addSeconds((int) round($dropoffTravelMinutes * 60));
+        $maxWaitMinutes = max(1, (int) config('salo.dispatch.freshness.max_restaurant_wait_minutes', 10));
+        $hasPickedUpOrder = false;
+        foreach ($rows as $r) {
+            if ((string) $r->delivery_status === 'picked_up') {
+                $hasPickedUpOrder = true;
+                break;
             }
         }
 
-        $stops = [
-            [
-                'seq' => (int) ($row->pickup_seq ?? 1),
+        $currentStopSeq = (int) $batch->current_stop_seq;
+        $stops = [];
+
+        foreach ($rows as $row) {
+            $restaurantDisplayName = RestaurantBranchService::formatDisplayName(
+                (string) $row->restaurant_name,
+                $row->branch_name ?? null
+            );
+            $pickupAddressText = $this->formatAddressText(
+                $row->pickup_street,
+                $row->pickup_barangay,
+                $row->pickup_city,
+                $row->pickup_province,
+                $restaurantDisplayName,
+            );
+            $pickupLat = $row->pickup_latitude !== null ? (float) $row->pickup_latitude : null;
+            $pickupLng = $row->pickup_longitude !== null ? (float) $row->pickup_longitude : null;
+            $pickupNavUrl = $this->buildNavigationUrl($pickupLat, $pickupLng, $pickupAddressText);
+
+            $hasVerifiedDropoffCoords = $row->delivery_address_id !== null
+                && $row->source_address_latitude !== null
+                && $row->source_address_longitude !== null;
+
+            $destinationPinIsApproximate = ! $hasVerifiedDropoffCoords;
+            $dropoffLat = $hasVerifiedDropoffCoords ? (float) $row->source_address_latitude : null;
+            $dropoffLng = $hasVerifiedDropoffCoords ? (float) $row->source_address_longitude : null;
+            $dropoffAddressText = (string) ($row->delivery_address_text ?? '');
+            $dropoffNavUrl = $this->buildNavigationUrl($dropoffLat, $dropoffLng, $dropoffAddressText);
+
+            $pickupSeq = (int) $row->pickup_seq;
+            $dropoffSeq = (int) $row->dropoff_seq;
+            $deliveryStatus = (string) $row->delivery_status;
+            $isTerminal = in_array($deliveryStatus, ['failed', 'cancelled'], true);
+
+            $pickupCompleted = in_array($deliveryStatus, ['picked_up', 'delivered'], true);
+            $pickupStatus = match (true) {
+                $isTerminal => $deliveryStatus,
+                $pickupCompleted => 'completed',
+                $row->pickup_arrived_at !== null => 'arrived',
+                $currentStopSeq === $pickupSeq => 'current',
+                default => 'pending',
+            };
+
+            $dropoffCompleted = $deliveryStatus === 'delivered';
+            $dropoffArrived = in_array((string) $row->order_status, ['arrived', 'customer_reached'], true);
+            $dropoffStatus = match (true) {
+                $isTerminal => $deliveryStatus,
+                $dropoffCompleted => 'completed',
+                $dropoffArrived => 'arrived',
+                $currentStopSeq === $dropoffSeq => 'current',
+                default => 'pending',
+            };
+
+            $unbatchEligibleAt = null;
+            if (! $isTerminal && ! $pickupCompleted && $row->pickup_arrived_at !== null) {
+                $unbatchEligibleAt = OrderTimestampFormatter::toManilaIso(
+                    CarbonImmutable::parse((string) $row->pickup_arrived_at, 'Asia/Manila')->addMinutes($maxWaitMinutes)
+                );
+            }
+
+            $stops[] = [
+                'seq' => $pickupSeq,
                 'stop_type' => 'PICKUP',
                 'stop_status' => $pickupStatus,
+                'delivery_id' => (int) $row->delivery_id,
                 'order_id' => (int) $row->order_id,
                 'order_reference' => $row->order_reference,
                 'order_status' => $row->order_status,
-                'delivery_status' => $row->delivery_status,
+                'delivery_status' => $deliveryStatus,
                 'location_name' => $restaurantDisplayName,
                 'address_text' => $pickupAddressText,
                 'latitude' => $pickupLat,
                 'longitude' => $pickupLng,
+                'destination_pin_is_approximate' => false,
                 'arrived_at' => OrderTimestampFormatter::toManilaIso($row->pickup_arrived_at),
+                'unbatch_eligible_at' => $unbatchEligibleAt,
                 'completed_at' => OrderTimestampFormatter::toManilaIso($row->picked_up_at),
                 'navigation_url' => $pickupNavUrl,
-                'distance_meters' => $pickupDistanceMeters,
-                'estimated_travel_minutes' => $pickupTravelMinutes,
+                'distance_meters' => null,
+                'estimated_travel_minutes' => null,
                 'dwell_minutes' => $pickupDwellMinutes,
-                'eta_at' => $pickupEtaAt ? OrderTimestampFormatter::toManilaIso($pickupEtaAt) : null,
+                'eta_at' => null,
                 'rider_compensation' => (float) ($row->rider_compensation ?? 0),
-            ],
-            [
-                'seq' => (int) ($row->dropoff_seq ?? 2),
+            ];
+
+            $stops[] = [
+                'seq' => $dropoffSeq,
                 'stop_type' => 'DROPOFF',
                 'stop_status' => $dropoffStatus,
+                'delivery_id' => (int) $row->delivery_id,
                 'order_id' => (int) $row->order_id,
                 'order_reference' => $row->order_reference,
                 'order_status' => $row->order_status,
-                'delivery_status' => $row->delivery_status,
+                'delivery_status' => $deliveryStatus,
                 'location_name' => (string) ($row->delivery_recipient_name ?: $row->customer_name),
                 'address_text' => $dropoffAddressText,
                 'delivery_notes' => $row->delivery_notes,
@@ -343,13 +348,54 @@ class RoutePlannerService
                 'arrived_at' => OrderTimestampFormatter::toManilaIso($row->dropoff_arrived_at),
                 'completed_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
                 'navigation_url' => $dropoffNavUrl,
-                'distance_meters' => $dropoffDistanceMeters,
-                'estimated_travel_minutes' => $dropoffTravelMinutes,
+                'distance_meters' => null,
+                'estimated_travel_minutes' => null,
                 'dwell_minutes' => $dropoffDwellMinutes,
-                'eta_at' => $dropoffEtaAt ? OrderTimestampFormatter::toManilaIso($dropoffEtaAt) : null,
+                'eta_at' => null,
                 'rider_compensation' => (float) ($row->rider_compensation ?? 0),
-            ],
-        ];
+            ];
+        }
+
+        usort($stops, static fn (array $a, array $b): int => $a['seq'] <=> $b['seq']);
+
+        // Sequential on-read distance & ETA calculation across active stops
+        $prevLat = ! $originGpsStale && $origin !== null ? $origin['latitude'] : null;
+        $prevLng = ! $originGpsStale && $origin !== null ? $origin['longitude'] : null;
+        $legBaseline = $now;
+
+        foreach ($stops as $idx => $stop) {
+            if (in_array($stop['stop_status'], ['completed', 'failed', 'cancelled'], true)) {
+                continue;
+            }
+
+            $stopLat = $stop['latitude'];
+            $stopLng = $stop['longitude'];
+            $skipCoords = ($stop['stop_type'] === 'DROPOFF' && $stop['destination_pin_is_approximate'])
+                || $stopLat === null
+                || $stopLng === null;
+
+            if ($skipCoords) {
+                $prevLat = null;
+                $prevLng = null;
+                continue;
+            }
+
+            if ($prevLat !== null && $prevLng !== null) {
+                $straight = DeliveryFeeCalculator::haversineMeters($prevLat, $prevLng, $stopLat, $stopLng);
+                $distMeters = round($straight * $roadFactor, 1);
+                $travelMinutes = round((($distMeters / 1000.0) / $speedKmh) * 60.0, 1);
+                $etaAt = $legBaseline->addSeconds((int) round($travelMinutes * 60));
+
+                $stops[$idx]['distance_meters'] = $distMeters;
+                $stops[$idx]['estimated_travel_minutes'] = $travelMinutes;
+                $stops[$idx]['eta_at'] = OrderTimestampFormatter::toManilaIso($etaAt);
+
+                $legBaseline = $etaAt->addMinutes((int) $stop['dwell_minutes']);
+            }
+
+            $prevLat = $stopLat;
+            $prevLng = $stopLng;
+        }
 
         return [
             'batch_id' => (int) $batch->batch_id,
@@ -360,7 +406,8 @@ class RoutePlannerService
             ],
             'route_version' => (int) $batch->route_version,
             'current_stop_seq' => $currentStopSeq,
-            'total_stops' => 2,
+            'total_stops' => count($stops),
+            'has_picked_up_order' => $hasPickedUpOrder,
             'origin_gps_stale' => $originGpsStale,
             'origin' => $origin,
             'vehicle_type' => $vehicleType,

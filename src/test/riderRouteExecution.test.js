@@ -7,6 +7,7 @@ import {
   extractRouteErrorMessage,
   isFourDigitCode,
   isRouteVersionChangedError,
+  isUnbatchEligible,
   sanitizeFourDigitInput,
 } from '../features/rider/utils/riderRouteState.js';
 import { ApiError } from '../services/apiClient.js';
@@ -283,4 +284,120 @@ test('createStaleRecoveryController handles failed refresh, manual recovery, dup
   resolveSlow({ route: { batch_id: 1, route_version: 5 } });
   await slowPromise;
   assert.equal(ctrl.getState().route.route_version, 5);
+});
+
+test('deriveRouteStops supports 2-order, 3-order (6 stops), shared pickups, sparse sequences, and cancelled history', () => {
+  // 3-order route (6 stops) with shared pickup restaurant and interleaved dropoffs
+  const threeOrderRoute = {
+    batch_id: 42,
+    route_version: 3,
+    current_stop_seq: 3,
+    total_stops: 6,
+    has_picked_up_order: true,
+    stops: [
+      { seq: 6, stop_type: 'DROPOFF', stop_status: 'pending', order_id: 103, location_name: 'Cust C' },
+      { seq: 1, stop_type: 'PICKUP', stop_status: 'completed', order_id: 101, location_name: 'Shared Resto' },
+      { seq: 4, stop_type: 'DROPOFF', stop_status: 'pending', order_id: 101, location_name: 'Cust A', destination_pin_is_approximate: true },
+      { seq: 2, stop_type: 'PICKUP', stop_status: 'completed', order_id: 102, location_name: 'Shared Resto' },
+      { seq: 3, stop_type: 'PICKUP', stop_status: 'arrived', order_id: 103, location_name: 'Resto 3', unbatch_eligible_at: '2026-12-08T13:10:00+08:00' },
+      { seq: 5, stop_type: 'DROPOFF', stop_status: 'pending', order_id: 102, location_name: 'Cust B' },
+    ],
+  };
+
+  const d3 = deriveRouteStops(threeOrderRoute);
+  assert.equal(d3.stops.length, 6);
+  assert.deepEqual(d3.stops.map((s) => s.seq), [1, 2, 3, 4, 5, 6]);
+  assert.equal(d3.totalStops, 6);
+  assert.equal(d3.activeStopIndex, 3);
+  assert.equal(d3.currentStop.order_id, 103);
+  assert.equal(d3.isPickupPhase, true);
+  assert.equal(d3.isDropoffPhase, false);
+  assert.equal(d3.hasPickedUpOrder, true);
+  assert.equal(d3.isDestinationApproximate, false);
+
+  // Sparse sequence after unbatching/cancellation ([1, 3, 4, 6]) with cancelled stop 1 history preserved
+  const sparseRoute = {
+    batch_id: 42,
+    route_version: 4,
+    current_stop_seq: 4,
+    total_stops: 4,
+    has_picked_up_order: true,
+    stops: [
+      { seq: 1, stop_type: 'PICKUP', stop_status: 'cancelled', order_id: 101 },
+      { seq: 3, stop_type: 'PICKUP', stop_status: 'completed', order_id: 103 },
+      { seq: 4, stop_type: 'DROPOFF', stop_status: 'current', order_id: 103, order_status: 'out_for_delivery', destination_pin_is_approximate: true },
+      { seq: 6, stop_type: 'DROPOFF', stop_status: 'pending', order_id: 102, order_status: 'out_for_delivery' },
+    ],
+  };
+
+  const ds = deriveRouteStops(sparseRoute);
+  assert.equal(ds.activeStopIndex, 3);
+  assert.equal(ds.currentStop.seq, 4);
+  assert.equal(ds.isPickupPhase, false);
+  assert.equal(ds.isDropoffPhase, true);
+  assert.equal(ds.isDestinationApproximate, true);
+});
+
+test('isUnbatchEligible strictly enforces backend eligibility flags and timestamp boundary', () => {
+  const stop = {
+    seq: 2,
+    stop_type: 'PICKUP',
+    stop_status: 'arrived',
+    order_id: 202,
+    unbatch_eligible_at: '2026-12-08T13:10:00+08:00',
+  };
+  const eligibleMs = Date.parse('2026-12-08T13:10:00+08:00');
+
+  assert.equal(isUnbatchEligible(stop, { current_stop_seq: 2, has_picked_up_order: false }, eligibleMs + 5000), false);
+  assert.equal(isUnbatchEligible(stop, { current_stop_seq: 3, has_picked_up_order: true }, eligibleMs + 5000), false);
+  assert.equal(isUnbatchEligible(stop, { current_stop_seq: 2, has_picked_up_order: true }, eligibleMs), false);
+  assert.equal(isUnbatchEligible(stop, { current_stop_seq: 2, has_picked_up_order: true }, eligibleMs + 1), true);
+  assert.equal(isUnbatchEligible({ ...stop, stop_type: 'DROPOFF' }, { current_stop_seq: 2, has_picked_up_order: true }, eligibleMs + 5000), false);
+});
+
+test('riderService.unbatchDelayed sends expected_route_version, order_id, and notes, and multi-stop UI removes hardcoded seq=1 calls', async () => {
+  const requests = [];
+  await withMockFetch((url, options) => {
+    requests.push({
+      url,
+      method: (options.method || 'GET').toUpperCase(),
+      body: options.body ? JSON.parse(options.body) : null,
+    });
+    return new Response(JSON.stringify({
+      success: true,
+      data: {
+        detached_order_id: 202,
+        route_version: 3,
+        current_stop_seq: 3,
+        route: { batch_id: 10, route_version: 3, current_stop_seq: 3, total_stops: 4, stops: [] },
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }, async () => {
+    const res = await riderService.unbatchDelayed(2, {
+      orderId: 202,
+      expectedRouteVersion: 2,
+      notes: 'Long kitchen wait',
+    });
+    assert.equal(res.detached_order_id, 202);
+    assert.equal(res.route_version, 3);
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].url, /\/rider\/route\/stops\/2\/unbatch-delayed$/);
+    assert.equal(requests[0].method, 'POST');
+    assert.deepEqual(requests[0].body, {
+      order_id: 202,
+      expected_route_version: 2,
+      notes: 'Long kitchen wait',
+    });
+  });
+
+  const activePageSrc = await fs.readFile(new URL('../features/rider/pages/RiderActiveDeliveryPage.jsx', import.meta.url), 'utf8');
+  const mapPageSrc = await fs.readFile(new URL('../features/rider/pages/RiderMapPage.jsx', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(activePageSrc, /arriveAtStop\(1\b/);
+  assert.doesNotMatch(activePageSrc, /verifyPickup\(1\b/);
+  assert.doesNotMatch(mapPageSrc, /arriveAtStop\(1\b/);
+  assert.doesNotMatch(mapPageSrc, /verifyPickup\(1\b/);
+  assert.match(activePageSrc, /Kitchen Delayed — Request Unbatch/);
+  assert.match(activePageSrc, /Confirm Unbatch/);
+  assert.match(activePageSrc, /isUnbatchEligible/);
 });

@@ -11,6 +11,7 @@ use App\Features\Riders\Exceptions\RouteVersionChangedException;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\WorkspaceAccessResolver;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -34,16 +35,16 @@ class RouteExecutionService
     ) {}
 
     /**
-     * Record rider arrival at stop 1 (pickup) or stop 2 (drop-off).
+     * Record rider arrival at the current pickup or drop-off stop.
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     public function arriveAtStop(User $user, int $seq, array $payload, Request $request): array
     {
-        if (! in_array($seq, [1, 2], true)) {
+        if ($seq < 1) {
             throw ValidationException::withMessages([
-                'seq' => ['Stop sequence must be 1 (pickup) or 2 (drop-off).'],
+                'seq' => ['Stop sequence must be at least 1.'],
             ]);
         }
 
@@ -68,22 +69,28 @@ class RouteExecutionService
                 throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
             }
 
-            $deliveryOrderId = DB::table('deliveries')
+            $targetLookup = DB::table('deliveries')
                 ->where('batch_id', (int) $batch->batch_id)
                 ->where('rider_id', $riderId)
-                ->whereIn('delivery_status', ['accepted', 'picked_up'])
-                ->orderBy('pickup_seq')
-                ->value('order_id');
+                ->where(static function ($q) use ($seq): void {
+                    $q->where('pickup_seq', $seq)
+                        ->orWhere('dropoff_seq', $seq);
+                })
+                ->first(['delivery_id', 'order_id']);
 
-            $order = $deliveryOrderId !== null
-                ? DB::table('orders')->where('order_id', (int) $deliveryOrderId)->lockForUpdate()->first()
-                : null;
+            if (! $targetLookup) {
+                throw new NotFoundHttpException("Stop {$seq} not found in your active batch.");
+            }
+
+            $order = DB::table('orders')
+                ->where('order_id', (int) $targetLookup->order_id)
+                ->lockForUpdate()
+                ->first();
 
             $delivery = DB::table('deliveries')
+                ->where('delivery_id', (int) $targetLookup->delivery_id)
                 ->where('batch_id', (int) $batch->batch_id)
                 ->where('rider_id', $riderId)
-                ->whereIn('delivery_status', ['accepted', 'picked_up'])
-                ->orderBy('pickup_seq')
                 ->lockForUpdate()
                 ->first();
 
@@ -95,13 +102,23 @@ class RouteExecutionService
                 throw new NotFoundHttpException('Order not found.');
             }
 
+            if (in_array((string) $delivery->delivery_status, ['delivered', 'failed', 'cancelled'], true)) {
+                throw new ConflictHttpException("Stop {$seq} belongs to a terminal delivery.");
+            }
+
             if ((int) $batch->current_stop_seq !== $seq) {
                 throw new ConflictHttpException(
                     "Cannot arrive at stop {$seq} while current_stop_seq is {$batch->current_stop_seq}."
                 );
             }
 
-            if ($seq === 1) {
+            $isPickupStop = $delivery->pickup_seq !== null && (int) $delivery->pickup_seq === $seq;
+
+            if ($isPickupStop) {
+                if ($delivery->delivery_status !== 'accepted') {
+                    throw new ConflictHttpException("Pickup stop {$seq} is already completed.");
+                }
+
                 if ($delivery->pickup_arrived_at !== null) {
                     return [
                         'batch_id' => (int) $batch->batch_id,
@@ -126,7 +143,7 @@ class RouteExecutionService
                     newValues: [
                         'batch_id' => (int) $batch->batch_id,
                         'order_id' => (int) $order->order_id,
-                        'stop_seq' => 1,
+                        'stop_seq' => $seq,
                         'pickup_arrived_at' => $now->toIso8601String(),
                     ],
                     request: $request,
@@ -138,7 +155,7 @@ class RouteExecutionService
                 ];
             }
 
-            // Stop 2 (DROPOFF)
+            // Drop-off stop
             if ($delivery->delivery_status !== 'picked_up') {
                 throw new ConflictHttpException('Pickup must be completed before arriving at drop-off.');
             }
@@ -173,15 +190,17 @@ class RouteExecutionService
     }
 
     /**
-     * Verify 4-digit restaurant pickup code and transition stop 1 -> stop 2.
+     * Verify 4-digit restaurant pickup code and advance to the next active stop.
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     public function verifyPickup(User $user, int $seq, array $payload, Request $request): array
     {
-        if ($seq !== 1) {
-            throw new ConflictHttpException('Pickup verification is only valid at stop 1.');
+        if ($seq < 1) {
+            throw ValidationException::withMessages([
+                'seq' => ['Stop sequence must be at least 1.'],
+            ]);
         }
 
         $orderId = (int) ($payload['order_id'] ?? 0);
@@ -204,7 +223,7 @@ class RouteExecutionService
             throw new TooManyRequestsHttpException($retryAfter, 'Too many pickup verification attempts. Please try again shortly.');
         }
 
-        $txOutcome = DB::transaction(function () use ($user, $riderId, $orderId, $pickupCode, $expectedVersion, $rateKey, $request): array {
+        $txOutcome = DB::transaction(function () use ($user, $riderId, $seq, $orderId, $pickupCode, $expectedVersion, $rateKey, $request): array {
             $batch = $this->lockActiveBatchForRider($riderId);
             if (! $batch) {
                 throw new NotFoundHttpException('No active route batch found.');
@@ -234,15 +253,15 @@ class RouteExecutionService
                 throw new NotFoundHttpException('Order not found.');
             }
 
-            if ($delivery->delivery_status === 'picked_up' && (int) $batch->current_stop_seq >= 2) {
-                return [
-                    'status' => 'idempotent',
-                    'batch_id' => (int) $batch->batch_id,
-                    'delivery_id' => (int) $delivery->delivery_id,
-                ];
+            if ($delivery->pickup_seq === null || (int) $delivery->pickup_seq !== $seq) {
+                throw new ConflictHttpException("Stop {$seq} is not the pickup stop for order {$orderId}.");
             }
 
-            if ((int) $batch->current_stop_seq !== 1) {
+            if (in_array((string) $delivery->delivery_status, ['delivered', 'failed', 'cancelled'], true)) {
+                throw new ConflictHttpException("Stop {$seq} belongs to a terminal delivery.");
+            }
+
+            if ((int) $batch->current_stop_seq !== $seq) {
                 throw new ConflictHttpException("Cannot verify pickup while current_stop_seq is {$batch->current_stop_seq}.");
             }
 
@@ -282,11 +301,13 @@ class RouteExecutionService
                     'updated_at' => $now,
                 ]);
 
+            $nextStopSeq = $this->findNextActiveStopSeq((int) $batch->batch_id) ?? ((int) $batch->current_stop_seq + 1);
+
             DB::table('delivery_batches')
                 ->where('batch_id', (int) $batch->batch_id)
                 ->update([
                     'batch_status' => 'in_progress',
-                    'current_stop_seq' => 2,
+                    'current_stop_seq' => $nextStopSeq,
                     'route_version' => (int) $batch->route_version + 1,
                     'updated_at' => $now,
                 ]);
@@ -296,12 +317,12 @@ class RouteExecutionService
                 action: 'rider_pickup_verified',
                 entityType: 'deliveries',
                 entityId: (int) $delivery->delivery_id,
-                oldValues: ['delivery_status' => 'accepted', 'order_status' => 'ready', 'current_stop_seq' => 1],
+                oldValues: ['delivery_status' => 'accepted', 'order_status' => 'ready', 'current_stop_seq' => $seq],
                 newValues: [
                     'delivery_status' => 'picked_up',
                     'order_status' => 'out_for_delivery',
                     'batch_id' => (int) $batch->batch_id,
-                    'current_stop_seq' => 2,
+                    'current_stop_seq' => $nextStopSeq,
                 ],
                 request: $request,
             );
@@ -408,6 +429,12 @@ class RouteExecutionService
                 throw new NotFoundHttpException('Order not found.');
             }
 
+            if ($delivery->dropoff_seq === null || (int) $batch->current_stop_seq !== (int) $delivery->dropoff_seq) {
+                throw new ConflictHttpException(
+                    "Cannot verify delivery PIN for order {$orderId} while current_stop_seq is {$batch->current_stop_seq}."
+                );
+            }
+
             if ((string) $order->order_status === 'customer_reached') {
                 return [
                     'status' => 'idempotent',
@@ -416,7 +443,7 @@ class RouteExecutionService
                 ];
             }
 
-            if ((int) $batch->current_stop_seq !== 2 || $delivery->delivery_status !== 'picked_up') {
+            if ($delivery->delivery_status !== 'picked_up') {
                 throw new ConflictHttpException('Pickup must be completed before verifying the customer delivery PIN.');
             }
 
@@ -512,6 +539,236 @@ class RouteExecutionService
     }
 
     /**
+     * Rider-initiated delayed-order unbatch when restaurant wait exceeds threshold
+     * and rider already holds at least one picked-up order.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function unbatchDelayedOrder(
+        User $user,
+        int $seq,
+        array $payload,
+        Request $request,
+        ?CarbonImmutable $now = null,
+    ): array {
+        if ($seq < 1) {
+            throw ValidationException::withMessages([
+                'seq' => ['Stop sequence must be at least 1.'],
+            ]);
+        }
+
+        $orderId = (int) ($payload['order_id'] ?? 0);
+        $expectedVersion = (int) ($payload['expected_route_version'] ?? 0);
+        $rawNotes = $payload['notes'] ?? null;
+        $notes = is_string($rawNotes) && trim($rawNotes) !== '' ? mb_substr(trim($rawNotes), 0, 255) : null;
+
+        if ($orderId < 1 || $expectedVersion < 1) {
+            throw ValidationException::withMessages([
+                'expected_route_version' => ['order_id and expected_route_version are required.'],
+            ]);
+        }
+
+        $rider = $this->workspaceAccessResolver->requireActiveRider($user);
+        $riderId = (int) $rider->rider_id;
+        $vehicleType = (string) ($rider->vehicle_type ?? 'motorcycle');
+        $tz = (string) config('app.timezone', 'Asia/Manila');
+        $currentNow = ($now ?? CarbonImmutable::now($tz))->setTimezone($tz);
+        $thresholdMinutes = max(1, (int) config('salo.dispatch.freshness.max_restaurant_wait_minutes', 10));
+
+        $txOutcome = DB::transaction(function () use (
+            $user,
+            $riderId,
+            $seq,
+            $orderId,
+            $expectedVersion,
+            $notes,
+            $currentNow,
+            $tz,
+            $thresholdMinutes,
+            $request
+        ): array {
+            // Canonical lock hierarchy: riders -> delivery_batches -> orders ASC -> deliveries ASC
+            DB::table('riders')
+                ->where('rider_id', $riderId)
+                ->lockForUpdate()
+                ->first();
+
+            $batch = $this->lockActiveBatchForRider($riderId);
+            if (! $batch) {
+                throw new NotFoundHttpException('No active route batch found.');
+            }
+
+            if ((int) $batch->route_version !== $expectedVersion) {
+                throw new RouteVersionChangedException($expectedVersion, (int) $batch->route_version);
+            }
+
+            if ((int) $batch->current_stop_seq !== $seq) {
+                throw new ConflictHttpException(
+                    "Cannot unbatch stop {$seq} while current_stop_seq is {$batch->current_stop_seq}."
+                );
+            }
+
+            $batchOrderIds = DB::table('deliveries')
+                ->where('batch_id', (int) $batch->batch_id)
+                ->orderBy('order_id')
+                ->pluck('order_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            if ($batchOrderIds === []) {
+                throw new NotFoundHttpException('No deliveries found in your active batch.');
+            }
+
+            $orders = DB::table('orders')
+                ->whereIn('order_id', $batchOrderIds)
+                ->orderBy('order_id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('order_id');
+
+            $deliveries = DB::table('deliveries')
+                ->where('batch_id', (int) $batch->batch_id)
+                ->orderBy('delivery_id')
+                ->lockForUpdate()
+                ->get();
+
+            $targetDelivery = null;
+            foreach ($deliveries as $deliv) {
+                if ((int) $deliv->order_id === $orderId && (int) $deliv->rider_id === $riderId) {
+                    $targetDelivery = $deliv;
+                    break;
+                }
+            }
+
+            if (! $targetDelivery) {
+                throw new NotFoundHttpException('Delivery not found in your active batch.');
+            }
+
+            if ($targetDelivery->pickup_seq === null || (int) $targetDelivery->pickup_seq !== $seq) {
+                throw new ConflictHttpException("Stop {$seq} is not the pickup stop for order {$orderId}.");
+            }
+
+            if ($targetDelivery->delivery_status !== 'accepted') {
+                throw new ConflictHttpException(
+                    "Only pending-pickup deliveries can be unbatched (current status: {$targetDelivery->delivery_status})."
+                );
+            }
+
+            if ($targetDelivery->pickup_arrived_at === null) {
+                throw new ConflictHttpException('You must mark arrival at the restaurant before requesting a delayed unbatch.');
+            }
+
+            $arrivedAt = CarbonImmutable::parse((string) $targetDelivery->pickup_arrived_at, $tz);
+            $eligibleAfter = $arrivedAt->addMinutes($thresholdMinutes);
+            if ($currentNow->lessThanOrEqualTo($eligibleAfter)) {
+                throw new ConflictHttpException(
+                    "Kitchen delay unbatch is only available after more than {$thresholdMinutes} minutes of waiting."
+                );
+            }
+
+            $hasOtherPickedUp = false;
+            foreach ($deliveries as $deliv) {
+                if ((int) $deliv->delivery_id !== (int) $targetDelivery->delivery_id && $deliv->delivery_status === 'picked_up') {
+                    $hasOtherPickedUp = true;
+                    break;
+                }
+            }
+
+            if (! $hasOtherPickedUp) {
+                throw new ConflictHttpException(
+                    'Delayed-order unbatch is only allowed when you already hold at least one picked-up order.'
+                );
+            }
+
+            $nowStr = $currentNow->toDateTimeString();
+
+            DB::table('deliveries')
+                ->where('delivery_id', (int) $targetDelivery->delivery_id)
+                ->update([
+                    'batch_id' => null,
+                    'rider_id' => null,
+                    'delivery_status' => 'pending_assignment',
+                    'pickup_seq' => null,
+                    'dropoff_seq' => null,
+                    'pickup_arrived_at' => null,
+                    'accepted_at' => null,
+                    'updated_at' => $nowStr,
+                ]);
+
+            $this->advanceToNextActiveStopOrSyncTerminal((int) $batch->batch_id, true);
+
+            $updatedBatch = DB::table('delivery_batches')
+                ->where('batch_id', (int) $batch->batch_id)
+                ->first(['route_version', 'current_stop_seq', 'batch_status']);
+
+            $elapsedSeconds = (int) $arrivedAt->diffInSeconds($currentNow);
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'rider_delayed_order_unbatched',
+                entityType: 'deliveries',
+                entityId: (int) $targetDelivery->delivery_id,
+                oldValues: [
+                    'batch_id' => (int) $batch->batch_id,
+                    'rider_id' => $riderId,
+                    'delivery_status' => 'accepted',
+                    'pickup_seq' => (int) $targetDelivery->pickup_seq,
+                    'dropoff_seq' => (int) $targetDelivery->dropoff_seq,
+                    'route_version' => (int) $batch->route_version,
+                ],
+                newValues: [
+                    'batch_id' => null,
+                    'rider_id' => null,
+                    'delivery_status' => 'pending_assignment',
+                    'elapsed_seconds' => $elapsedSeconds,
+                    'notes' => $notes,
+                    'remaining_batch_id' => (int) $batch->batch_id,
+                    'next_stop_seq' => $updatedBatch ? (int) $updatedBatch->current_stop_seq : null,
+                    'new_route_version' => $updatedBatch ? (int) $updatedBatch->route_version : null,
+                ],
+                reason: $notes,
+                request: $request,
+            );
+
+            $order = $orders->get($orderId);
+            if ($order) {
+                $handlerIds = $this->notificationService->resolveRestaurantOrderHandlerUserIds((int) $order->restaurant_id);
+                if ($handlerIds !== []) {
+                    $this->notificationService->notifyUsers(
+                        userIds: $handlerIds,
+                        workspace: 'restaurant',
+                        type: 'order_unbatched_delayed',
+                        title: "Order {$order->order_reference} unassigned due to pickup wait",
+                        body: "Rider waited over {$thresholdMinutes} minutes with another picked-up order on board. Order returned to dispatch.",
+                        relatedEntityType: 'order',
+                        relatedEntityId: $orderId,
+                    );
+                }
+            }
+
+            return [
+                'batch_id' => (int) $batch->batch_id,
+                'detached_order_id' => $orderId,
+                'detached_delivery_id' => (int) $targetDelivery->delivery_id,
+                'route_version' => $updatedBatch ? (int) $updatedBatch->route_version : ((int) $batch->route_version + 1),
+                'current_stop_seq' => $updatedBatch ? (int) $updatedBatch->current_stop_seq : $seq,
+            ];
+        }, 3);
+
+        return [
+            'detached_order_id' => $txOutcome['detached_order_id'],
+            'detached_delivery_id' => $txOutcome['detached_delivery_id'],
+            'route_version' => $txOutcome['route_version'],
+            'current_stop_seq' => $txOutcome['current_stop_seq'],
+            'route' => $this->routePlannerService->buildRouteForBatch($txOutcome['batch_id'], $riderId, $vehicleType),
+        ];
+    }
+
+    /**
      * Synchronize batch terminal state when its deliveries reach delivered, failed, or cancelled.
      * Must be called inside the same database transaction as the delivery/order terminal update.
      */
@@ -550,6 +807,7 @@ class RouteExecutionService
                 ->where('batch_id', $batchId)
                 ->update([
                     'batch_status' => 'completed',
+                    'dispatch_state' => 'closed',
                     'completed_at' => $batch->completed_at ?? $now,
                     'updated_at' => $now,
                 ]);
@@ -558,10 +816,158 @@ class RouteExecutionService
                 ->where('batch_id', $batchId)
                 ->update([
                     'batch_status' => 'cancelled',
+                    'dispatch_state' => 'closed',
                     'cancelled_at' => $batch->cancelled_at ?? $now,
                     'updated_at' => $now,
                 ]);
         }
+    }
+
+    /**
+     * Advance current_stop_seq and increment route_version when open deliveries remain,
+     * or close the batch when all deliveries are terminal.
+     * Must be called inside the same database transaction after acquiring delivery_batches lock.
+     */
+    public function advanceToNextActiveStopOrSyncTerminal(?int $batchId, bool $incrementRouteVersion = true): void
+    {
+        if ($batchId === null || $batchId <= 0) {
+            return;
+        }
+
+        $batch = DB::table('delivery_batches')
+            ->where('batch_id', $batchId)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $batch || in_array((string) $batch->batch_status, ['completed', 'cancelled', 'expired'], true)) {
+            return;
+        }
+
+        $nextStopSeq = $this->findNextActiveStopSeq($batchId);
+        if ($nextStopSeq === null) {
+            $this->syncBatchTerminalState($batchId);
+
+            return;
+        }
+
+        $updates = [
+            'current_stop_seq' => $nextStopSeq,
+            'updated_at' => now(),
+        ];
+        if ($incrementRouteVersion) {
+            $updates['route_version'] = (int) $batch->route_version + 1;
+        }
+
+        DB::table('delivery_batches')
+            ->where('batch_id', $batchId)
+            ->update($updates);
+    }
+
+    /**
+     * Reconcile an unaccepted or active batch after one of its orders is cancelled.
+     * Must be called inside the cancellation transaction after acquiring delivery_batches lock.
+     */
+    public function reconcileBatchAfterOrderCancellation(?int $batchId, int $cancelledOrderId = 0): void
+    {
+        if ($batchId === null || $batchId <= 0) {
+            return;
+        }
+
+        $batch = DB::table('delivery_batches')
+            ->where('batch_id', $batchId)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $batch || in_array((string) $batch->batch_status, ['completed', 'cancelled', 'expired'], true)) {
+            return;
+        }
+
+        $now = now();
+
+        // Case A: Unaccepted batch (offered / urgent_pool) -> close offer and detach unaffected ready siblings
+        if (
+            in_array((string) $batch->dispatch_state, ['offered', 'urgent_pool'], true)
+            || (string) $batch->batch_status === 'offered'
+        ) {
+            $deliveries = DB::table('deliveries')
+                ->where('batch_id', $batchId)
+                ->orderBy('delivery_id')
+                ->lockForUpdate()
+                ->get(['delivery_id', 'order_id', 'delivery_status']);
+
+            $detachIds = [];
+            foreach ($deliveries as $deliv) {
+                if (
+                    (int) $deliv->order_id !== $cancelledOrderId
+                    && in_array((string) $deliv->delivery_status, ['pending_assignment', 'offered'], true)
+                ) {
+                    $detachIds[] = (int) $deliv->delivery_id;
+                }
+            }
+
+            if ($detachIds !== []) {
+                DB::table('deliveries')
+                    ->whereIn('delivery_id', $detachIds)
+                    ->update([
+                        'batch_id' => null,
+                        'rider_id' => null,
+                        'delivery_status' => 'pending_assignment',
+                        'pickup_seq' => null,
+                        'dropoff_seq' => null,
+                        'pickup_arrived_at' => null,
+                        'accepted_at' => null,
+                        'updated_at' => $now,
+                    ]);
+            }
+
+            DB::table('delivery_batches')
+                ->where('batch_id', $batchId)
+                ->update([
+                    'batch_status' => 'cancelled',
+                    'dispatch_state' => 'closed',
+                    'rider_id' => null,
+                    'offer_expires_at' => null,
+                    'cancelled_at' => $batch->cancelled_at ?? $now,
+                    'updated_at' => $now,
+                ]);
+
+            DB::table('batch_offer_attempts')
+                ->where('batch_id', $batchId)
+                ->where('attempt_status', 'offered')
+                ->update([
+                    'attempt_status' => 'cancelled',
+                    'responded_at' => $now,
+                    'updated_at' => $now,
+                ]);
+
+            return;
+        }
+
+        // Case B: Accepted / in_progress / paused_emergency -> advance to next active stop or close batch
+        $this->advanceToNextActiveStopOrSyncTerminal($batchId, true);
+    }
+
+    public function findNextActiveStopSeq(int $batchId): ?int
+    {
+        $rows = DB::table('deliveries')
+            ->where('batch_id', $batchId)
+            ->whereIn('delivery_status', ['accepted', 'picked_up'])
+            ->get(['delivery_status', 'pickup_seq', 'dropoff_seq']);
+
+        $candidates = [];
+        foreach ($rows as $row) {
+            if ($row->delivery_status === 'accepted' && $row->pickup_seq !== null) {
+                $candidates[] = (int) $row->pickup_seq;
+            } elseif ($row->delivery_status === 'picked_up' && $row->dropoff_seq !== null) {
+                $candidates[] = (int) $row->dropoff_seq;
+            }
+        }
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        return min($candidates);
     }
 
     private function lockActiveBatchForRider(int $riderId): ?object

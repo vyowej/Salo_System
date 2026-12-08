@@ -600,6 +600,7 @@ class AdminOrderService
                     if ($actualBatchId !== $candidateBatchId) {
                         throw new BatchAssociationChangedException($actualBatchId);
                     }
+                    $assignedRiderId = ($delivery && $delivery->rider_id !== null) ? (int) $delivery->rider_id : null;
 
                     $currentStatus = (string) $order->order_status;
                     if ($currentStatus === 'cancelled' && (string) ($order->cancelled_by ?? '') === 'admin' && $cleanIdem !== null) {
@@ -647,7 +648,32 @@ class AdminOrderService
 
                     if ($actualBatchId !== null) {
                         app(\App\Features\Riders\Services\RouteExecutionService::class)
-                            ->syncBatchTerminalState($actualBatchId);
+                            ->reconcileBatchAfterOrderCancellation($actualBatchId, $orderId);
+                    }
+
+                    if ($assignedRiderId !== null) {
+                        $riderUserId = DB::table('riders')->where('rider_id', $assignedRiderId)->value('user_id');
+                        if ($riderUserId !== null) {
+                            $hasRemainingActive = $actualBatchId !== null
+                                && DB::table('deliveries')
+                                    ->where('batch_id', $actualBatchId)
+                                    ->whereIn('delivery_status', ['accepted', 'picked_up'])
+                                    ->exists();
+
+                            $this->notificationService->notifyUser(
+                                userId: (int) $riderUserId,
+                                workspace: 'rider',
+                                type: 'order_cancelled',
+                                title: $hasRemainingActive
+                                    ? "Order {$order->order_reference} removed from route"
+                                    : "Order {$order->order_reference} cancelled",
+                                body: $hasRemainingActive
+                                    ? "Order {$order->order_reference} was cancelled by admin. Do not deliver this order — continue to your remaining stops."
+                                    : "Order {$order->order_reference} was cancelled by admin. Do not deliver this order. Your current route is now closed.",
+                                relatedEntityType: 'order',
+                                relatedEntityId: $orderId,
+                            );
+                        }
                     }
 
                     // Cancel unpaid pending payments for this sub-order (if not shared or single-order)

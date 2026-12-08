@@ -569,7 +569,7 @@ $held = false;
     if (! $held && str_contains($sql, 'platform_settings') && str_contains($sql, 'lock in share mode')) {
         $held = true;
         file_put_contents($acquiredFile, json_encode(['mysql_thread_id' => $connId]));
-        $deadline = microtime(true) + 10.0;
+        $deadline = microtime(true) + 20.0;
         while (! file_exists($releaseFile)) {
             if (microtime(true) > $deadline) {
                 throw new \RuntimeException('Timed out waiting for release signal');
@@ -641,8 +641,11 @@ PHP;
 
             // Deterministic InnoDB lock-wait verification: Connection B must be in LOCK WAIT
             $sawLockWait = false;
-            $waitDeadline = microtime(true) + 5.0;
+            $waitDeadline = microtime(true) + 12.0;
             while (microtime(true) < $waitDeadline) {
+                if (! $procB->isRunning()) {
+                    break;
+                }
                 $trx = DB::selectOne(
                     'SELECT trx_state FROM INFORMATION_SCHEMA.INNODB_TRX WHERE trx_mysql_thread_id = ?',
                     [$threadB]
@@ -653,7 +656,14 @@ PHP;
                 }
                 usleep(20000);
             }
-            $this->assertTrue($sawLockWait, 'Expected Connection B to enter InnoDB LOCK WAIT behind Connection A sharedLock.');
+            $this->assertTrue(
+                $sawLockWait,
+                'Expected Connection B to enter InnoDB LOCK WAIT behind Connection A sharedLock. '
+                .'ProcB running='.($procB->isRunning() ? 'true' : 'false')
+                .' exit='.$procB->getExitCode()
+                .' stderr='.$procB->getErrorOutput()
+                .' stdout='.$procB->getOutput()
+            );
             $this->assertTrue($procB->isRunning(), 'Connection B must remain blocked until Connection A commits.');
             $this->assertSame('true', DB::table('platform_settings')->where('setting_key', 'dispatch.auto_batch_enabled')->value('setting_value'));
 

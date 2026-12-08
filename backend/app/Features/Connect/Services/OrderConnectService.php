@@ -828,7 +828,7 @@ class OrderConnectService
 
         if ($delivery && $delivery->batch_id !== null) {
             app(\App\Features\Riders\Services\RouteExecutionService::class)
-                ->syncBatchTerminalState((int) $delivery->batch_id);
+                ->reconcileBatchAfterOrderCancellation((int) $delivery->batch_id, $orderId);
         }
 
         DB::table('users')
@@ -873,12 +873,22 @@ class OrderConnectService
         if ($delivery && $delivery->rider_id !== null) {
             $riderUserId = DB::table('riders')->where('rider_id', $delivery->rider_id)->value('user_id');
             if ($riderUserId !== null) {
+                $hasRemainingActive = $delivery->batch_id !== null
+                    && DB::table('deliveries')
+                        ->where('batch_id', (int) $delivery->batch_id)
+                        ->whereIn('delivery_status', ['accepted', 'picked_up'])
+                        ->exists();
+
                 $this->notificationService->notifyUser(
                     userId: (int) $riderUserId,
                     workspace: 'rider',
                     type: 'order_cancelled_unreachable',
-                    title: "Order {$order->order_reference} cancelled",
-                    body: 'Customer was unreachable after maximum attempts. You are now available for new deliveries.',
+                    title: $hasRemainingActive
+                        ? "Order {$order->order_reference} removed from route"
+                        : "Order {$order->order_reference} cancelled",
+                    body: $hasRemainingActive
+                        ? 'Customer was unreachable after maximum attempts. Do not deliver this order — continue to your remaining stops.'
+                        : 'Customer was unreachable after maximum attempts. You are now available for new deliveries.',
                     relatedEntityType: 'order',
                     relatedEntityId: $orderId,
                 );

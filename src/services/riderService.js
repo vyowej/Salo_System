@@ -109,6 +109,18 @@ export const riderService = {
     return response?.data ?? null;
   },
 
+  async unbatchDelayed(seq, { orderId, expectedRouteVersion, notes = '' }) {
+    const payload = {
+      order_id: orderId,
+      expected_route_version: expectedRouteVersion,
+    };
+    if (notes && String(notes).trim()) {
+      payload.notes = String(notes).trim();
+    }
+    const response = await apiClient.post(`/rider/route/stops/${encodeURIComponent(seq)}/unbatch-delayed`, payload);
+    return response?.data ?? null;
+  },
+
   async getOrder(orderId) {
     const response = await apiClient.get(`/rider/orders/${encodeURIComponent(orderId)}`);
     return response?.data?.order ?? null;

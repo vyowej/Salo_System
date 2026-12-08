@@ -38,10 +38,31 @@ export function extractRouteErrorMessage(err, fallback = 'Action failed. Please 
   return err?.message || fallback;
 }
 
+export function isUnbatchEligible(stop, route, nowMs = Date.now()) {
+  if (!route || !stop || !route.has_picked_up_order) {
+    return false;
+  }
+  if (stop.stop_type !== 'PICKUP') {
+    return false;
+  }
+  if (Number(stop.seq) !== Number(route.current_stop_seq)) {
+    return false;
+  }
+  if (!stop.unbatch_eligible_at) {
+    return false;
+  }
+  const eligibleMs = Date.parse(stop.unbatch_eligible_at);
+  if (Number.isNaN(eligibleMs)) {
+    return false;
+  }
+
+  return nowMs > eligibleMs;
+}
+
 export function deriveRouteStops(route) {
-  const stops = Array.isArray(route?.stops) ? route.stops : [];
-  const pickupStop = stops.find((s) => Number(s.seq) === 1 || s.stop_type === 'PICKUP') ?? null;
-  const dropoffStop = stops.find((s) => Number(s.seq) === 2 || s.stop_type === 'DROPOFF') ?? null;
+  const stops = Array.isArray(route?.stops)
+    ? [...route.stops].sort((a, b) => Number(a.seq) - Number(b.seq))
+    : [];
 
   const currentStopSeq = route?.current_stop_seq !== undefined && route?.current_stop_seq !== null
     ? Number(route.current_stop_seq)
@@ -49,10 +70,26 @@ export function deriveRouteStops(route) {
   const routeVersion = route?.route_version !== undefined && route?.route_version !== null
     ? Number(route.route_version)
     : null;
+  const totalStops = route?.total_stops !== undefined && route?.total_stops !== null
+    ? Number(route.total_stops)
+    : stops.length;
 
-  const currentStop = stops.find((s) => Number(s.seq) === currentStopSeq) ?? null;
-  const isPickupPhase = Boolean(route && currentStopSeq === 1 && pickupStop?.stop_status !== 'completed');
-  const isDropoffPhase = Boolean(route && currentStopSeq === 2);
+  const currentStopIndex = currentStopSeq !== null
+    ? stops.findIndex((s) => Number(s.seq) === currentStopSeq)
+    : -1;
+  const currentStop = currentStopIndex >= 0 ? stops[currentStopIndex] : null;
+  const activeStopIndex = currentStopIndex >= 0 ? currentStopIndex + 1 : null;
+
+  const pickupStop = currentStop?.stop_type === 'PICKUP'
+    ? currentStop
+    : (stops.find((s) => s.stop_type === 'PICKUP') ?? null);
+  const dropoffStop = currentStop?.stop_type === 'DROPOFF'
+    ? currentStop
+    : (stops.find((s) => s.stop_type === 'DROPOFF') ?? null);
+
+  const isTerminalStop = (stop) => ['completed', 'cancelled', 'failed'].includes(stop?.stop_status);
+  const isPickupPhase = Boolean(route && currentStop?.stop_type === 'PICKUP' && !isTerminalStop(currentStop));
+  const isDropoffPhase = Boolean(route && currentStop?.stop_type === 'DROPOFF' && !isTerminalStop(currentStop));
 
   const isPickupArrived = pickupStop?.stop_status === 'arrived' || Boolean(pickupStop?.arrived_at);
   const isPickupCompleted = pickupStop?.stop_status === 'completed' || Boolean(pickupStop?.completed_at);
@@ -65,18 +102,24 @@ export function deriveRouteStops(route) {
   const isCustomerReached = dropoffOrderStatus === 'customer_reached';
 
   return {
+    stops,
+    totalStops,
+    activeStopIndex,
     pickupStop,
     dropoffStop,
     currentStop,
     currentStopSeq,
     routeVersion,
+    hasPickedUpOrder: Boolean(route?.has_picked_up_order),
     isPickupPhase,
     isDropoffPhase,
     isPickupArrived,
     isPickupCompleted,
     isDropoffArrived,
     isCustomerReached,
-    isDestinationApproximate: Boolean(dropoffStop?.destination_pin_is_approximate),
+    isDestinationApproximate: Boolean(
+      (currentStop ?? dropoffStop)?.destination_pin_is_approximate
+    ),
     isOriginGpsStale: Boolean(route?.origin_gps_stale),
   };
 }

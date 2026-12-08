@@ -49,6 +49,7 @@ export default function RiderMapPage() {
   const arrivedTriggeredRef = useRef(null);
   const prevConnectionStatusRef = useRef('disconnected');
   const requestSeqRef = useRef(0);
+  const skipNextRiderUpdatedRef = useRef(false);
 
   const isDevSimulationEnabled = Boolean(import.meta.env?.DEV);
   const rawSimulation = useDeliverySimulation({
@@ -148,8 +149,15 @@ export default function RiderMapPage() {
 
   useEffect(() => {
     loadDelivery();
-    window.addEventListener('salo:riderUpdated', loadDelivery);
-    return () => window.removeEventListener('salo:riderUpdated', loadDelivery);
+    const handleRiderUpdated = () => {
+      if (skipNextRiderUpdatedRef.current) {
+        skipNextRiderUpdatedRef.current = false;
+        return;
+      }
+      loadDelivery({ silent: true });
+    };
+    window.addEventListener('salo:riderUpdated', handleRiderUpdated);
+    return () => window.removeEventListener('salo:riderUpdated', handleRiderUpdated);
   }, [loadDelivery]);
 
   // Auto-mark arrived when the route simulation reaches the drop-off
@@ -432,11 +440,12 @@ export default function RiderMapPage() {
 
   const handleArrivePickup = async () => {
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
+    const targetSeq = deriveRouteStops(route).currentStop?.seq ?? 1;
     if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
     setConnectBusy(true);
     setConnectError('');
     try {
-      const res = await riderService.arriveAtStop(1, activeVersion);
+      const res = await riderService.arriveAtStop(targetSeq, activeVersion);
       if (res?.route) setRoute(res.route);
       setConnectToast('Arrival at restaurant confirmed. Enter the 4-digit pickup code.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
@@ -454,6 +463,8 @@ export default function RiderMapPage() {
   const handleVerifyPickup = async (e) => {
     e.preventDefault();
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
+    const currentRouteStop = deriveRouteStops(route).currentStop;
+    const targetSeq = currentRouteStop?.seq ?? 1;
     if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed) return;
     if (!isFourDigitCode(pickupCode)) {
       setConnectError('Enter the 4-digit numeric pickup code.');
@@ -462,8 +473,8 @@ export default function RiderMapPage() {
     setConnectBusy(true);
     setConnectError('');
     try {
-      const res = await riderService.verifyPickup(1, {
-        orderId: delivery.order_id,
+      const res = await riderService.verifyPickup(targetSeq, {
+        orderId: currentRouteStop?.order_id ?? delivery.order_id,
         pickupCode,
         expectedRouteVersion: activeVersion,
       });
@@ -526,17 +537,18 @@ export default function RiderMapPage() {
     try {
       const collected = delivery.requires_cod_collection ? delivery.amount_to_collect : null;
       const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
-      const updated = await riderService.markDelivered(delivery.order_id, collected, {
+      await riderService.markDelivered(delivery.order_id, collected, {
         proofPhoto: photoFile,
         recipientName: delivery.customer_name || undefined,
         expectedRouteVersion: activeVersion,
       });
-      setDelivery(updated);
-      setRoute(null);
       setProofPhoto(null);
       setProofPreviewUrl('');
       setProofCapturedAt('');
+      setCodConfirmed(false);
+      await loadDelivery({ silent: true });
       setConnectToast('Delivery completed with live photo proof!');
+      skipNextRiderUpdatedRef.current = true;
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
@@ -894,6 +906,11 @@ export default function RiderMapPage() {
                 )}
 
                 <div className="rider-map-actions">
+                  {deriveRouteStops(route).totalStops > 2 && (
+                    <div style={{ width: '100%', fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', marginBottom: 4 }}>
+                      Multi-stop route: Step {deriveRouteStops(route).activeStopIndex ?? 1} of {deriveRouteStops(route).totalStops} (Stop #{deriveRouteStops(route).currentStopSeq ?? 1})
+                    </div>
+                  )}
                   {delivery.delivery_status === 'accepted' && !deriveRouteStops(route).isPickupArrived && (
                     <Button
                       variant="primary"

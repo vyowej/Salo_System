@@ -35,10 +35,19 @@ class RiderRouteController extends Controller
         ]);
 
         $result = $this->routeExecutionService->arriveAtStop($request->user(), $seq, $validated, $request);
+        $stops = $result['route']['stops'] ?? [];
+        $matchedStop = null;
+        foreach ($stops as $stop) {
+            if ((int) ($stop['seq'] ?? 0) === $seq) {
+                $matchedStop = $stop;
+                break;
+            }
+        }
+        $isPickup = ($matchedStop['stop_type'] ?? ($seq === 1 ? 'PICKUP' : 'DROPOFF')) === 'PICKUP';
 
         return ApiResponse::success(
             data: $result,
-            message: $seq === 1 ? 'Marked as arrived at pickup.' : 'Marked as arrived at drop-off.',
+            message: $isPickup ? 'Marked as arrived at pickup.' : 'Marked as arrived at drop-off.',
         );
     }
 
@@ -70,6 +79,22 @@ class RiderRouteController extends Controller
         return ApiResponse::success(
             data: $result,
             message: 'Delivery PIN verified and customer marked as reached.',
+        );
+    }
+
+    public function unbatchDelayed(Request $request, int $seq): JsonResponse
+    {
+        $validated = $request->validate([
+            'order_id' => ['required', 'integer', 'min:1'],
+            'expected_route_version' => ['required', 'integer', 'min:1'],
+            'notes' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ]);
+
+        $result = $this->routeExecutionService->unbatchDelayedOrder($request->user(), $seq, $validated, $request);
+
+        return ApiResponse::success(
+            data: $result,
+            message: 'Delayed order detached and returned to dispatch.',
         );
     }
 }

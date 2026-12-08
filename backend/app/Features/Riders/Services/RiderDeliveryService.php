@@ -269,6 +269,7 @@ class RiderDeliveryService
 
         $row = $this->baseAssignedDeliveryQuery((int) $rider->rider_id)
             ->whereIn('d.delivery_status', ['accepted', 'picked_up'])
+            ->orderByRaw('CASE WHEN dbatch.current_stop_seq IS NOT NULL AND (d.pickup_seq = dbatch.current_stop_seq OR d.dropoff_seq = dbatch.current_stop_seq) THEN 0 ELSE 1 END ASC')
             ->orderByDesc('d.accepted_at')
             ->first();
 
@@ -879,6 +880,11 @@ class RiderDeliveryService
                     if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
                         throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
                     }
+                    if ($delivery->dropoff_seq === null || (int) $activeBatch->current_stop_seq !== (int) $delivery->dropoff_seq) {
+                        throw new ConflictHttpException(
+                            "Cannot mark delivered for order {$orderId} while current_stop_seq is {$activeBatch->current_stop_seq}."
+                        );
+                    }
                 }
 
                 if ($delivery->delivery_status !== 'picked_up' || $order->order_status !== 'customer_reached') {
@@ -976,7 +982,7 @@ class RiderDeliveryService
                     ]);
 
                 ($this->routeExecutionService ?? app(RouteExecutionService::class))
-                    ->syncBatchTerminalState($delivery->batch_id ? (int) $delivery->batch_id : null);
+                    ->advanceToNextActiveStopOrSyncTerminal($delivery->batch_id ? (int) $delivery->batch_id : null, true);
 
                 $this->ownerInventoryService->deductStockForOrderIfConfigured($orderId, (int) $user->user_id);
 
@@ -1079,6 +1085,14 @@ class RiderDeliveryService
                 if ((int) $activeBatch->route_version !== $expectedRouteVersion) {
                     throw new RouteVersionChangedException($expectedRouteVersion, (int) $activeBatch->route_version);
                 }
+                if (
+                    (int) $activeBatch->current_stop_seq !== (int) ($delivery->pickup_seq ?? 0)
+                    && (int) $activeBatch->current_stop_seq !== (int) ($delivery->dropoff_seq ?? 0)
+                ) {
+                    throw new ConflictHttpException(
+                        "Cannot mark failed for order {$orderId} while current_stop_seq is {$activeBatch->current_stop_seq}."
+                    );
+                }
             }
 
             if (! in_array($delivery->delivery_status, ['accepted', 'picked_up'], true)
@@ -1115,7 +1129,7 @@ class RiderDeliveryService
                 ]);
 
             ($this->routeExecutionService ?? app(RouteExecutionService::class))
-                ->syncBatchTerminalState($delivery->batch_id ? (int) $delivery->batch_id : null);
+                ->advanceToNextActiveStopOrSyncTerminal($delivery->batch_id ? (int) $delivery->batch_id : null, true);
 
             $this->auditLogService->record(
                 actorUserId: (int) $user->user_id,
@@ -1468,7 +1482,14 @@ class RiderDeliveryService
                 'batch_id' => (int) $row->batch_id,
                 'batch_status' => $row->batch_status ?? null,
                 'current_stop_seq' => $row->current_stop_seq !== null ? (int) $row->current_stop_seq : 1,
-                'total_stops' => 2,
+                'total_stops' => max(
+                    2,
+                    (int) DB::table('deliveries')
+                        ->where('batch_id', (int) $row->batch_id)
+                        ->whereNotNull('pickup_seq')
+                        ->whereNotNull('dropoff_seq')
+                        ->count() * 2
+                ),
                 'route_version' => $row->route_version !== null ? (int) $row->route_version : 1,
             ] : null,
         ];
