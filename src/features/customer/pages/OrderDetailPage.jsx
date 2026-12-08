@@ -34,6 +34,10 @@ import {
   formatRefundStatusLabel,
   normalizeOrderStatusKey,
 } from '../utils/orderTimeline';
+import {
+  buildCustomerSafeMapInput,
+  buildCustomerTrackingSummary,
+} from '../utils/trackingDisplay';
 import './CustomerRecords.css';
 
 function isUpcomingOrder(order) {
@@ -67,26 +71,23 @@ export default function OrderDetailPage() {
     distanceMeters: routeSummary?.distanceMeters,
   });
 
+  const trackingSummary = useMemo(
+    () => buildCustomerTrackingSummary(tracking),
+    [tracking],
+  );
+
   const customerMapState = useMemo(() => {
     if (!tracking) return null;
     const simulatedPos =
       simulation.isSimulating || simulation.hasCompletedSimulation
         ? simulation.simulatedPosition
         : null;
+    const safeInput = buildCustomerSafeMapInput(tracking, simulatedPos);
+    if (!safeInput) return null;
     return buildRiderMapState({
-      delivery: {
-        restaurant_name: tracking.pickup?.restaurant_name,
-        pickup_address_text: tracking.pickup?.address,
-        pickup_latitude: tracking.pickup?.latitude,
-        pickup_longitude: tracking.pickup?.longitude,
-        customer_name: tracking.dropoff?.recipient_name || 'Your Location',
-        dropoff_address_text: tracking.dropoff?.address,
-        dropoff_latitude: tracking.dropoff?.latitude,
-        dropoff_longitude: tracking.dropoff?.longitude,
-        delivery_status: tracking.delivery?.status,
-      },
-      riderLocation: tracking.rider_location,
-      simulatedPosition: simulatedPos,
+      delivery: safeInput.delivery,
+      riderLocation: safeInput.riderLocation,
+      simulatedPosition: safeInput.simulatedPosition,
     });
   }, [
     tracking,
@@ -297,6 +298,25 @@ export default function OrderDetailPage() {
       if (!fresh || !guard.shouldApply(reqSeq, orderId)) return;
       const mapped = mapBackendOrder(fresh);
       setOrder((prev) => guard.resolveOrderUpdate(prev, mapped));
+
+      const firstSub = mapped.subOrders?.[0];
+      const fulfillmentKey = String(firstSub?.fulfillment || mapped.fulfillment || '').toLowerCase();
+      const statusKey = normalizeOrderStatusKey(firstSub?.status || mapped.overallStatus);
+      const isTrackable =
+        fulfillmentKey === 'delivery' &&
+        !['pending', 'cancelled', 'rejected', 'failed'].includes(statusKey);
+
+      if (isTrackable) {
+        try {
+          const freshTracking = await customerService.getCustomerOrderTracking(orderId);
+          if (guard.shouldApply(reqSeq, orderId)) {
+            setTracking(freshTracking ?? null);
+            setTrackingError('');
+          }
+        } catch {
+          // ignore transient tracking refresh failures
+        }
+      }
     } catch {
       // ignore transient refresh failures
     }
@@ -1350,26 +1370,28 @@ export default function OrderDetailPage() {
                         ? 'Loading...'
                         : trackingError
                           ? 'Unavailable'
-                          : tracking?.rider_location
-                            ? (tracking.rider_location.is_stale ? 'Last known GPS' : 'Live GPS active')
-                            : 'Waiting for GPS'}
+                          : trackingSummary.statusBadge}
                     </em>
                   </div>
                   {trackingLoading ? (
                     <small>Fetching latest delivery tracking...</small>
                   ) : trackingError ? (
                     <small role="alert">{trackingError}</small>
-                  ) : tracking?.rider_location ? (
-                    <small>
-                      GPS: {tracking.rider_location.latitude.toFixed(5)}, {tracking.rider_location.longitude.toFixed(5)} · Updated {formatDateTimeManila(tracking.rider_location.recorded_at)}
-                      {tracking.rider_location.is_stale ? ' (signal may be delayed)' : ''}
-                    </small>
                   ) : (
-                    <small>
-                      {tracking?.delivery
-                        ? 'Rider GPS coordinates will appear here once the rider starts sharing live location.'
-                        : 'No delivery rider has been assigned yet.'}
-                    </small>
+                    <>
+                      <small>{trackingSummary.etaNotice}</small>
+                      {trackingSummary.stopsAheadLabel && (
+                        <small>{trackingSummary.stopsAheadLabel}</small>
+                      )}
+                      {trackingSummary.hasExactLocation && tracking?.rider_location ? (
+                        <small>
+                          GPS: {tracking.rider_location.latitude.toFixed(5)}, {tracking.rider_location.longitude.toFixed(5)} · Updated {formatDateTimeManila(tracking.rider_location.recorded_at)}
+                          {tracking.rider_location.is_stale ? ' (signal may be delayed)' : ''}
+                        </small>
+                      ) : (
+                        <small>{trackingSummary.gpsNotice}</small>
+                      )}
+                    </>
                   )}
                 </div>
               </>
@@ -1462,7 +1484,7 @@ export default function OrderDetailPage() {
                 markers={customerMapState.markers}
                 route={customerMapState.route}
                 onRouteCalculated={setRouteSummary}
-                showCoordsChip={Boolean(customerMapState.riderMarker)}
+                showCoordsChip={Boolean(customerMapState.riderMarker) && !trackingSummary.isMasked}
                 floatingNotice={
                   simulation.hasCompletedSimulation
                     ? 'Rider arrived in simulation — photo proof is required to mark Delivered.'

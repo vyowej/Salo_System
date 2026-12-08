@@ -3,6 +3,13 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createServer } from 'vite';
+import {
+  buildCustomerSafeMapInput,
+  buildCustomerTrackingSummary,
+  formatEtaLocalTime,
+  formatStopsAheadLabel,
+} from '../features/customer/utils/trackingDisplay.js';
+import { buildRiderMapState } from '../features/rider/utils/riderMapData.js';
 
 const ROOT_DIR = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -103,4 +110,101 @@ test('OrderDetailPage integrates getCustomerOrderTracking with loading, empty, a
   assert.match(source, /trackingLoading/);
   assert.match(source, /trackingError/);
   assert.match(source, /tracking\?\.rider_location/);
+  assert.match(source, /buildCustomerTrackingSummary/);
+  assert.match(source, /buildCustomerSafeMapInput/);
+  assert.match(source, /!trackingSummary\.isMasked/);
+});
+
+test('R5 6C-1: ETA display formats valid timestamps and avoids fabricating null ETAs', () => {
+  const formatted = formatEtaLocalTime('2026-12-08T19:45:00+08:00', 'en-US');
+  assert.ok(formatted && formatted.length > 0);
+
+  const withEta = buildCustomerTrackingSummary({
+    batch_status: 'in_progress',
+    eta_at: '2026-12-08T19:45:00+08:00',
+    stops_ahead_count: 1,
+    rider_location_masked: false,
+    delivery: { delivery_id: 10, status: 'picked_up' },
+    rider_location: { latitude: 8.48, longitude: 124.64, is_stale: false },
+  }, 'en-US');
+  assert.match(withEta.etaNotice, /^Estimated arrival: ~/);
+
+  const nullEta = buildCustomerTrackingSummary({
+    batch_status: 'in_progress',
+    eta_at: null,
+    stops_ahead_count: 0,
+    rider_location_masked: false,
+    delivery: { delivery_id: 10, status: 'picked_up' },
+    rider_location: null,
+  });
+  assert.equal(nullEta.etaFormatted, null);
+  assert.equal(nullEta.etaNotice, 'Estimated arrival will appear once live GPS updates.');
+});
+
+test('R5 6C-1: stops-ahead wording covers singular, plural, zero, and unassigned batch', () => {
+  assert.equal(formatStopsAheadLabel({ batch_status: 'in_progress', stops_ahead_count: 1 }), '1 stop before yours');
+  assert.equal(formatStopsAheadLabel({ batch_status: 'accepted', stops_ahead_count: 2 }), '2 stops before yours');
+  assert.equal(formatStopsAheadLabel({ batch_status: 'in_progress', stops_ahead_count: 0 }), 'Your delivery is next');
+  assert.equal(formatStopsAheadLabel({ batch_status: null, stops_ahead_count: 0 }), null);
+});
+
+test('R5 6C-1: emergency pause suppresses ETA and shows calm pause notice', () => {
+  const paused = buildCustomerTrackingSummary({
+    batch_status: 'paused_emergency',
+    eta_at: '2026-12-08T19:45:00+08:00',
+    stops_ahead_count: 1,
+    rider_location_masked: true,
+    delivery: { delivery_id: 10, status: 'picked_up' },
+    rider_location: null,
+  });
+
+  assert.equal(paused.isPausedEmergency, true);
+  assert.equal(paused.etaFormatted, null);
+  assert.equal(paused.statusBadge, 'Route paused');
+  assert.match(paused.etaNotice, /temporarily paused/i);
+  assert.equal(paused.stopsAheadLabel, null);
+});
+
+test('R5 6C-1: masked and null GPS hide rider marker and coordinate chip, while unmasked preserves marker', () => {
+  const basePayload = {
+    pickup: { restaurant_name: 'Casa Salo', address: 'Main St', latitude: 8.481, longitude: 124.636 },
+    dropoff: { recipient_name: 'Juan', address: 'Side St', latitude: 8.49, longitude: 124.645 },
+    delivery: { delivery_id: 10, status: 'picked_up' },
+    batch_status: 'in_progress',
+    stops_ahead_count: 1,
+  };
+
+  // Masked even if stale coords were somehow present
+  const maskedInput = buildCustomerSafeMapInput({
+    ...basePayload,
+    rider_location_masked: true,
+    rider_location: { latitude: 8.485, longitude: 124.64, is_stale: false },
+  }, { lat: 8.485, lng: 124.64 });
+  assert.equal(maskedInput.riderLocation, null);
+  assert.equal(maskedInput.simulatedPosition, null);
+  assert.equal(maskedInput.showCoordsChip, false);
+  const maskedMap = buildRiderMapState(maskedInput);
+  assert.equal(maskedMap.riderMarker, null);
+
+  // Null GPS clears marker and chip
+  const nullInput = buildCustomerSafeMapInput({
+    ...basePayload,
+    rider_location_masked: false,
+    rider_location: null,
+  });
+  assert.equal(nullInput.riderLocation, null);
+  assert.equal(nullInput.showCoordsChip, false);
+  assert.equal(buildRiderMapState(nullInput).riderMarker, null);
+
+  // Unmasked valid GPS preserves marker and chip
+  const unmaskedInput = buildCustomerSafeMapInput({
+    ...basePayload,
+    rider_location_masked: false,
+    stops_ahead_count: 0,
+    rider_location: { latitude: 8.485, longitude: 124.64, is_stale: false },
+  });
+  assert.equal(unmaskedInput.showCoordsChip, true);
+  const unmaskedMap = buildRiderMapState(unmaskedInput);
+  assert.equal(unmaskedMap.riderMarker.lat, 8.485);
+  assert.equal(unmaskedMap.riderMarker.lng, 124.64);
 });
