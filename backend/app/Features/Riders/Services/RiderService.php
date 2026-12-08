@@ -161,7 +161,8 @@ class RiderService
         $now = CarbonImmutable::now();
 
         if ($status !== 'online') {
-            $nextState = DB::transaction(function () use ($rider, $status, $now): array {
+            $releasedOfferedBatchId = null;
+            $nextState = DB::transaction(function () use ($rider, $status, $now, &$releasedOfferedBatchId): array {
                 // Serialize offline transition with rider assignment via riders row lock.
                 DB::table('riders')
                     ->where('rider_id', $rider->rider_id)
@@ -170,7 +171,7 @@ class RiderService
 
                 $hasActiveBatch = DB::table('delivery_batches')
                     ->where('rider_id', $rider->rider_id)
-                    ->whereIn('batch_status', ['offered', 'accepted', 'in_progress', 'paused_emergency'])
+                    ->whereIn('batch_status', ['accepted', 'in_progress', 'paused_emergency'])
                     ->exists();
 
                 $hasActiveDelivery = DB::table('deliveries')
@@ -180,6 +181,47 @@ class RiderService
 
                 if ($hasActiveBatch || $hasActiveDelivery) {
                     throw new ConflictHttpException('Cannot go offline while handling an unfinished delivery.');
+                }
+
+                // Release any pending offered batch cleanly before going offline (Tx 2 escalates after commit).
+                $offeredBatch = DB::table('delivery_batches')
+                    ->where('rider_id', $rider->rider_id)
+                    ->where('batch_status', 'offered')
+                    ->where('dispatch_state', 'offered')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($offeredBatch) {
+                    $releasedOfferedBatchId = (int) $offeredBatch->batch_id;
+                    $nowStr = $now->toDateTimeString();
+
+                    DB::table('batch_offer_attempts')
+                        ->where('batch_id', $releasedOfferedBatchId)
+                        ->where('dispatch_round', (int) $offeredBatch->dispatch_round)
+                        ->where('rider_id', (int) $rider->rider_id)
+                        ->where('attempt_status', 'offered')
+                        ->update([
+                            'attempt_status' => 'expired',
+                            'responded_at' => $nowStr,
+                            'updated_at' => $nowStr,
+                        ]);
+
+                    DB::table('delivery_batches')
+                        ->where('batch_id', $releasedOfferedBatchId)
+                        ->update([
+                            'rider_id' => null,
+                            'dispatch_state' => 'building',
+                            'offer_expires_at' => null,
+                            'updated_at' => $nowStr,
+                        ]);
+
+                    DB::table('deliveries')
+                        ->where('batch_id', $releasedOfferedBatchId)
+                        ->whereNotIn('delivery_status', ['cancelled', 'failed', 'delivered'])
+                        ->update([
+                            'delivery_status' => 'pending_assignment',
+                            'updated_at' => $nowStr,
+                        ]);
                 }
 
                 $offlineState = [
@@ -196,6 +238,10 @@ class RiderService
 
                 return $offlineState;
             });
+
+            if ($releasedOfferedBatchId !== null) {
+                app(DispatchOfferService::class)->escalateReleasedBatch($releasedOfferedBatchId, $now, $request);
+            }
         } elseif ($status === 'online') {
             $riderOps = ($this->platformSettingsService ?? app(PlatformSettingsService::class))->getRiderOperationsSettings();
             if ((bool) $riderOps['enforce_rider_schedule'] && ! $this->isRiderOnApprovedSchedule($rider, $now)) {
@@ -219,6 +265,11 @@ class RiderService
             ];
 
             Cache::put($this->availabilityKey((int) $rider->rider_id), $nextState, $expiresAt);
+
+            $dispatchOfferService = app(DispatchOfferService::class);
+            if ($dispatchOfferService->isAutoBatchEnabled()) {
+                $dispatchOfferService->dispatchPendingBatches((int) $city->city_id, $now);
+            }
         }
 
         $this->auditLogService->record(
@@ -365,7 +416,7 @@ class RiderService
     /**
      * @return array<string, mixed>
      */
-    private function getAvailabilityState(int $riderId): array
+    public function getAvailabilityState(int $riderId): array
     {
         $cached = Cache::get($this->availabilityKey($riderId));
 

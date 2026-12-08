@@ -189,7 +189,10 @@ class BatchBuilderService
                 $sub->select(DB::raw(1))
                     ->from('deliveries as d')
                     ->whereColumn('d.order_id', 'o.order_id')
-                    ->whereNotNull('d.active_order_key');
+                    ->where(function ($busy): void {
+                        $busy->whereNotNull('d.batch_id')
+                            ->orWhereIn('d.delivery_status', ['accepted', 'picked_up', 'in_transit', 'delivered']);
+                    });
             });
 
         if ($zoneCityId !== null) {
@@ -344,16 +347,19 @@ class BatchBuilderService
                     }
                 }
 
-                // 2. Lock any existing deliveries for these orders and reject if any active_order_key exists
-                $activeDeliveries = DB::table('deliveries')
+                // 2. Lock any existing active deliveries for these orders; allow reusing unbatched pending_assignment rows
+                $existingActive = DB::table('deliveries')
                     ->whereIn('order_id', $orderIds)
                     ->whereNotNull('active_order_key')
                     ->orderBy('delivery_id')
                     ->lockForUpdate()
-                    ->get(['delivery_id', 'order_id']);
+                    ->get(['delivery_id', 'order_id', 'batch_id', 'delivery_status'])
+                    ->keyBy('order_id');
 
-                if ($activeDeliveries->isNotEmpty()) {
-                    return null;
+                foreach ($existingActive as $activeRow) {
+                    if ($activeRow->batch_id !== null || $activeRow->delivery_status !== 'pending_assignment') {
+                        return null;
+                    }
                 }
 
                 $now = now();
@@ -375,17 +381,32 @@ class BatchBuilderService
                         throw new \RuntimeException("Missing planned stop sequence for order {$orderId}.");
                     }
 
-                    DB::table('deliveries')->insert([
-                        'order_id' => $orderId,
-                        'batch_id' => $batchId,
-                        'rider_id' => null,
-                        'delivery_status' => 'pending_assignment',
-                        'pickup_seq' => (int) $seq['pickup_seq'],
-                        'dropoff_seq' => (int) $seq['dropoff_seq'],
-                        'assigned_at' => null,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ]);
+                    $reusable = $existingActive->get($orderId);
+                    if ($reusable !== null) {
+                        DB::table('deliveries')
+                            ->where('delivery_id', (int) $reusable->delivery_id)
+                            ->update([
+                                'batch_id' => $batchId,
+                                'rider_id' => null,
+                                'delivery_status' => 'pending_assignment',
+                                'pickup_seq' => (int) $seq['pickup_seq'],
+                                'dropoff_seq' => (int) $seq['dropoff_seq'],
+                                'pickup_arrived_at' => null,
+                                'updated_at' => $now,
+                            ]);
+                    } else {
+                        DB::table('deliveries')->insert([
+                            'order_id' => $orderId,
+                            'batch_id' => $batchId,
+                            'rider_id' => null,
+                            'delivery_status' => 'pending_assignment',
+                            'pickup_seq' => (int) $seq['pickup_seq'],
+                            'dropoff_seq' => (int) $seq['dropoff_seq'],
+                            'assigned_at' => null,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    }
                 }
 
                 return [

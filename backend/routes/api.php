@@ -62,6 +62,7 @@ use App\Features\Reviews\Controllers\OwnerReviewController;
 use App\Features\Reviews\Controllers\PublicReviewController;
 use App\Features\Reviews\Controllers\RiderReviewController;
 use App\Features\Riders\Controllers\RiderApplicationController;
+use App\Features\Riders\Controllers\RiderBatchController;
 use App\Features\Riders\Controllers\RiderChangeRequestController;
 use App\Features\Riders\Controllers\RiderController;
 use App\Features\Riders\Controllers\RiderDeliveryController;
@@ -181,6 +182,10 @@ Route::prefix('rider')->middleware('auth')->group(function (): void {
         Route::post('/change-requests', [RiderChangeRequestController::class, 'store']);
         Route::delete('/change-requests/{id}', [RiderChangeRequestController::class, 'destroy'])->whereNumber('id');
         Route::get('/change-requests/{id}/documents/{index}', [RiderChangeRequestController::class, 'document'])->whereNumber(['id', 'index']);
+
+        Route::get('/batches/offer', [RiderBatchController::class, 'offer']);
+        Route::post('/batches/{batchId}/accept', [RiderBatchController::class, 'accept'])->whereNumber('batchId')->middleware('throttle:30,1');
+        Route::post('/batches/{batchId}/decline', [RiderBatchController::class, 'decline'])->whereNumber('batchId')->middleware('throttle:60,1');
 
         Route::get('/route/current', [RiderRouteController::class, 'current']);
         Route::post('/route/stops/{seq}/arrive', [RiderRouteController::class, 'arrive'])->whereNumber('seq');

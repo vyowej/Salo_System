@@ -10,6 +10,7 @@ use App\Features\Orders\Services\DeliveryFeeCalculator;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Restaurants\Services\OwnerInventoryService;
 use App\Features\Reviews\Services\PlatformSettingsService;
+use App\Features\Riders\Exceptions\DispatchConflictException;
 use App\Features\Riders\Exceptions\RouteVersionChangedException;
 use App\Models\User;
 use App\Support\AuditLogService;
@@ -64,15 +65,49 @@ class RiderDeliveryService
 
         $this->riderService->refreshOnlineTtlIfOnline($riderId);
 
-        if ($this->hasUnfinishedDelivery($riderId)) {
+        $guardRow = DB::selectOne(
+            "SELECT
+                (EXISTS (SELECT 1 FROM delivery_batches WHERE rider_id = ? AND batch_status IN ('offered','accepted','in_progress','paused_emergency'))
+                 OR EXISTS (SELECT 1 FROM deliveries WHERE rider_id = ? AND delivery_status IN ('accepted','picked_up','in_transit'))) AS has_unfinished,
+                (SELECT setting_value FROM platform_settings WHERE setting_key = 'dispatch.auto_batch_enabled' LIMIT 1) AS auto_batch_raw",
+            [$riderId, $riderId]
+        );
+
+        if ((bool) ($guardRow->has_unfinished ?? false)) {
             abort(403, 'Forbidden: finish your current delivery before viewing new deliveries.');
+        }
+
+        $autoBatchEnabled = $guardRow->auto_batch_raw !== null
+            ? in_array(strtolower(trim((string) $guardRow->auto_batch_raw)), ['1', 'true', 'yes', 'on'], true)
+            : (bool) config('salo.dispatch.auto_batch_enabled', false);
+
+        if ($autoBatchEnabled) {
+            $dispatchOfferService = app(DispatchOfferService::class);
+            $dispatchOfferService->expireOverdueOffers($riderId);
+            if ((bool) config('salo.dispatch.allow_urgent_pool_fallback', true)) {
+                return $dispatchOfferService->listUrgentPoolBatches($user);
+            }
+
+            return [
+                'mode' => 'auto_batch',
+                'items' => [],
+                'meta' => [
+                    'current_page' => 1,
+                    'last_page' => 1,
+                    'per_page' => 15,
+                    'total' => 0,
+                ],
+            ];
         }
 
         $perPage = max(1, min(50, (int) ($filters['per_page'] ?? 15)));
         $page = max(1, (int) ($filters['page'] ?? 1));
 
         $baseQuery = DB::table('orders as o')
-            ->leftJoin('deliveries as d', 'd.order_id', '=', 'o.order_id')
+            ->leftJoin('deliveries as d', static function ($join): void {
+                $join->on('d.order_id', '=', 'o.order_id')
+                    ->whereNotIn('d.delivery_status', ['failed', 'cancelled']);
+            })
             ->where('o.order_status', 'ready')
             ->where('o.order_type', 'delivery')
             ->where(function ($sub): void {
@@ -496,6 +531,13 @@ class RiderDeliveryService
             abort(403, 'Forbidden: go online before accepting a delivery.');
         }
 
+        if (app(DispatchOfferService::class)->isAutoBatchEnabled()) {
+            throw new DispatchConflictException(
+                'AUTO_BATCH_ENABLED',
+                'Automatic batching is enabled. Accept deliveries through the batch offer flow.'
+            );
+        }
+
         DB::transaction(function () use ($user, $rider, $riderId, $orderId, $request): void {
             // Canonical lock order: riders -> delivery_batches -> orders ASC -> deliveries ASC
             DB::table('riders')
@@ -805,12 +847,21 @@ class RiderDeliveryService
                 $storedProofPath,
                 $expectedRouteVersion,
             ): void {
-                $activeBatch = DB::table('delivery_batches')
+                $activeBatchId = DB::table('delivery_batches')
                     ->where('rider_id', $riderId)
                     ->whereIn('batch_status', ['accepted', 'in_progress', 'paused_emergency'])
                     ->orderByDesc('batch_id')
-                    ->lockForUpdate()
-                    ->first();
+                    ->value('batch_id');
+
+                $activeBatch = $activeBatchId !== null
+                    ? DB::table('delivery_batches')->where('batch_id', (int) $activeBatchId)->lockForUpdate()->first()
+                    : null;
+                if (
+                    $activeBatch
+                    && ((int) $activeBatch->rider_id !== $riderId || ! in_array((string) $activeBatch->batch_status, ['accepted', 'in_progress', 'paused_emergency'], true))
+                ) {
+                    $activeBatch = null;
+                }
 
                 $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
                 if (! $order) {
@@ -996,12 +1047,21 @@ class RiderDeliveryService
         }
 
         DB::transaction(function () use ($user, $riderId, $orderId, $trimmedReason, $trimmedNotes, $request, $expectedRouteVersion): void {
-            $activeBatch = DB::table('delivery_batches')
+            $activeBatchId = DB::table('delivery_batches')
                 ->where('rider_id', $riderId)
                 ->whereIn('batch_status', ['accepted', 'in_progress', 'paused_emergency'])
                 ->orderByDesc('batch_id')
-                ->lockForUpdate()
-                ->first();
+                ->value('batch_id');
+
+            $activeBatch = $activeBatchId !== null
+                ? DB::table('delivery_batches')->where('batch_id', (int) $activeBatchId)->lockForUpdate()->first()
+                : null;
+            if (
+                $activeBatch
+                && ((int) $activeBatch->rider_id !== $riderId || ! in_array((string) $activeBatch->batch_status, ['accepted', 'in_progress', 'paused_emergency'], true))
+            ) {
+                $activeBatch = null;
+            }
 
             $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
             if (! $order) {
@@ -1202,6 +1262,7 @@ class RiderDeliveryService
                 ->where('order_id', $orderId)
                 ->where('rider_id', $riderId)
                 ->whereIn('delivery_status', ['failed', 'cancelled'])
+                ->lockForUpdate()
                 ->exists();
 
             if ($hadTerminalOwnedDelivery) {

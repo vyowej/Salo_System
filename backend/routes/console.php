@@ -31,3 +31,9 @@ Schedule::command('salo:cancel-unreachable-orders')
     ->everyMinute()
     ->timezone('Asia/Manila')
     ->withoutOverlapping();
+
+// Backup 1-minute sweep for R3 lazy offer expiry and ready-order discovery.
+Schedule::command('salo:sweep-dispatch-offers')
+    ->everyMinute()
+    ->timezone('Asia/Manila')
+    ->withoutOverlapping();

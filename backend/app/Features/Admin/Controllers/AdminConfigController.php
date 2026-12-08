@@ -92,6 +92,7 @@ class AdminConfigController extends Controller
             'max_pay' => (float) $config['max_pay'],
             'max_pay_formatted' => $config['max_pay'],
             'enforce_rider_schedule' => (bool) $config['enforce_rider_schedule'],
+            'auto_batch_enabled' => (bool) ($config['auto_batch_enabled'] ?? false),
             'source' => $config['source'],
             'updated_at' => $config['updated_at'],
         ], 'Rider operations configuration retrieved successfully.');
@@ -107,6 +108,7 @@ class AdminConfigController extends Controller
                 'per_extra_km_pay',
                 'max_pay',
                 'enforce_rider_schedule',
+                'auto_batch_enabled',
             ]),
             reason: $request->input('reason'),
             request: $request,
@@ -121,6 +123,7 @@ class AdminConfigController extends Controller
             'max_pay' => (float) $config['max_pay'],
             'max_pay_formatted' => $config['max_pay'],
             'enforce_rider_schedule' => (bool) $config['enforce_rider_schedule'],
+            'auto_batch_enabled' => (bool) ($config['auto_batch_enabled'] ?? false),
             'source' => $config['source'],
             'updated_at' => $config['updated_at'],
         ], 'Rider operations configuration updated successfully.');

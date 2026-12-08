@@ -566,11 +566,30 @@ class RouteExecutionService
 
     private function lockActiveBatchForRider(int $riderId): ?object
     {
-        return DB::table('delivery_batches')
+        $batchId = DB::table('delivery_batches')
             ->where('rider_id', $riderId)
             ->whereIn('batch_status', ['accepted', 'in_progress', 'paused_emergency'])
             ->orderByDesc('batch_id')
+            ->value('batch_id');
+
+        if ($batchId === null) {
+            return null;
+        }
+
+        // Lock by PRIMARY KEY to avoid idx_delivery_batches_rider_status <-> PRIMARY deadlock.
+        $batch = DB::table('delivery_batches')
+            ->where('batch_id', (int) $batchId)
             ->lockForUpdate()
             ->first();
+
+        if (
+            ! $batch
+            || (int) $batch->rider_id !== $riderId
+            || ! in_array((string) $batch->batch_status, ['accepted', 'in_progress', 'paused_emergency'], true)
+        ) {
+            return null;
+        }
+
+        return $batch;
     }
 }

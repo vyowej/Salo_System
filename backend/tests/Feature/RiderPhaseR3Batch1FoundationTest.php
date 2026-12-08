@@ -351,7 +351,7 @@ class RiderPhaseR3Batch1FoundationTest extends TestCase
         }
     }
 
-    public function test_auto_batch_flag_cannot_be_enabled_in_batch1(): void
+    public function test_auto_batch_flag_defaults_to_false_and_validates_boolean_input(): void
     {
         $this->assertFalse((bool) config('salo.dispatch.auto_batch_enabled'));
 
@@ -360,10 +360,14 @@ class RiderPhaseR3Batch1FoundationTest extends TestCase
         $current = $settingsService->getRiderOperationsSettings();
         $this->assertFalse($current['auto_batch_enabled']);
 
-        $this->expectException(ValidationException::class);
-        $settingsService->updateRiderOperationsSettings($admin, [
-            'auto_batch_enabled' => true,
-        ], 'Attempt to enable R3 early');
+        try {
+            $settingsService->updateRiderOperationsSettings($admin, [
+                'auto_batch_enabled' => 'not-a-boolean',
+            ], 'Invalid boolean check');
+            $this->fail('Expected ValidationException for non-boolean auto_batch_enabled.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('auto_batch_enabled', $e->errors());
+        }
     }
 
     public function test_unified_rider_guard_blocks_conflicting_batches_legacy_deliveries_and_concurrent_r2_accept(): void

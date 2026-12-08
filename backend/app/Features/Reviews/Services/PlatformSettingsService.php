@@ -592,6 +592,7 @@ class PlatformSettingsService
         $extraPay = (string) config('salo.riders.per_extra_km_pay', '8.00');
         $maxPay = (string) config('salo.riders.max_pay', '120.00');
         $enforceSchedule = (bool) config('salo.dispatch.enforce_rider_schedule', false);
+        $autoBatchEnabled = (bool) config('salo.dispatch.auto_batch_enabled', false);
 
         $rows = DB::table('platform_settings')
             ->whereIn('setting_key', [
@@ -600,6 +601,7 @@ class PlatformSettingsService
                 'riders.per_extra_km_pay',
                 'riders.max_pay',
                 'dispatch.enforce_rider_schedule',
+                'dispatch.auto_batch_enabled',
             ])
             ->get(['setting_key', 'setting_value', 'value_type', 'updated_at']);
 
@@ -620,6 +622,9 @@ class PlatformSettingsService
         if ($row = $map->get('dispatch.enforce_rider_schedule')) {
             $enforceSchedule = (bool) $this->castValue((string) $row->setting_value, (string) $row->value_type);
         }
+        if ($row = $map->get('dispatch.auto_batch_enabled')) {
+            $autoBatchEnabled = (bool) $this->castValue((string) $row->setting_value, (string) $row->value_type);
+        }
 
         $basePayCents = Money::toCents($basePay);
         $extraPayCents = Money::toCents($extraPay);
@@ -634,8 +639,7 @@ class PlatformSettingsService
             'max_pay' => Money::fromCents($maxPayCents),
             'max_pay_cents' => $maxPayCents,
             'enforce_rider_schedule' => $enforceSchedule,
-            // Batch 1 safeguard: auto_batch_enabled remains false until Batch 3 activates R3 dispatch.
-            'auto_batch_enabled' => false,
+            'auto_batch_enabled' => $autoBatchEnabled,
             'source' => $rows->isNotEmpty() ? 'platform_settings' : 'config_default',
             'updated_at' => $rows->max('updated_at'),
         ];
@@ -652,12 +656,13 @@ class PlatformSettingsService
         $current = $this->getRiderOperationsSettings();
         $errors = [];
 
+        $autoBatchEnabled = $current['auto_batch_enabled'];
         if (array_key_exists('auto_batch_enabled', $input)) {
-            $requestedAutoBatch = filter_var($input['auto_batch_enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-            if ($requestedAutoBatch === true) {
-                $errors['auto_batch_enabled'] = [
-                    'Multi-order auto-batching cannot be enabled until R3 dispatch offer lifecycle is implemented (Batch 3).',
-                ];
+            $parsedAutoBatch = filter_var($input['auto_batch_enabled'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsedAutoBatch === null) {
+                $errors['auto_batch_enabled'] = ['Auto-batching flag must be a boolean.'];
+            } else {
+                $autoBatchEnabled = $parsedAutoBatch;
             }
         }
 
@@ -731,6 +736,7 @@ class PlatformSettingsService
             'per_extra_km_pay' => Money::fromCents($extraCents),
             'max_pay' => Money::fromCents($maxCents),
             'enforce_rider_schedule' => $enforceSchedule,
+            'auto_batch_enabled' => $autoBatchEnabled,
         ];
 
         $oldValues = [
@@ -739,6 +745,7 @@ class PlatformSettingsService
             'per_extra_km_pay' => $current['per_extra_km_pay'],
             'max_pay' => $current['max_pay'],
             'enforce_rider_schedule' => $current['enforce_rider_schedule'],
+            'auto_batch_enabled' => $current['auto_batch_enabled'],
         ];
 
         DB::transaction(function () use ($admin, $oldValues, $newValues, $cleanReason, $request): void {
@@ -749,6 +756,7 @@ class PlatformSettingsService
                 'riders.per_extra_km_pay' => [$newValues['per_extra_km_pay'], 'decimal', 'riders', 'Additional rider compensation per extra km (PHP).'],
                 'riders.max_pay' => [$newValues['max_pay'], 'decimal', 'riders', 'Maximum rider compensation per delivery order (PHP).'],
                 'dispatch.enforce_rider_schedule' => [$newValues['enforce_rider_schedule'] ? 'true' : 'false', 'boolean', 'dispatch', 'Whether riders must be inside their approved schedule to go online.'],
+                'dispatch.auto_batch_enabled' => [$newValues['auto_batch_enabled'] ? 'true' : 'false', 'boolean', 'dispatch', 'Whether R3 automatic multi-order batching is enabled.'],
             ];
 
             foreach ($entries as $key => [$val, $type, $group, $desc]) {
@@ -776,6 +784,11 @@ class PlatformSettingsService
                 request: $request,
             );
         });
+
+        // Bounded per-batch reconciliation after Tx 0 commits when auto_batch_enabled transitions true -> false.
+        if ($oldValues['auto_batch_enabled'] === true && $newValues['auto_batch_enabled'] === false) {
+            app(\App\Features\Riders\Services\DispatchOfferService::class)->reconcileAfterAutoBatchDisabled($admin, $request);
+        }
 
         return $this->getRiderOperationsSettings();
     }
