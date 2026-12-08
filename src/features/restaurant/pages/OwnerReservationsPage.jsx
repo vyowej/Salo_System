@@ -450,6 +450,14 @@ export default function OwnerReservationsPage() {
     }
   }
 
+  function applyUpdatedReservation(updated) {
+    if (!updated?.id) return;
+    setReservations((prev) =>
+      prev.map((item) => (item.id === updated.id ? updated : item)),
+    );
+    setDetailRes((prev) => (prev && prev.id === updated.id ? updated : prev));
+  }
+
   async function runDirectAction(res, actionKey) {
     setBusyActionId(res.id);
     try {
@@ -477,9 +485,7 @@ export default function OwnerReservationsPage() {
       }
 
       showToastMessage('success', successMsg);
-      if (detailRes && detailRes.id === res.id && updated) {
-        setDetailRes(updated);
-      }
+      applyUpdatedReservation(updated);
       await loadReservations(true);
     } catch (err) {
       showToastMessage('error', err?.message || 'Action could not be completed.');
@@ -552,9 +558,7 @@ export default function OwnerReservationsPage() {
         }
       }
 
-      if (detailRes && detailRes.id === reasonModal.res.id && updated) {
-        setDetailRes(updated);
-      }
+      applyUpdatedReservation(updated);
       setReasonModal(null);
       await loadReservations(true);
     } catch (err) {
@@ -575,9 +579,7 @@ export default function OwnerReservationsPage() {
       const targetTable = seatTableId ? Number(seatTableId) : null;
       const updated = await ownerService.seatReservation(selectedRestaurantId, seatModal.res.id, targetTable);
       showToastMessage('success', `${seatModal.res.guestName} is now Seated.`);
-      if (detailRes && detailRes.id === seatModal.res.id && updated) {
-        setDetailRes(updated);
-      }
+      applyUpdatedReservation(updated);
       setSeatModal(null);
       await loadReservations(true);
     } catch (err) {
@@ -610,9 +612,7 @@ export default function OwnerReservationsPage() {
         'success',
         `Reservation ${reassignModal.res.reference} moved to ${updated?.tableName || reassignTableId}.`,
       );
-      if (detailRes && detailRes.id === reassignModal.res.id && updated) {
-        setDetailRes(updated);
-      }
+      applyUpdatedReservation(updated);
       setReassignModal(null);
       await loadReservations(true);
     } catch (err) {
@@ -634,9 +634,7 @@ export default function OwnerReservationsPage() {
         action: depositModal.action,
         note: depositNote.trim() || null,
       });
-      if (detailRes && detailRes.id === depositModal.res.id && updated) {
-        setDetailRes(updated);
-      }
+      applyUpdatedReservation(updated);
       const actionLabels = {
         mark_paid: 'Deposit marked as received.',
         waive: 'Deposit waived.',

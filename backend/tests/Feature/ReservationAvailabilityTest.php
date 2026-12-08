@@ -583,6 +583,59 @@ class ReservationAvailabilityTest extends TestCase
         $this->assertTrue($computed['can_reserve']);
     }
 
+    public function test_party_of_three_with_four_seat_table_combination_is_consistent_across_month_day_and_slot_tables(): void
+    {
+        $this->freezeManilaTime('2026-11-23 09:00:00');
+        $restaurantId = $this->createPublishedRestaurantWithMenu([
+            'accepts_reservations' => 1,
+            'accepting_reservations' => 1,
+            'reservation_min_notice_hours' => 1,
+            'reservation_max_party_size' => 10,
+            'reservation_duration_minutes' => 90,
+        ]);
+        $this->insertDailyOperatingHours($restaurantId, '10:00:00', '22:00:00');
+
+        $t1 = $this->insertTable($restaurantId, 'T-A', 2, 1, 'Indoor', true);
+        $t2 = $this->insertTable($restaurantId, 'T-B', 2, 1, 'Indoor', true);
+
+        $comboId = (int) DB::table('table_combinations')->insertGetId([
+            'restaurant_id' => $restaurantId,
+            'combination_name' => 'Combo AB',
+            'is_active' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('table_combination_items')->insert([
+            ['combination_id' => $comboId, 'table_id' => $t1],
+            ['combination_id' => $comboId, 'table_id' => $t2],
+        ]);
+
+        // Month overview should report 2026-11-24 as available for party_size=3
+        $monthRes = $this->getJson("/api/restaurants/{$restaurantId}/reservation-availability/month?month=2026-11&party_size=3");
+        $monthRes->assertStatus(200)->assertJsonPath('data.bookable', true);
+        $dayEntry = collect($monthRes->json('data.days'))->firstWhere('date', '2026-11-24');
+        $this->assertNotNull($dayEntry);
+        $this->assertSame('available', $dayEntry['status']);
+        $this->assertGreaterThan(0, $dayEntry['available_slots']);
+
+        // Day availability should report available=true and available_table_count > 0 for 12:00
+        $dayRes = $this->getJson("/api/restaurants/{$restaurantId}/reservation-availability?date=2026-11-24&party_size=3");
+        $dayRes->assertStatus(200)->assertJsonPath('data.bookable', true);
+        $slot1200 = collect($dayRes->json('data.slots'))->firstWhere('time', '12:00');
+        $this->assertNotNull($slot1200);
+        $this->assertTrue($slot1200['available']);
+        $this->assertGreaterThan(0, $slot1200['available_table_count']);
+        $this->assertNull($slot1200['reason_code']);
+
+        // Slot tables overview must also report bookable=true (not NO_FIT) and expose the combination
+        $slotRes = $this->getJson("/api/restaurants/{$restaurantId}/reservation-availability/tables?start=2026-11-24T12:00:00%2B08:00&party_size=3");
+        $slotRes->assertStatus(200)
+            ->assertJsonPath('data.bookable', true)
+            ->assertJsonPath('data.reason_code', null)
+            ->assertJsonPath('data.available_combinations.0.combination_id', $comboId)
+            ->assertJsonPath('data.available_combinations.0.combined_capacity', 4);
+    }
+
     private function freezeManilaTime(string $dateTime): void
     {
         $manila = Carbon::parse($dateTime, 'Asia/Manila');

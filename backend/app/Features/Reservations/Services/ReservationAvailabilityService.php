@@ -586,6 +586,7 @@ class ReservationAvailabilityService
 
             $slotReason = null;
             $availableTablesForSlot = [];
+            $freeCombinations = collect();
             $availableCombinationsCount = 0;
 
             if ($preconditionError !== null) {
@@ -623,13 +624,22 @@ class ReservationAvailabilityService
             }
 
             $availableCount = count($availableTablesForSlot);
-            $isAvailable = ($availableCount > 0 || $availableCombinationsCount > 0) && $slotReason === null;
+            $totalAvailableCount = $availableCount + $availableCombinationsCount;
+            $isAvailable = $totalAvailableCount > 0 && $slotReason === null;
 
             $areasForSlot = [];
             foreach ($availableTablesForSlot as $t) {
                 if ($t->dining_area !== null && trim((string) $t->dining_area) !== '') {
                     $areaLabel = trim((string) $t->dining_area);
                     $areasForSlot[mb_strtolower($areaLabel)] = $areaLabel;
+                }
+            }
+            foreach ($freeCombinations as $comb) {
+                foreach ($comb->tables ?? [] as $t) {
+                    if ($t->dining_area !== null && trim((string) $t->dining_area) !== '') {
+                        $areaLabel = trim((string) $t->dining_area);
+                        $areasForSlot[mb_strtolower($areaLabel)] = $areaLabel;
+                    }
                 }
             }
             $areasList = array_values($areasForSlot);
@@ -651,7 +661,7 @@ class ReservationAvailabilityService
                 'time' => $slot['time'],
                 'time_label' => $slot['time_label'],
                 'available' => $isAvailable,
-                'available_table_count' => $availableCount,
+                'available_table_count' => $totalAvailableCount,
                 'reason_code' => $slotReason,
                 'dining_areas_available' => $areasList,
             ];
@@ -998,12 +1008,16 @@ class ReservationAvailabilityService
                 'reason_code' => $validationError['code'],
                 'message' => $validationError['message'],
                 'available_tables' => [],
+                'available_combinations' => [],
                 'suggested_alternatives' => $alternatives,
             ];
         }
 
         $fittingTables = $this->filterCandidateTables($activeTables, $partySize, $cleanArea);
-        if ($fittingTables->isEmpty()) {
+        $activeCombinations = $settings['active_combinations'] ?? $this->loadActiveCombinations($restaurantId, $activeTables);
+        $fittingCombinations = $this->filterCandidateCombinations($activeCombinations, $partySize, $cleanArea);
+
+        if ($fittingTables->isEmpty() && $fittingCombinations->isEmpty()) {
             return [
                 'restaurant_id' => $restaurantId,
                 'start' => OrderTimestampFormatter::toManilaIso($manilaStart),
@@ -1015,6 +1029,7 @@ class ReservationAvailabilityService
                 'reason_code' => self::REASON_NO_FIT,
                 'message' => 'No active tables match the requested party size and dining area.',
                 'available_tables' => [],
+                'available_combinations' => [],
                 'suggested_alternatives' => $this->suggestAlternativeSlots(
                     $restaurantId,
                     $manilaStart,
@@ -1026,19 +1041,40 @@ class ReservationAvailabilityService
             ];
         }
 
-        $availableTables = $this->getAvailableTables(
-            restaurantId: $restaurantId,
-            start: $manilaStart,
-            end: $manilaEnd,
-            partySize: $partySize,
-            diningArea: $cleanArea,
-            excludeReservationId: null,
-            lockForUpdate: false,
-            onlyTableId: null,
-            now: $manilaNow,
-        );
+        $availableTables = $fittingTables->isNotEmpty()
+            ? $this->getAvailableTables(
+                restaurantId: $restaurantId,
+                start: $manilaStart,
+                end: $manilaEnd,
+                partySize: $partySize,
+                diningArea: $cleanArea,
+                excludeReservationId: null,
+                lockForUpdate: false,
+                onlyTableId: null,
+                now: $manilaNow,
+            )
+            : collect();
 
-        if ($availableTables->isEmpty()) {
+        $availableCombinations = collect();
+        if ($fittingCombinations->isNotEmpty()) {
+            $blockingReservations = $this->loadBlockingReservationsInWindow(
+                restaurantId: $restaurantId,
+                windowStart: $manilaStart,
+                windowEnd: $manilaEnd,
+                pendingExpiryMinutes: $settings['reservation_pending_expiry_minutes'],
+                turnoverBufferMinutes: $settings['reservation_turnover_buffer_minutes'],
+                manilaNow: $manilaNow,
+            );
+            $availableCombinations = $this->filterUnbookedCombinationsForWindow(
+                $fittingCombinations,
+                $blockingReservations,
+                $manilaStart,
+                $manilaEnd,
+                $settings['reservation_turnover_buffer_minutes'],
+            );
+        }
+
+        if ($availableTables->isEmpty() && $availableCombinations->isEmpty()) {
             return [
                 'restaurant_id' => $restaurantId,
                 'start' => OrderTimestampFormatter::toManilaIso($manilaStart),
@@ -1050,6 +1086,7 @@ class ReservationAvailabilityService
                 'reason_code' => self::REASON_FULLY_BOOKED,
                 'message' => 'All suitable tables are already reserved for this time slot.',
                 'available_tables' => [],
+                'available_combinations' => [],
                 'suggested_alternatives' => $this->suggestAlternativeSlots(
                     $restaurantId,
                     $manilaStart,
@@ -1078,6 +1115,13 @@ class ReservationAvailabilityService
                 'min_party_size' => (int) ($table->min_party_size ?? 1),
                 'dining_area' => $table->dining_area,
                 'description' => $table->description,
+            ])->values()->all(),
+            'available_combinations' => $availableCombinations->map(static fn (object $comb): array => [
+                'combination_id' => (int) $comb->combination_id,
+                'combination_name' => (string) $comb->combination_name,
+                'combined_capacity' => (int) $comb->combined_capacity,
+                'table_ids' => $comb->table_ids,
+                'dining_areas' => $comb->dining_areas,
             ])->values()->all(),
             'suggested_alternatives' => [],
         ];
@@ -1274,7 +1318,7 @@ class ReservationAvailabilityService
                 continue;
             }
 
-            if ($fittingTables->isEmpty()) {
+            if ($fittingTables->isEmpty() && $fittingCombinations->isEmpty()) {
                 $days[] = [
                     'date' => $dateStr,
                     'status' => 'full',

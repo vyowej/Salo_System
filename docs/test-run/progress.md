@@ -615,3 +615,132 @@ The Add Branch form was filled through the UI with a temporary Zamboanga del Sur
 - The attempted QA item from the earlier test was never submitted; no inventory rows or other database data were changed. No migration or backend/API change was needed.
 - Verification: `npm test -- src/test/ownerInventoryAndDashboard.test.js` passed (3 tests); targeted ESLint passed; `npm run build` passed. Browser verification of `/owner/inventory` showed the scope description, no Add inventory item or Movement history controls, 21 existing Receive controls, and no inventory warning dialog.
 - Raw ingredient/supply tracking and persistent movement history remain unsupported; they are not represented as working features.
+
+## Batch B2 continuation — reservation cleanup and final retests (2026-12-08)
+
+No application code, migrations, or database rows were directly deleted. Reversible test actions below used the owner UI, customer UI, or authenticated settings API. The remaining 24 migrations were not applied.
+
+### Migration state
+
+- `php artisan migrate:status` on `salo_db` lists 24 pending migrations.
+- The previously applied reservation migrations `2026_11_30_000010`, `000011`, and `000012` remain Ran.
+- Both R3 dispatcher migrations are Pending:
+  - `2026_12_07_000001_add_r3_batch1_schema_foundation.php`
+  - `2026_12_07_000002_set_r3_dispatch_state_default_to_building.php`
+- They are not committed on `main`; they are present in the uncommitted R3/Rider work. The first adds `delivery_batches.dispatch_state` and `dispatch_round`. The second sets dispatch-state defaults. The running application logged `Unknown column 'dispatch_state'` in `RiderDeliveryService.php` during order 28 acceptance, and offline transition also failed for the same missing schema.
+
+### Reservation 9 no-show
+
+- PASS: reservation 9, `SALO-RES-20261208-9BFV`, at 22:15 for 3 guests, was marked No-Show by owner Vonny after the 15-minute grace period.
+- The owner UI initially kept the card stale briefly but showed success copy `Reservation ... marked as No-Show`.
+- Read-only database verification confirmed `reservation_status=no_show`, `no_show_marked_at=2026-12-08 22:30:19`, and `no_show_marked_by=3`.
+
+### Reservation 1 cleanup
+
+- PARTIAL / cleanup limitation: reservation 1, `SALO-RES-20261207-RYTY`, is expired and the normal owner cancellation endpoint correctly rejected it with HTTP 409 `This reservation request has expired and can no longer be approved or changed.` No direct SQL deletion or state edit was performed.
+- Database verification confirmed `reservation_status=expired` and `expired_at=2026-12-08 22:30:44`.
+
+### Ivy staff restoration
+
+- PASS: Ivy's original state was restored to the declined, inactive staff lifecycle:
+  - Owner changed Ivy from Reservation Handler to Order Handler.
+  - Owner removed the active staff row; UI returned `Removed Ivy from Daily Grind Café — Main`; database verification showed `staff_status=inactive`.
+  - Owner reinvited Ivy as Order Handler with original note `B1 second invitation decline test`.
+  - Ivy logged in, opened `/customer/invitations`, and declined the invitation.
+- Database verification confirmed staff row ID 1 remains, now `staff_status=declined`, position `Order Handler`, note `B1 second invitation decline test`, and responded_at `2026-12-08 22:32:20`.
+
+### Reservation settings restoration
+
+- PASS: the owner API restored `reservation_duration_tiers=NULL`.
+- Daily Grind now retains original flags `accepts_reservations=0` and `accepting_reservations=0`, and `reservation_min_notice_hours=2`.
+- Turnover remains 15 minutes and the other settings checked during B2 remain unchanged.
+
+### Delivery retest result
+
+- FAIL: WebSocket port 8080 is unreachable (`Test-NetConnection`: `TcpTestSucceeded=False`).
+- Cass placed COD order 28, reference `SALO-ORD-20261208-5984`, checkout 26, payment 28, item 28, total PHP 164. Order confirmation cleared the browser cart.
+- Vonny accepted, prepared, and marked order 28 ready. Rider Isaac went online and saw it.
+- Isaac's rider accept request returned HTTP 500. Database verification showed order 28 still `ready`, `ready_at=2026-12-08 22:21:15`, no `deliveries` row, and COD payment 28 remains `pending`.
+- Laravel logged missing `dispatch_state` during the delivery-batch insert, so this is a pending-schema blocker rather than a WebSocket blocker.
+- Isaac's restore-offline rider UI action also returned HTTP 500 and referenced missing `dispatch_state`.
+- No migration or direct database workaround was applied.
+
+### Branch, add-on, activity-log, and admin retests
+
+- PASS: branch `TEST BRANCH` (ID 6) was retained as active, permit pending_review, and unpublished. The branch switcher works between Main and TEST BRANCH.
+- PASS: menu item 128 and required add-on group 15/option 39 were created through the owner UI on the first save and persisted. The item remains unpublished on the test branch.
+- PASS: owner Activity Logs show real entries and staff authorization is enforced. Ivy received no-access for `/owner/activity`; API fallback for restaurant 3 returned 403. Vonny also received 403 for restaurant 1 logs.
+- FAIL/NOT IMPLEMENTED: admin cancellation of COD order 28 remains blocked. The active admin dashboard loaded, but every `/admin/orders` route returned `403 Administrator access required`. API attempts were not accepted as a successful cancellation: the direct `/api/admin/orders/28/cancel` browser fallback returned 404 through the frontend origin, then direct backend fallback returned 419 CSRF mismatch; no cancellation was persisted.
+- Order 28 remains `ready`, COD payment remains `pending`, and no delivery row exists.
+
+### Final B2 status
+
+| Item | Status |
+|---|---|
+| Pending migration inventory | PARTIAL - listed 24 pending; R3 two migration names recorded, no migration applied |
+| Reservation availability bug / party combinations | PARTIAL - prior mismatch remains: slot-table NO_FIT for 3 guests while month/day/submission assign combination capacity 4 |
+| Reservation 9 no-show | PASS |
+| Reservation 1 cleanup | PARTIAL - expired state prevents normal owner cancel; left as expired test record |
+| Staff Ivy restore and decline | PASS |
+| Delivery arrive/PIN/delivered with WebSocket stopped | FAIL - pending `dispatch_state` migration blocks acceptance and offline transition |
+| Activity Logs real entries and authorization | PASS |
+| TEST BRANCH create/switch/menu/hours/staff/orders | PASS/PARTIAL - branch, switcher and fields pass; pending menu/permit remain unpublished and branch staff/orders are empty |
+| Required add-on first-save | PASS |
+| Admin COD cancellation and payment status | FAIL - admin module route 403; order/payment unchanged |
+
+### Remaining test data
+
+- Order 28 / checkout 26 / payment 28 remains ready, COD pending, no delivery row.
+- Reservation 1 remains expired.
+- Reservation 9 remains no-show.
+- Branch 6 remains active/pending review/unpublished.
+- Menu item 128, add-on group 15 and option 39 remain retained.
+- Tables 10/11, combination 1 and other historical reservations remain retained.
+- Staff row 1 remains declined as Order Handler with the B1 restoration note.
+- No database row was directly deleted and no code or migration was changed.
+
+## Batch B2 continuation — live retests and suite verification (2026-12-09)
+
+This entry corrects earlier migration and rider-delivery results in the preceding log. Tests and live workflows were performed without changing application code or deleting rows.
+
+### Migration state correction
+
+- Both R3 migrations are now `Ran` on `salo_db`:
+  - `2026_12_07_000001_add_r3_batch1_schema_foundation.php`
+  - `2026_12_07_000002_set_r3_dispatch_state_default_to_building.php`
+- Twenty-four other migrations remain pending and were not applied. The prior entry stating that the two R3 migrations were still pending is superseded by this result.
+
+### Delivery and admin cancellation retests
+
+- PASS: port 8080 was unreachable. Order 28 (`SALO-ORD-20261208-5984`) completed through the rider UI without WebSockets: rider accepted, arrived at restaurant, verified pickup, arrived at customer, verified the delivery PIN, and completed delivery with COD collection.
+- Read-only verification: order 28 is delivered; delivery 5 is delivered; PHP 164.00 COD is collected, payment 28 is paid, and COD remittance remains pending.
+- PASS: admin Cassy cancelled separate COD order 29 (`SALO-ORD-20261209-1487`) through the admin UI.
+- Finding — Medium: cancelled order 29's payment 29 remains `pending` (PHP 164.00). No payment-state update was made.
+- Rider availability is cache-backed rather than a column in `riders`. A read-only check of `rider:availability:1` returned no cache value; `RiderService::getAvailabilityState()` treats a missing value as offline. No availability change was made.
+
+### Reservation availability and no-show display
+
+- PASS — API FALLBACK: for restaurant 3, party size 3, and 2026-12-10, month availability marked the date available with 45 slots; day availability reported 45/45 available; the 12:00 slot response reported `bookable=true` and listed available combination 1 (capacity 4, tables 10 and 11).
+- The earlier month/day/slot mismatch did not reproduce after the availability fix.
+- PASS: restored the temporary reservation settings through the owner UI/API: `accepts_reservations=0`, `accepting_reservations=0`, `reservation_min_notice_hours=2`, and `reservation_duration_tiers=NULL`.
+- PASS for persisted display: owner Vonny's reservation calendar for 2026-12-08 showed reservation 9 (`SALO-RES-20261208-9BFV`) as No-Show. The immediate action was not repeated, so this does not independently verify the stale-card behavior at the instant the action response arrives.
+
+### Automated verification
+
+- `php artisan test` (from `backend`, configured for `salo_test`): 593 passed, 5 failed, 598 total.
+  - `AdminApplicationReviewTest::test_multi_branch_application_admin_detail_approval_materialization_rejection_and_rollback` — integrity command returned exit 1 where success was expected.
+  - `BranchPermitsSchemaTest::test_check_branch_integrity_detects_permit_anomalies` — integrity command returned 1 where 0 was expected.
+  - `MultiBranchAuthorizationMatrixTest::test_hierarchy_rules_and_strategy_b_owner_sync_and_integrity_command` — integrity command returned exit 1 where success was expected.
+  - `MultiBranchSchemaBackfillTest::test_schema_columns_and_existing_backfill_values` — integrity command returned 1 where 0 was expected.
+  - `NotificationsTest::test_delivery_assignment_notifies_customer_and_restaurant_handlers_with_privacy_and_duplicate_guards` — expected 0 but received 2.
+- `npm test`: PASS, 295 tests, 0 failures. The output included warnings that test WebSocket port 24678 was already in use.
+- `npm run lint`: PASS.
+- `npm run build`: PASS.
+- `git diff --check`: PASS.
+
+### Retained test data
+
+- Order 28 remains delivered; payment paid and COD remittance pending.
+- Order 29 remains admin-cancelled; payment pending.
+- Reservation 1 remains expired; reservation 9 remains No-Show.
+- Reservation settings were restored as listed above. No rows were deleted.
