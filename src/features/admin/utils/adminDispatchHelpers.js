@@ -201,3 +201,62 @@ export function createDispatchBoardController({
     stopPolling,
   };
 }
+
+export function formatRiderCodSummary(rider) {
+  const cod = rider?.cod_exposure;
+  const rawExposure = cod?.current_exposure;
+  const rawLimit = cod?.max_cod_cash_on_hand;
+  const exposure = rawExposure === null || rawExposure === undefined ? NaN : Number(rawExposure);
+  const limit = rawLimit === null || rawLimit === undefined ? NaN : Number(rawLimit);
+
+  if (!cod || !Number.isFinite(exposure) || !Number.isFinite(limit) || exposure < 0 || limit < 0) {
+    return {
+      available: false,
+      variant: 'neutral',
+      label: 'COD unavailable',
+      exposureFormatted: '₱—',
+      limitFormatted: '₱—',
+      remainingFormatted: '₱—',
+      usageLabel: '—',
+      detail: 'Exposure unavailable',
+    };
+  }
+
+  const remaining = Math.max(0, Number((limit - exposure).toFixed(2)));
+  const usagePct = limit > 0 ? Number(((exposure / limit) * 100).toFixed(1)) : 0;
+  const isOver = exposure > limit;
+  const isAtLimit = limit > 0 ? remaining === 0 : exposure > 0;
+  const isWarning = !isAtLimit && usagePct >= 80;
+
+  const variant = isAtLimit ? 'danger' : isWarning ? 'warning' : 'neutral';
+  const label = isOver
+    ? 'Over limit'
+    : isAtLimit
+      ? 'Limit reached'
+      : isWarning
+        ? 'Approaching limit'
+        : 'Within limit';
+
+  const fmt = (val) => `₱${val.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const exposureFormatted = fmt(exposure);
+  const limitFormatted = fmt(limit);
+  const remainingFormatted = fmt(remaining);
+  const usageLabel = `${usagePct.toFixed(1)}%`;
+
+  return {
+    available: true,
+    variant,
+    label,
+    isAtLimit,
+    isWarning,
+    exposure,
+    limit,
+    remaining,
+    usagePct,
+    exposureFormatted,
+    limitFormatted,
+    remainingFormatted,
+    usageLabel,
+    detail: `${exposureFormatted} / ${limitFormatted} · ${remainingFormatted} left (${usageLabel})`,
+  };
+}

@@ -16,6 +16,7 @@ import {
   createDispatchBoardController,
   extractStopCoordinates,
   formatGpsStatus,
+  formatRiderCodSummary,
   isOrderEligibleForReassign,
   validateAssignPayload,
   validateReassignPayload,
@@ -99,6 +100,7 @@ export default function AdminDispatchPage() {
       onlineRiders.map((rider) => ({
         rider,
         statusInfo: classifyRiderBoardStatus(rider),
+        codInfo: formatRiderCodSummary(rider),
       })),
     [onlineRiders],
   );
@@ -607,11 +609,12 @@ export default function AdminDispatchPage() {
                       <th>Status</th>
                       <th>GPS</th>
                       <th>Active Trip</th>
+                      <th>COD Cash-on-Hand</th>
                       <th>Manual Assign</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {riderOptions.map(({ rider, statusInfo }) => {
+                    {riderOptions.map(({ rider, statusInfo, codInfo }) => {
                       const gps = formatGpsStatus(rider);
                       return (
                         <tr key={rider.rider_id}>
@@ -632,6 +635,10 @@ export default function AdminDispatchPage() {
                             {rider.active_batch
                               ? `Batch #${rider.active_batch.batch_id} (${rider.active_batch.batch_status})`
                               : 'None'}
+                          </td>
+                          <td>
+                            <StatusBadge variant={codInfo.variant}>{codInfo.label}</StatusBadge>
+                            <div className="admin-dispatch-meta">{codInfo.detail}</div>
                           </td>
                           <td>
                             <StatusBadge variant={statusInfo.eligible ? 'success' : 'neutral'}>
@@ -673,13 +680,13 @@ export default function AdminDispatchPage() {
               required
             >
               <option value="">Choose a rider…</option>
-              {riderOptions.map(({ rider, statusInfo }) => (
+              {riderOptions.map(({ rider, statusInfo, codInfo }) => (
                 <option
                   key={rider.rider_id}
                   value={rider.rider_id}
                   disabled={!statusInfo.eligible}
                 >
-                  {rider.name || `Rider #${rider.rider_id}`} ({rider.vehicle_type}) — {statusInfo.label}
+                  {rider.name || `Rider #${rider.rider_id}`} ({rider.vehicle_type}) — {statusInfo.label} · COD: {codInfo.available ? `${codInfo.exposureFormatted} / ${codInfo.limitFormatted}` : 'Unavailable'}
                 </option>
               ))}
             </select>
@@ -751,7 +758,7 @@ export default function AdminDispatchPage() {
               required
             >
               <option value="">Choose a rider…</option>
-              {riderOptions.map(({ rider, statusInfo }) => {
+              {riderOptions.map(({ rider, statusInfo, codInfo }) => {
                 const isSameRider = Number(rider.rider_id) === Number(reassignTarget?.trip?.rider_id);
                 return (
                   <option
@@ -759,7 +766,7 @@ export default function AdminDispatchPage() {
                     value={rider.rider_id}
                     disabled={!statusInfo.eligible || isSameRider}
                   >
-                    {rider.name || `Rider #${rider.rider_id}`} ({rider.vehicle_type}) — {isSameRider ? 'Current rider' : statusInfo.label}
+                    {rider.name || `Rider #${rider.rider_id}`} ({rider.vehicle_type}) — {isSameRider ? 'Current rider' : statusInfo.label} · COD: {codInfo.available ? `${codInfo.exposureFormatted} / ${codInfo.limitFormatted}` : 'Unavailable'}
                   </option>
                 );
               })}

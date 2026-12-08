@@ -497,6 +497,79 @@ PHP;
         $this->assertSame(260000, app(RiderCodExposureService::class)->calculateRiderExposureCents($riderId));
     }
 
+    public function test_rider_dashboard_exposes_authenticated_rider_cod_exposure_and_cap_without_cross_rider_leak(): void
+    {
+        [$cityId, $barangayId] = $this->resolveCityAndBarangay();
+        $now = CarbonImmutable::now('Asia/Manila');
+
+        $rider1User = $this->createUser('customer');
+        $rider1Id = $this->createOnlineRiderWithGps($rider1User, $cityId, 8.4800, 124.6350, $now);
+        $rider2User = $this->createUser('customer');
+        $rider2Id = $this->createOnlineRiderWithGps($rider2User, $cityId, 8.4800, 124.6350, $now);
+
+        $owner = $this->createUser('customer');
+        $rest = $this->createRestaurant($owner->user_id, $barangayId, 8.4810, 124.6360);
+        $cust = $this->createUser('customer');
+
+        // Rider 1 has 1,250.00 exposure (active 500 + delivered pending 750)
+        $r1Active = $this->createOrderWithPayment($cust->user_id, $rest, $barangayId, 500.00, 'cash', 'pending', 'out_for_delivery');
+        $this->createDeliveryRow($r1Active, null, $rider1Id, 'accepted');
+        $r1Delivered = $this->createOrderWithPayment($cust->user_id, $rest, $barangayId, 750.00, 'cash', 'paid', 'delivered');
+        $this->createDeliveryRow($r1Delivered, null, $rider1Id, 'delivered', 750.00, 'pending');
+
+        // Rider 2 has 2,900.00 exposure (must not leak into Rider 1's dashboard)
+        $r2Delivered = $this->createOrderWithPayment($cust->user_id, $rest, $barangayId, 2900.00, 'cash', 'paid', 'delivered');
+        $this->createDeliveryRow($r2Delivered, null, $rider2Id, 'delivered', 2900.00, 'submitted');
+
+        $this->actingAs($rider1User)->getJson('/api/rider/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.cod_exposure.current_exposure', 1250)
+            ->assertJsonPath('data.cod_exposure.current_exposure_formatted', '1250.00')
+            ->assertJsonPath('data.cod_exposure.max_cod_cash_on_hand', 3000)
+            ->assertJsonPath('data.cod_exposure.remaining_capacity', 1750)
+            ->assertJsonPath('data.cod_exposure.at_limit', false);
+
+        $this->actingAs($rider2User)->getJson('/api/rider/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.cod_exposure.current_exposure', 2900)
+            ->assertJsonPath('data.cod_exposure.remaining_capacity', 100);
+    }
+
+    public function test_admin_dispatch_board_exposes_per_rider_cod_exposure_without_cross_rider_leak(): void
+    {
+        $admin = $this->createUser('admin');
+        [$cityId, $barangayId] = $this->resolveCityAndBarangay();
+        $now = CarbonImmutable::now('Asia/Manila');
+
+        $rider1User = $this->createUser('customer');
+        $rider1Id = $this->createOnlineRiderWithGps($rider1User, $cityId, 8.4800, 124.6350, $now);
+        $rider2User = $this->createUser('customer');
+        $rider2Id = $this->createOnlineRiderWithGps($rider2User, $cityId, 8.4800, 124.6350, $now);
+
+        $owner = $this->createUser('customer');
+        $rest = $this->createRestaurant($owner->user_id, $barangayId, 8.4810, 124.6360);
+        $cust = $this->createUser('customer');
+
+        $r1Order = $this->createOrderWithPayment($cust->user_id, $rest, $barangayId, 950.00, 'cash', 'paid', 'delivered');
+        $this->createDeliveryRow($r1Order, null, $rider1Id, 'delivered', 950.00, 'pending');
+
+        $r2Order = $this->createOrderWithPayment($cust->user_id, $rest, $barangayId, 3000.00, 'cash', 'paid', 'delivered');
+        $this->createDeliveryRow($r2Order, null, $rider2Id, 'delivered', 3000.00, 'submitted');
+
+        $board = $this->actingAs($admin)->getJson("/api/admin/dispatch/board?zone_city_id={$cityId}")
+            ->assertOk()
+            ->json('data.online_riders');
+
+        $byRider = collect($board)->keyBy('rider_id');
+        $this->assertSame(950, $byRider[$rider1Id]['cod_exposure']['current_exposure']);
+        $this->assertSame(2050, $byRider[$rider1Id]['cod_exposure']['remaining_capacity']);
+        $this->assertFalse($byRider[$rider1Id]['cod_exposure']['at_limit']);
+
+        $this->assertSame(3000, $byRider[$rider2Id]['cod_exposure']['current_exposure']);
+        $this->assertSame(0, $byRider[$rider2Id]['cod_exposure']['remaining_capacity']);
+        $this->assertTrue($byRider[$rider2Id]['cod_exposure']['at_limit']);
+    }
+
     /**
      * @return array{int, int}
      */

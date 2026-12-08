@@ -11,6 +11,7 @@ import { RiderAvatarImage } from '../components/RiderAvatarControl';
 import riderService from '../../../services/riderService';
 import { useAuth } from '../../../hooks/useAuth';
 import { canFetchAvailableDeliveries, isRiderOnline } from '../utils/availability';
+import { buildCodExposureSummary } from '../utils/codExposure';
 import './RiderDashboardPage.css';
 
 const DAILY_TRIP_GOAL = 10;
@@ -41,18 +42,30 @@ export default function RiderDashboardPage() {
   const offlinePromptShownRef = useRef(false);
   const availableInFlightRef = useRef(false);
   const acceptInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  const dashboardSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadDashboard = useCallback(async ({ silent = false } = {}) => {
+    const seq = ++dashboardSeqRef.current;
     if (!silent) {
       setLoading(true);
       setError(null);
     }
     try {
       const data = await riderService.getDashboard();
+      if (!mountedRef.current || seq !== dashboardSeqRef.current) return;
       setDashboard(data);
       const availableResult = canFetchAvailableDeliveries(data)
         ? await riderService.getAvailableDeliveries({ perPage: 5 }).catch(() => ({ deliveries: [] }))
         : { deliveries: [] };
+      if (!mountedRef.current || seq !== dashboardSeqRef.current) return;
       const list = Array.isArray(availableResult?.deliveries)
         ? availableResult.deliveries
         : Array.isArray(availableResult?.data)
@@ -60,11 +73,12 @@ export default function RiderDashboardPage() {
           : [];
       setAvailableDeliveries(list);
     } catch (err) {
+      if (!mountedRef.current || seq !== dashboardSeqRef.current) return;
       if (!silent) {
         setError(err?.message || 'Unable to load rider dashboard.');
       }
     } finally {
-      if (!silent) {
+      if (mountedRef.current && seq === dashboardSeqRef.current && !silent) {
         setLoading(false);
       }
     }
@@ -99,6 +113,14 @@ export default function RiderDashboardPage() {
   }, [loadDashboard]);
 
   useEffect(() => {
+    const handleRiderUpdated = () => {
+      loadDashboard({ silent: true });
+    };
+    window.addEventListener('salo:riderUpdated', handleRiderUpdated);
+    return () => window.removeEventListener('salo:riderUpdated', handleRiderUpdated);
+  }, [loadDashboard]);
+
+  useEffect(() => {
     if (!canFetchAvailableDeliveries(dashboard)) {
       return undefined;
     }
@@ -110,6 +132,7 @@ export default function RiderDashboardPage() {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
+        loadDashboard({ silent: true });
         refreshAvailableDeliveries({ silent: true });
       }
     };
@@ -119,7 +142,7 @@ export default function RiderDashboardPage() {
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [dashboard, refreshAvailableDeliveries]);
+  }, [dashboard, loadDashboard, refreshAvailableDeliveries]);
 
   const handleAcceptDelivery = async (orderId) => {
     if (acceptInFlightRef.current || acceptingId !== null) return;
@@ -222,6 +245,7 @@ export default function RiderDashboardPage() {
   const completedToday = Number(stats.completed_today ?? 0);
   const goalPercent = Math.min(100, Math.round((completedToday / DAILY_TRIP_GOAL) * 100));
   const activeTab = RIDER_DECK_TABS[deckIndex];
+  const codSummary = buildCodExposureSummary(dashboard?.cod_exposure, { loading, error });
 
   return (
     <div className="rider-page-shell rider-dashboard-page">
@@ -328,6 +352,67 @@ export default function RiderDashboardPage() {
         <StatCard label="Completed today" value={String(completedToday)} tone="green" />
         <StatCard label="Active delivery" value={stats.has_active_delivery ? '1 Active' : 'None'} tone="gold" />
         <StatCard label="Available nearby" value={String(availableDeliveries.length)} tone="brown" />
+      </section>
+
+      {/* ── COD Cash-on-Hand Exposure ─────────────────────────────── */}
+      <section
+        className={`rider-cod-exposure-card rider-cod-exposure-card--${codSummary.tone}`}
+        aria-label="COD cash-on-hand exposure"
+      >
+        <div className="rider-cod-exposure-header">
+          <div>
+            <span className="rider-cod-exposure-eyebrow">Cash-on-hand cap</span>
+            <h2 className="rider-cod-exposure-title">COD Exposure</h2>
+          </div>
+          <span className={`rider-cod-exposure-badge rider-cod-exposure-badge--${codSummary.tone}`}>
+            {codSummary.statusLabel}
+          </span>
+        </div>
+
+        {codSummary.state === 'ready' ? (
+          <>
+            <div className="rider-cod-exposure-metrics">
+              <div className="rider-cod-exposure-metric">
+                <span>Current COD exposure</span>
+                <strong>{codSummary.currentExposureFormatted}</strong>
+              </div>
+              <div className="rider-cod-exposure-metric">
+                <span>Configured limit</span>
+                <strong>{codSummary.configuredLimitFormatted}</strong>
+              </div>
+              <div className="rider-cod-exposure-metric">
+                <span>Remaining capacity</span>
+                <strong>{codSummary.remainingCapacityFormatted}</strong>
+              </div>
+              <div className="rider-cod-exposure-metric">
+                <span>Limit used</span>
+                <strong>{codSummary.usagePercentageLabel}</strong>
+              </div>
+            </div>
+
+            <div className="rider-cod-exposure-progress" role="progressbar" aria-valuenow={Math.round(codSummary.clampedBarPercent)} aria-valuemin={0} aria-valuemax={100}>
+              <div
+                className={`rider-cod-exposure-progress-fill rider-cod-exposure-progress-fill--${codSummary.tone}`}
+                style={{ width: `${codSummary.clampedBarPercent}%` }}
+              />
+            </div>
+
+            <p className="rider-cod-exposure-guidance">{codSummary.guidanceText}</p>
+          </>
+        ) : (
+          <p className="rider-cod-exposure-guidance" role="status">
+            {codSummary.errorMessage || codSummary.guidanceText}
+          </p>
+        )}
+
+        <div className="rider-cod-exposure-footer">
+          <p className="rider-cod-exposure-explain">
+            Includes active uncollected COD (accepted, picked-up, in-transit) and delivered COD awaiting remittance confirmation (pending, submitted, discrepancy). Confirmed remittances, online payments, cancelled/failed, and reassigned cancelled deliveries are excluded.
+          </p>
+          <Link to="/rider/earnings" className="rider-cod-exposure-link">
+            Manage COD remittance →
+          </Link>
+        </div>
       </section>
 
       {/* ── Active Delivery Banner or Available Deliveries Queue ──── */}

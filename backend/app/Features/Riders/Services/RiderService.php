@@ -6,6 +6,7 @@ use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
+use App\Support\Money;
 use App\Support\Storage\StoragePurpose;
 use App\Support\WorkspaceAccessResolver;
 use Carbon\CarbonImmutable;
@@ -65,6 +66,11 @@ class RiderService
             ])
             ->first();
 
+        $codExposureService = app(RiderCodExposureService::class);
+        $exposureCents = $codExposureService->calculateRiderExposureCents((int) $rider->rider_id);
+        $limitCents = $codExposureService->getMaxCodCashOnHandCents($riderOps);
+        $remainingCents = max(0, $limitCents - $exposureCents);
+
         return [
             'rider' => $this->formatRiderProfile($user, $rider, $availability),
             'availability' => $availability,
@@ -77,6 +83,17 @@ class RiderService
                 'has_active_delivery' => $activeDelivery !== null,
             ],
             'active_delivery' => $activeDelivery,
+            'cod_exposure' => [
+                'current_exposure' => round($exposureCents / 100, 2),
+                'current_exposure_formatted' => Money::fromCents($exposureCents),
+                'max_cod_cash_on_hand' => round($limitCents / 100, 2),
+                'max_cod_cash_on_hand_formatted' => Money::fromCents($limitCents),
+                'remaining_capacity' => round($remainingCents / 100, 2),
+                'remaining_capacity_formatted' => Money::fromCents($remainingCents),
+                'usage_percentage' => $limitCents > 0 ? round(($exposureCents / $limitCents) * 100, 1) : 0.0,
+                'at_limit' => $limitCents > 0 ? $remainingCents === 0 : $exposureCents > 0,
+                'exceeds_limit' => $exposureCents > $limitCents,
+            ],
         ];
     }
 

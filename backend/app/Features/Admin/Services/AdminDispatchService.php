@@ -15,6 +15,7 @@ use App\Features\Riders\Services\RouteExecutionService;
 use App\Features\Riders\Services\RoutePlannerService;
 use App\Models\User;
 use App\Support\AuditLogService;
+use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -384,6 +385,10 @@ class AdminDispatchService
                 ->keyBy('rider_id')
             : collect();
 
+        $riderOps = $this->platformSettingsService->getRiderOperationsSettings();
+        $codExposureService = $this->codExposureService ?? app(RiderCodExposureService::class);
+        $maxCodCapCents = $codExposureService->getMaxCodCashOnHandCents($riderOps);
+
         $onlineRiders = [];
         foreach ($riderRows as $r) {
             $rid = (int) $r->rider_id;
@@ -407,6 +412,9 @@ class AdminDispatchService
                 continue;
             }
 
+            $exposureCents = $codExposureService->calculateRiderExposureCents($rid);
+            $remainingCents = max(0, $maxCodCapCents - $exposureCents);
+
             $onlineRiders[] = [
                 'rider_id' => $rid,
                 'name' => trim(($r->first_name ?? '').' '.($r->last_name ?? '')),
@@ -424,6 +432,17 @@ class AdminDispatchService
                     'current_stop_seq' => (int) $activeBatch->current_stop_seq,
                 ] : null,
                 'eligible_for_manual_assign' => $eligible,
+                'cod_exposure' => [
+                    'current_exposure' => round($exposureCents / 100, 2),
+                    'current_exposure_formatted' => Money::fromCents($exposureCents),
+                    'max_cod_cash_on_hand' => round($maxCodCapCents / 100, 2),
+                    'max_cod_cash_on_hand_formatted' => Money::fromCents($maxCodCapCents),
+                    'remaining_capacity' => round($remainingCents / 100, 2),
+                    'remaining_capacity_formatted' => Money::fromCents($remainingCents),
+                    'usage_percentage' => $maxCodCapCents > 0 ? round(($exposureCents / $maxCodCapCents) * 100, 1) : 0.0,
+                    'at_limit' => $maxCodCapCents > 0 ? $remainingCents === 0 : $exposureCents > 0,
+                    'exceeds_limit' => $exposureCents > $maxCodCapCents,
+                ],
             ];
         }
 

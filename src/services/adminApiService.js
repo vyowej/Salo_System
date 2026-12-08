@@ -477,6 +477,16 @@ export const adminApiService = {
     return response?.data ?? { configurable: false, items: [] };
   },
 
+  async getRiderOperationsConfig() {
+    const response = await apiClient.get('/admin/config/rider-operations');
+    return response?.data ?? null;
+  },
+
+  async updateRiderOperationsConfig(payload) {
+    const response = await apiClient.put('/admin/config/rider-operations', payload);
+    return response?.data ?? null;
+  },
+
   async getReportsSummary(params = {}) {
     const response = await apiClient.get(`/admin/reports/summary${toQueryString(params)}`);
     return response?.data ?? null;

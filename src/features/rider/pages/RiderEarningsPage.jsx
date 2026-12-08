@@ -86,6 +86,7 @@ export default function RiderEarningsPage() {
       const count = res?.submission?.submitted_count ?? selectedIds.length;
       const amt = res?.submission?.submitted_amount ?? selectedTotal;
       setNotice(`Submitted ${count} COD delivery(ies) totaling ${formatPeso(amt)} for admin verification.`);
+      window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       setError(err?.message || 'Unable to submit COD remittance.');
     } finally {
