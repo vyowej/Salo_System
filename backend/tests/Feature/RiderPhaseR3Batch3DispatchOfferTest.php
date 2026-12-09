@@ -56,6 +56,7 @@ class RiderPhaseR3Batch3DispatchOfferTest extends TestCase
             DB::table('deliveries')->whereIn('delivery_id', $this->cleanup['delivery_ids'])->delete();
         }
         if ($this->cleanup['order_ids'] !== []) {
+            DB::table('notifications')->where('related_entity_type', 'order')->whereIn('related_entity_id', $this->cleanup['order_ids'])->delete();
             DB::table('rider_delivery_declines')->whereIn('order_id', $this->cleanup['order_ids'])->delete();
             DB::table('deliveries')->whereIn('order_id', $this->cleanup['order_ids'])->delete();
             DB::table('orders')->whereIn('order_id', $this->cleanup['order_ids'])->delete();
@@ -73,6 +74,7 @@ class RiderPhaseR3Batch3DispatchOfferTest extends TestCase
         if ($this->cleanup['restaurant_ids'] !== []) {
             DB::table('restaurant_staff')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->delete();
             DB::table('restaurant_owners')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->delete();
+            DB::table('restaurants')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->update(['brand_restaurant_id' => null]);
             DB::table('restaurants')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->delete();
         }
         if ($this->cleanup['rider_ids'] !== []) {
@@ -950,6 +952,9 @@ PHP;
             'address_id' => $addrId,
             'restaurant_status' => 'active',
             'accepting_orders' => 1,
+        ]);
+        DB::table('restaurants')->where('restaurant_id', $restId)->update([
+            'brand_restaurant_id' => $restId,
         ]);
         $this->cleanup['restaurant_ids'][] = $restId;
         DB::table('restaurant_owners')->insert([

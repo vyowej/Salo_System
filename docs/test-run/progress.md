@@ -744,3 +744,31 @@ This entry corrects earlier migration and rider-delivery results in the precedin
 - Order 29 remains admin-cancelled; payment pending.
 - Reservation 1 remains expired; reservation 9 remains No-Show.
 - Reservation settings were restored as listed above. No rows were deleted.
+
+## Backend-suite failure diagnosis (2026-12-09)
+
+The five failing tests were rerun by filter and reproduced (0 passed, 5 failed). The test database target was verified as `salo_test` from `phpunit.xml`; the integrity command itself reported `[salo_test]`. No application code was changed.
+
+### Four branch-integrity failures: shared test-database anomaly
+
+- Read-only `salo:check-branch-integrity` output: `brand_restaurant_id IS NULL: 1`; every other reported branch and permit anomaly count was 0.
+- The single row is active root restaurant 51018, `R4B Kitchen 6b17e10280441`, created 2026-12-08 18:50:42, with `parent_restaurant_id=NULL` and `brand_restaurant_id=NULL`.
+- This explains the failures in `AdminApplicationReviewTest`, `BranchPermitsSchemaTest`, `MultiBranchAuthorizationMatrixTest`, and `MultiBranchSchemaBackfillTest`: their expected global integrity check / zero-null assertions are blocked by that pre-existing row, unrelated to the test's own branch data.
+- Its name matches the fixture pattern in `RiderPhaseR4BAdminDispatchTest::createRestaurant()`, which inserts a root restaurant without setting `brand_restaurant_id`. The test class has cleanup code, so why this particular fixture remained in `salo_test` is not established; it may be a prior escaped cleanup. No row was changed or removed.
+
+### Notification test failure: pre-existing orphan records
+
+- `NotificationsTest::test_delivery_assignment_notifies_customer_and_restaurant_handlers_with_privacy_and_duplicate_guards` fails at its initial assertion that there are zero `delivery_rider_assigned` notifications, before its successful-accept behavior is exercised.
+- The read-only query found exactly two existing rows, one customer and one restaurant notification for the same `ORD-R3B3-...` order (order ID 23412); that order no longer exists in `salo_test`.
+- This matches the R3B3 dispatch-offer test fixture. Its `tearDown()` deletes fixture orders but does not delete notifications by those order IDs, so it can leave these orphan rows and contaminate later tests.
+- Conclusion: this failure is test-data cleanup/isolation, not evidence that the tested notification flow emitted two notifications incorrectly.
+
+No cleanup or repair was performed. These findings do not establish that the overall branch-integrity command or notification feature has no other defects; the affected tests need isolated/clean fixture data to verify those behaviors.
+
+## Verification after dispatch fixture cleanup (2026-12-09)
+
+- PASS: `php artisan test --filter="RiderPhaseR3Batch3DispatchOfferTest|RiderPhaseR4BAdminDispatchTest"`: 16 passed, 211 assertions. The three concurrency/conflict failures reported in the earlier run did not reproduce.
+- PASS: complete `php artisan test`: 598 passed, 7,979 assertions.
+- PASS: post-suite read-only `salo:check-branch-integrity` on `salo_test`: zero anomalies.
+- PASS: post-suite read-only count of `delivery_rider_assigned` notifications on `salo_test`: 0.
+- No manual database cleanup or application-code changes were performed during this verification. The dispatch fixture/teardown edits remain uncommitted.

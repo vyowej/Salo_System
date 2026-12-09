@@ -77,6 +77,7 @@ class RiderPhaseR4BAdminDispatchTest extends TestCase
         }
         if ($this->cleanup['restaurant_ids'] !== []) {
             DB::table('restaurant_owners')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->delete();
+            DB::table('restaurants')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->update(['brand_restaurant_id' => null]);
             DB::table('restaurants')->whereIn('restaurant_id', $this->cleanup['restaurant_ids'])->delete();
         }
         if ($this->cleanup['rider_ids'] !== []) {
@@ -852,6 +853,9 @@ PHP;
             'address_id' => $addrId,
             'restaurant_status' => 'active',
             'accepting_orders' => 1,
+        ]);
+        DB::table('restaurants')->where('restaurant_id', $restId)->update([
+            'brand_restaurant_id' => $restId,
         ]);
         $this->cleanup['restaurant_ids'][] = $restId;
 
