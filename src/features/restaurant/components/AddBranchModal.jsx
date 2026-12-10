@@ -8,9 +8,7 @@ import LocationPickerModal from '../../../pages/BusinessApplication/components/L
 import ownerService from '../../../services/ownerService';
 import { useAuth } from '../../../hooks/useAuth';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
-import { BRANCH_PERMIT_COPY, BRANCH_WORKSPACE_COPY } from '../content/branchContent';
-import BranchPermitFields from './BranchPermitFields';
-import './BranchPermitPanel.css';
+import { BRANCH_WORKSPACE_COPY } from '../content/branchContent';
 import {
   buildCreateBranchPayload,
   createInitialAddBranchForm,
@@ -184,11 +182,11 @@ export default function AddBranchModal({ open, onClose, onCreated }) {
 
           <div className="salo-add-branch-pin-box">
             <div>
-              <strong>Map Pin Coordinates</strong>
+              <strong className="salo-add-branch-section-title">Map Pin Coordinates</strong>
               <p className="salo-add-branch-pin-meta">
                 {form.mapPinned && form.latitude != null && form.longitude != null
                   ? `Pin set at ${Number(form.latitude).toFixed(6)}° N, ${Number(form.longitude).toFixed(6)}° E`
-                  : 'Required: drop a map pin to locate this branch for rider dispatch.'}
+                  : 'Optional: drop a map pin for exact delivery distance calculation.'}
               </p>
               {pinError && <ErrorMessage>{pinError}</ErrorMessage>}
             </div>
@@ -197,8 +195,8 @@ export default function AddBranchModal({ open, onClose, onCreated }) {
             </Button>
           </div>
 
-          <fieldset className="salo-add-branch-fieldset">
-            <legend>{BRANCH_WORKSPACE_COPY.addBranchServicesLabel}</legend>
+          <div className="salo-add-branch-section">
+            <h4 className="salo-add-branch-section-title">{BRANCH_WORKSPACE_COPY.addBranchServicesLabel}</h4>
             <div className="salo-add-branch-checks">
               <label>
                 <input
@@ -234,56 +232,29 @@ export default function AddBranchModal({ open, onClose, onCreated }) {
               </label>
             </div>
             {serviceError && <ErrorMessage>{serviceError}</ErrorMessage>}
-          </fieldset>
-
-          <div className="salo-add-branch-copy-options">
-            <label>
-              <input
-                type="checkbox"
-                checked={form.copy_operating_hours}
-                onChange={(e) => setForm((prev) => ({ ...prev, copy_operating_hours: e.target.checked }))}
-              />
-              <span>{BRANCH_WORKSPACE_COPY.addBranchCopyHoursLabel}</span>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.copy_menu}
-                onChange={(e) => setForm((prev) => ({ ...prev, copy_menu: e.target.checked }))}
-              />
-              <span>{BRANCH_WORKSPACE_COPY.addBranchCopyMenuLabel}</span>
-            </label>
           </div>
 
-          <fieldset className="salo-add-branch-fieldset salo-add-branch-permit-fieldset">
-            <legend>{BRANCH_PERMIT_COPY.sectionTitle}</legend>
-            <p className="salo-add-branch-permit-helper">{BRANCH_PERMIT_COPY.sectionSubtitle}</p>
-            <BranchPermitFields
-              idPrefix="add-branch-permit"
-              file={form.mayors_permit}
-              isRequiredLocally={form.is_required_locally}
-              exemptionReason={form.exemption_reason}
-              errors={errors}
-              disabled={submitting}
-              onFileChange={(nextFile) => {
-                setForm((prev) => ({ ...prev, mayors_permit: nextFile }));
-                setErrors((prev) => ({ ...prev, mayors_permit: undefined }));
-              }}
-              onToggleNotRequired={(nextRequired) => {
-                setForm((prev) => ({
-                  ...prev,
-                  is_required_locally: nextRequired,
-                  mayors_permit: nextRequired ? prev.mayors_permit : null,
-                }));
-                setErrors((prev) => ({ ...prev, mayors_permit: undefined, exemption_reason: undefined }));
-              }}
-              onExemptionChange={(nextText) => {
-                setForm((prev) => ({ ...prev, exemption_reason: nextText }));
-                setErrors((prev) => ({ ...prev, exemption_reason: undefined }));
-              }}
-              onClientFileError={(msg) => setErrors((prev) => ({ ...prev, mayors_permit: msg || undefined }))}
-            />
-          </fieldset>
+          <div className="salo-add-branch-section">
+            <h4 className="salo-add-branch-section-title">Setup from Main Branch</h4>
+            <div className="salo-add-branch-copy-options">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={form.copy_operating_hours}
+                  onChange={(e) => setForm((prev) => ({ ...prev, copy_operating_hours: e.target.checked }))}
+                />
+                <span>{BRANCH_WORKSPACE_COPY.addBranchCopyHoursLabel}</span>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={form.copy_menu}
+                  onChange={(e) => setForm((prev) => ({ ...prev, copy_menu: e.target.checked }))}
+                />
+                <span>{BRANCH_WORKSPACE_COPY.addBranchCopyMenuLabel}</span>
+              </label>
+            </div>
+          </div>
         </form>
       </Modal>
 

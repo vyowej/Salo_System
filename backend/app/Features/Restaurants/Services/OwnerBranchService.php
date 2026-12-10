@@ -188,7 +188,7 @@ class OwnerBranchService
         }
 
         $permitFile = $request->file('mayors_permit');
-        $permitInput = $this->branchPermitService->validateInitialPermitInput($permitFile, $validated);
+        $permitInput = ['mode' => 'none', 'exemption_reason' => null];
         $newlyStoredPath = null;
         $applicationId = (int) (DB::table('restaurant_applications')->where('restaurant_id', $brandId)->value('restaurant_application_id') ?? $brandId);
         $ownerName = trim(((string) ($owner->first_name ?? '')).' '.((string) ($owner->last_name ?? ''))) ?: 'Owner';
@@ -269,7 +269,7 @@ class OwnerBranchService
                 'reservation_max_party_size' => $root->reservation_max_party_size,
                 'reservation_notes' => $root->reservation_notes,
                 'restaurant_status' => 'active',
-                'is_published' => 0,
+                'is_published' => $copyMenu ? 1 : 0,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);

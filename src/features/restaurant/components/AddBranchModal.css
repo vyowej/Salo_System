@@ -1,6 +1,8 @@
 .salo-add-branch-form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4, 16px);
+  padding-top: 2px;
 }
 
 .salo-add-branch-alert {
@@ -19,15 +21,33 @@
   gap: var(--space-3, 12px);
 }
 
+.salo-add-branch-pin-box,
+.salo-add-branch-section {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg, 12px);
+  border: 1px solid var(--border-secondary, #e5e7eb);
+  background: var(--surface-secondary, #f8f9fa);
+}
+
 .salo-add-branch-pin-box {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3, 12px);
-  padding: var(--space-3, 12px);
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border-secondary, #e5e7eb);
-  background: var(--surface-secondary, #f8f9fa);
+}
+
+.salo-add-branch-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.salo-add-branch-section-title {
+  margin: 0;
+  font-size: var(--font-size-sm, 13px);
+  font-weight: 700;
+  color: var(--text-primary, #171717);
+  display: block;
 }
 
 .salo-add-branch-pin-meta {
@@ -36,52 +56,33 @@
   color: var(--text-secondary, #525252);
 }
 
-.salo-add-branch-fieldset {
-  margin: 0;
-  padding: var(--space-4, 16px);
-  border-radius: var(--radius-lg, 12px);
-  border: 1px solid var(--border-primary, #e5e7eb);
-  background: var(--surface-secondary, #f8f9fa);
-  display: grid;
-  gap: var(--space-3, 12px);
-}
-
-.salo-add-branch-fieldset legend {
-  padding: 0 var(--space-2, 8px);
-  font-size: var(--font-size-xs, 12px);
-  font-weight: 700;
-  color: var(--text-primary, #171717);
-}
-
-.salo-add-branch-permit-helper {
-  margin: 0;
-  font-size: var(--font-size-xs, 12px);
-  color: var(--text-secondary, #525252);
-  line-height: 1.45;
-}
-
 .salo-add-branch-checks {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3, 12px) var(--space-5, 20px);
+  gap: 10px 20px;
 }
 
 .salo-add-branch-copy-options {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
-  padding: var(--space-3, 12px) var(--space-4, 16px);
-  border-radius: var(--radius-md, 10px);
-  border: 1px solid var(--border-secondary, #e5e7eb);
-  background: var(--surface-secondary, #f8f9fa);
+  gap: 8px;
 }
 
 .salo-add-branch-checks label,
 .salo-add-branch-copy-options label {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2, 8px);
-  font-size: var(--font-size-sm, 14px);
+  gap: 8px;
+  font-size: var(--font-size-sm, 13px);
+  color: var(--text-primary, #171717);
+  cursor: pointer;
+}
+
+.salo-add-branch-checks input[type="checkbox"],
+.salo-add-branch-copy-options input[type="checkbox"] {
+  accent-color: var(--accent, #d95d28);
+  width: 15px;
+  height: 15px;
   cursor: pointer;
 }
 

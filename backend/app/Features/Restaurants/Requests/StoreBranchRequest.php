@@ -30,8 +30,8 @@ class StoreBranchRequest extends FormRequest
             'building_name' => ['nullable', 'string', 'max:150'],
             'landmark' => ['nullable', 'string', 'max:500'],
             'postal_code' => ['nullable', 'string', 'regex:/^[0-9]{4}$/'],
-            'latitude' => ['required', 'numeric', 'between:-90,90'],
-            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
 
             'offers_delivery' => ['nullable', 'boolean'],
             'offers_pickup' => ['nullable', 'boolean'],

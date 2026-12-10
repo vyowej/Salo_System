@@ -377,56 +377,6 @@ export default function OwnerOrdersPage() {
                       </div>
                     )}
 
-                    {isPickupCodeHandoffStage(order) && (() => {
-                      const pickupCode = getVisiblePickupCode(order);
-                      return (
-                        <section
-                          aria-label="Pickup verification code"
-                          style={{
-                            marginBottom: 16,
-                            padding: '12px 14px',
-                            borderRadius: 'var(--radius-md)',
-                            border: '1px solid var(--border-primary)',
-                            background: 'var(--surface-primary)',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 12,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <div style={{ minWidth: 0 }}>
-                            <strong style={{ display: 'block', fontSize: 'var(--font-size-sm)' }}>
-                              Pickup verification code
-                            </strong>
-                            <small style={{ color: 'var(--text-secondary)', display: 'block', marginTop: 2 }}>
-                              Provide this code to the assigned rider. The rider must verify it before pickup is completed.
-                            </small>
-                          </div>
-                          {pickupCode ? (
-                            <span
-                              style={{
-                                fontFamily: 'monospace',
-                                fontSize: '1.35rem',
-                                fontWeight: 700,
-                                letterSpacing: '0.3em',
-                                padding: '6px 12px',
-                                borderRadius: 'var(--radius-sm)',
-                                background: 'var(--surface-secondary)',
-                                border: '1px solid var(--border-primary)',
-                              }}
-                            >
-                              {pickupCode}
-                            </span>
-                          ) : (
-                            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-                              Pickup code is not currently available.
-                            </span>
-                          )}
-                        </section>
-                      );
-                    })()}
-
                     {statusKey === 'pending' ? (
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {access.canAccess(['orders.accept']) && (

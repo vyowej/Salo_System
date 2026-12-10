@@ -352,6 +352,15 @@ export function SettingsAccountSection({
   ]);
 
   const roleMeta = ROLE_META[role] || ROLE_META.customer;
+  const userWorkspaces = resolveUserWorkspaces(activeUser);
+  const isVerifiedPartner =
+    userWorkspaces.includes('restaurant') ||
+    userWorkspaces.includes('rider') ||
+    ['approved', 'active'].includes(String(activeUser?.rider_profile?.rider_status || '').toLowerCase()) ||
+    Boolean(
+      Array.isArray(activeUser?.owned_restaurants) &&
+        activeUser.owned_restaurants.some((r) => ['approved', 'active'].includes(String(r?.restaurant_status || '').toLowerCase()))
+    );
 
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
@@ -360,7 +369,13 @@ export function SettingsAccountSection({
     setProfileSaving(true);
 
     try {
-      const updatedUser = await accountService.updateProfile(profileForm);
+      const payload = isVerifiedPartner
+        ? {
+            username: profileForm.username,
+            phone_number: profileForm.phone_number,
+          }
+        : profileForm;
+      const updatedUser = await accountService.updateProfile(payload);
       updateUser?.(updatedUser);
       setProfileStatus('Profile updated.');
     } catch (err) {
@@ -393,8 +408,20 @@ export function SettingsAccountSection({
         </div>
       </SettingsCard>
 
-      <SettingsCard title="Account profile" description="Update your personal details and contact number.">
+      <SettingsCard
+        title="Account profile"
+        description={
+          isVerifiedPartner
+            ? 'Your legal name and date of birth are locked to protect your verified Rider / Restaurant Owner identity.'
+            : 'Update your personal details and contact number.'
+        }
+      >
         <form onSubmit={handleProfileSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {isVerifiedPartner && (
+            <p className="salo-settings-field-hint" style={{ margin: 0, padding: '8px 12px', borderRadius: '8px', background: 'var(--surface-secondary)', border: '1px solid var(--border-secondary)' }}>
+              <strong>Verified Identity Lock:</strong> Legal name and date of birth cannot be edited after Rider or Restaurant approval. You can still update your username and phone number.
+            </p>
+          )}
           <div className="salo-settings-form-grid">
             <SettingsField id={`settings-username-${role}`} label="Username">
               <input
@@ -406,31 +433,49 @@ export function SettingsAccountSection({
               />
             </SettingsField>
 
-            <SettingsField id={`settings-first-name-${role}`} label="First name">
+            <SettingsField
+              id={`settings-first-name-${role}`}
+              label="First name"
+              hint={isVerifiedPartner ? 'Locked (verified identity)' : undefined}
+            >
               <input
                 id={`settings-first-name-${role}`}
                 type="text"
                 value={profileForm.first_name}
+                readOnly={isVerifiedPartner}
+                disabled={isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, first_name: event.target.value }))}
                 required
               />
             </SettingsField>
 
-            <SettingsField id={`settings-middle-initial-${role}`} label="Middle initial">
+            <SettingsField
+              id={`settings-middle-initial-${role}`}
+              label="Middle initial"
+              hint={isVerifiedPartner ? 'Locked (verified identity)' : undefined}
+            >
               <input
                 id={`settings-middle-initial-${role}`}
                 type="text"
                 maxLength={1}
                 value={profileForm.middle_initial}
+                readOnly={isVerifiedPartner}
+                disabled={isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, middle_initial: event.target.value }))}
               />
             </SettingsField>
 
-            <SettingsField id={`settings-last-name-${role}`} label="Last name">
+            <SettingsField
+              id={`settings-last-name-${role}`}
+              label="Last name"
+              hint={isVerifiedPartner ? 'Locked (verified identity)' : undefined}
+            >
               <input
                 id={`settings-last-name-${role}`}
                 type="text"
                 value={profileForm.last_name}
+                readOnly={isVerifiedPartner}
+                disabled={isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, last_name: event.target.value }))}
                 required
               />
@@ -446,11 +491,17 @@ export function SettingsAccountSection({
               />
             </SettingsField>
 
-            <SettingsField id={`settings-dob-${role}`} label="Date of birth">
+            <SettingsField
+              id={`settings-dob-${role}`}
+              label="Date of birth"
+              hint={isVerifiedPartner ? 'Locked (verified identity)' : undefined}
+            >
               <input
                 id={`settings-dob-${role}`}
                 type="date"
                 value={profileForm.date_of_birth}
+                readOnly={isVerifiedPartner}
+                disabled={isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, date_of_birth: event.target.value }))}
               />
             </SettingsField>

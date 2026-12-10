@@ -27,9 +27,35 @@ class AccountService
         'date_of_birth',
     ];
 
+    private const LOCKED_VERIFIED_IDENTITY_FIELDS = [
+        'first_name',
+        'middle_initial',
+        'last_name',
+        'date_of_birth',
+    ];
+
     public function __construct(
         private readonly AuthService $authService,
     ) {}
+
+    private function isVerifiedPartner(User $user): bool
+    {
+        $hasVerifiedRider = DB::table('riders')
+            ->where('user_id', $user->user_id)
+            ->whereIn('rider_status', ['approved', 'active'])
+            ->exists();
+
+        if ($hasVerifiedRider) {
+            return true;
+        }
+
+        $hasVerifiedRestaurant = DB::table('restaurants')
+            ->where('owner_user_id', $user->user_id)
+            ->whereIn('restaurant_status', ['approved', 'active'])
+            ->exists();
+
+        return $hasVerifiedRestaurant || in_array($user->role, ['rider', 'restaurant_owner'], true);
+    }
 
     /**
      * Update only allow-listed profile fields on the authenticated user.
@@ -39,6 +65,7 @@ class AccountService
      */
     public function updateProfile(User $user, array $validated): array
     {
+        $isVerifiedPartner = $this->isVerifiedPartner($user);
         $updates = [];
 
         foreach (self::ALLOWED_PROFILE_FIELDS as $field) {
@@ -50,6 +77,22 @@ class AccountService
 
             if ($field === 'middle_initial') {
                 $value = ($value !== null && $value !== '') ? strtoupper((string) $value) : null;
+            }
+
+            if ($isVerifiedPartner && in_array($field, self::LOCKED_VERIFIED_IDENTITY_FIELDS, true)) {
+                $current = $user->{$field};
+                $normalizedCurrent = $current instanceof \DateTimeInterface
+                    ? $current->format('Y-m-d')
+                    : ($current !== null && $current !== '' ? (string) $current : null);
+                $normalizedIncoming = ($value !== null && $value !== '') ? (string) $value : null;
+
+                if ($normalizedIncoming !== $normalizedCurrent) {
+                    throw ValidationException::withMessages([
+                        $field => ['Your verified legal name and date of birth cannot be changed because you are a verified Rider or Restaurant Owner.'],
+                    ]);
+                }
+
+                continue;
             }
 
             $updates[$field] = $value;

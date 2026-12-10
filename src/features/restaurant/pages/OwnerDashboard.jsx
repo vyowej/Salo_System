@@ -196,6 +196,33 @@ export default function OwnerDashboard() {
         checklist={businessOnboarding.businessChecklist}
       />
 
+      {(Number(stats.totalMenuItems ?? stats.availableMenuItems ?? 1) === 0) && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 'var(--space-5)',
+            padding: '12px 16px',
+            borderRadius: 'var(--radius-md)',
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            color: '#92400e',
+            fontSize: 'var(--font-size-sm)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>
+            <strong>Not visible to customers yet:</strong> Add at least 1 menu item to make this restaurant visible to customers.
+          </span>
+          <Link to="/owner/menu" className="salo-partner-status-link">
+            Go to Menu →
+          </Link>
+        </div>
+      )}
+
       {access.restaurants.length > 1 && branchesList.length > 0 && (
         <section
           aria-label={BRANCH_WORKSPACE_COPY.allBranchesTitle}
@@ -246,17 +273,6 @@ export default function OwnerDashboard() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                     <Badge variant={branch.restaurant_status === 'active' ? 'success' : 'warning'} size="sm">
                       {branch.restaurant_status}
-                    </Badge>
-                    {access.isOwner && branch.parent_restaurant_id !== null && branch.permit_status && (() => {
-                      const permitMeta = getBranchPermitMeta(branch.permit_status);
-                      return permitMeta ? (
-                        <Badge variant={permitMeta.variant} size="sm">
-                          {permitMeta.label}
-                        </Badge>
-                      ) : null;
-                    })()}
-                    <Badge variant={branch.is_published ? 'info' : 'neutral'} size="sm">
-                      {branch.is_published ? BRANCH_WORKSPACE_COPY.switcherStatusPublished : BRANCH_WORKSPACE_COPY.switcherStatusDraft}
                     </Badge>
                     <Badge variant={branch.accepting_orders ? 'success' : 'neutral'} size="sm">
                       {branch.accepting_orders ? BRANCH_WORKSPACE_COPY.switcherAcceptingOrders : BRANCH_WORKSPACE_COPY.switcherPausedOrders}

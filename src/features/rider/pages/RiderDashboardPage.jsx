@@ -354,67 +354,6 @@ export default function RiderDashboardPage() {
         <StatCard label="Available nearby" value={String(availableDeliveries.length)} tone="brown" />
       </section>
 
-      {/* ── COD Cash-on-Hand Exposure ─────────────────────────────── */}
-      <section
-        className={`rider-cod-exposure-card rider-cod-exposure-card--${codSummary.tone}`}
-        aria-label="COD cash-on-hand exposure"
-      >
-        <div className="rider-cod-exposure-header">
-          <div>
-            <span className="rider-cod-exposure-eyebrow">Cash-on-hand cap</span>
-            <h2 className="rider-cod-exposure-title">COD Exposure</h2>
-          </div>
-          <span className={`rider-cod-exposure-badge rider-cod-exposure-badge--${codSummary.tone}`}>
-            {codSummary.statusLabel}
-          </span>
-        </div>
-
-        {codSummary.state === 'ready' ? (
-          <>
-            <div className="rider-cod-exposure-metrics">
-              <div className="rider-cod-exposure-metric">
-                <span>Current COD exposure</span>
-                <strong>{codSummary.currentExposureFormatted}</strong>
-              </div>
-              <div className="rider-cod-exposure-metric">
-                <span>Configured limit</span>
-                <strong>{codSummary.configuredLimitFormatted}</strong>
-              </div>
-              <div className="rider-cod-exposure-metric">
-                <span>Remaining capacity</span>
-                <strong>{codSummary.remainingCapacityFormatted}</strong>
-              </div>
-              <div className="rider-cod-exposure-metric">
-                <span>Limit used</span>
-                <strong>{codSummary.usagePercentageLabel}</strong>
-              </div>
-            </div>
-
-            <div className="rider-cod-exposure-progress" role="progressbar" aria-valuenow={Math.round(codSummary.clampedBarPercent)} aria-valuemin={0} aria-valuemax={100}>
-              <div
-                className={`rider-cod-exposure-progress-fill rider-cod-exposure-progress-fill--${codSummary.tone}`}
-                style={{ width: `${codSummary.clampedBarPercent}%` }}
-              />
-            </div>
-
-            <p className="rider-cod-exposure-guidance">{codSummary.guidanceText}</p>
-          </>
-        ) : (
-          <p className="rider-cod-exposure-guidance" role="status">
-            {codSummary.errorMessage || codSummary.guidanceText}
-          </p>
-        )}
-
-        <div className="rider-cod-exposure-footer">
-          <p className="rider-cod-exposure-explain">
-            Includes active uncollected COD (accepted, picked-up, in-transit) and delivered COD awaiting remittance confirmation (pending, submitted, discrepancy). Confirmed remittances, online payments, cancelled/failed, and reassigned cancelled deliveries are excluded.
-          </p>
-          <Link to="/rider/earnings" className="rider-cod-exposure-link">
-            Manage COD remittance →
-          </Link>
-        </div>
-      </section>
-
       {/* ── Active Delivery Banner or Available Deliveries Queue ──── */}
       {activeDelivery ? (
         <section className="rider-active-banner" aria-label="Active delivery">
@@ -427,7 +366,7 @@ export default function RiderDashboardPage() {
               Complete your current delivery before accepting another order.
             </p>
           </div>
-          <Link to="/rider/deliveries/active">
+          <Link to="/rider/deliveries">
             <Button variant="primary" size="sm">Open active delivery</Button>
           </Link>
         </section>
