@@ -22,14 +22,14 @@ C:\xampp\mysql\bin\mysql.exe -u root salo_db < database\salo_connect_delta.sql
 
 After pulling or committing migration changes, run `php artisan migrate` from `backend` and verify the applied state with `php artisan migrate:status`.
 
-### Fresh Installs (starting from `salo_db.sql`)
+### Fresh Installs (starting from `salo_db.sql` + `seeder.sql`)
 
 ```bash
-# 1. Import base schema
-C:\xampp\mysql\bin\mysql.exe -u root salo_db < database\salo_db.sql
+# 1. Import schema (tables, routines, triggers)
+C:\xampp\mysql\bin\mysql.exe -u root < database\salo_db.sql
 
-# 2. Apply SALO Connect delta schema
-C:\xampp\mysql\bin\mysql.exe -u root salo_db < database\salo_connect_delta.sql
+# 2. Import seed data (or run `php artisan db:seed` inside backend/)
+C:\xampp\mysql\bin\mysql.exe -u root salo_db < database\seeder\seeder.sql
 ```
 
 ---
