@@ -32,7 +32,7 @@ class ReviewModerationService
     public function listRestaurantFeedback(User $user, array $filters = []): array
     {
         $requestedRestaurantId = isset($filters['restaurant_id']) ? (int) $filters['restaurant_id'] : null;
-        $restaurant = $this->accessResolver->requireActiveAuthorizedRestaurantForOrders($user, $requestedRestaurantId);
+        $restaurant = $this->accessResolver->requireActiveAuthorizedRestaurantForReviews($user, $requestedRestaurantId, 'reviews.view');
         $restaurantId = (int) $restaurant->restaurant_id;
 
         $perPage = max(1, min(50, (int) ($filters['per_page'] ?? 15)));
@@ -151,7 +151,7 @@ class ReviewModerationService
             throw new NotFoundHttpException('Review not found.');
         }
 
-        $this->accessResolver->requireActiveAuthorizedRestaurantForOrders($user, (int) $review->restaurant_id);
+        $this->accessResolver->requireActiveAuthorizedRestaurantForReviews($user, (int) $review->restaurant_id, 'reviews.flag');
 
         if ($review->moderation_status !== 'published') {
             throw new ConflictHttpException("Only published reviews can be flagged (current status: {$review->moderation_status}).");

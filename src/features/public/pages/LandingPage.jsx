@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import BrandMark from '../../../components/common/BrandMark';
 import { useAuth } from '../../../hooks/useAuth';
 import LoginPage from '../../auth/pages/LoginPage';
@@ -15,7 +15,6 @@ import './LandingPage.css';
 export function AuthSlideshow({ initialReducedMotion = false }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [outgoingIndex, setOutgoingIndex] = useState(null);
-  const [loadedSlides, setLoadedSlides] = useState(() => new Set([0, 1]));
   const [isHovered, setIsHovered] = useState(false);
   const [isFocusedWithin, setIsFocusedWithin] = useState(false);
   const [isTabHidden, setIsTabHidden] = useState(() =>
@@ -33,16 +32,6 @@ export function AuthSlideshow({ initialReducedMotion = false }) {
   const outgoingTimerRef = useRef(null);
 
   const nextPreloadIndex = (activeIndex + 1) % authShowcaseSlides.length;
-
-  useEffect(() => {
-    setLoadedSlides((prev) => {
-      if (prev.has(activeIndex) && prev.has(nextPreloadIndex)) return prev;
-      const next = new Set(prev);
-      next.add(activeIndex);
-      next.add(nextPreloadIndex);
-      return next;
-    });
-  }, [activeIndex, nextPreloadIndex]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -197,20 +186,19 @@ export function AuthSlideshow({ initialReducedMotion = false }) {
               aria-label={`${index + 1} of ${authShowcaseSlides.length}`}
               aria-hidden={!isActive}
             >
-              {loadedSlides.has(index) && (
-                <img
-                  src={slide.image}
-                  alt={slide.alt}
-                  width="1200"
-                  height="900"
-                  loading={index === 0 ? 'eager' : 'lazy'}
-                  fetchPriority={index === 0 ? 'high' : 'auto'}
-                  style={{
-                    objectPosition: slide.objectPosition,
-                    '--kb-origin': slide.kenBurnsOrigin || 'center center',
-                  }}
-                />
-              )}
+              <img
+                src={slide.image}
+                alt={slide.alt}
+                width="1200"
+                height="900"
+                loading="eager"
+                decoding="async"
+                fetchPriority={index === 0 ? 'high' : 'low'}
+                style={{
+                  objectPosition: slide.objectPosition,
+                  '--kb-origin': slide.kenBurnsOrigin || 'center center',
+                }}
+              />
             </div>
           );
         })}
@@ -394,7 +382,50 @@ export default function LandingPage({ initialReducedMotion = false }) {
             {isRegister ? (
               <RegisterPage embedded onSwitch={switchMode} />
             ) : (
-              <LoginPage embedded onSwitch={switchMode} />
+              <>
+                <LoginPage embedded onSwitch={switchMode} />
+
+                <div className="salo-auth-roles" aria-label="Grow with SALO">
+                  <div className="salo-auth-roles__header">
+                    <span className="salo-auth-roles__eyebrow">One account, every role</span>
+                    <p className="salo-auth-roles__caption">
+                      Dine from local kitchens, or apply to partner with SALO.
+                    </p>
+                  </div>
+                  <div className="salo-auth-roles__grid">
+                    <Link to="/become-a-partner" className="salo-auth-role-card">
+                      <span className="salo-auth-role-card__icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M3 9l1.5-5h15L21 9" />
+                          <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+                          <path d="M5 12v8h14v-8" />
+                          <path d="M9 20v-5h6v5" />
+                        </svg>
+                      </span>
+                      <span className="salo-auth-role-card__body">
+                        <span className="salo-auth-role-card__title">Partner your kitchen</span>
+                        <span className="salo-auth-role-card__desc">List your menu &amp; tables</span>
+                      </span>
+                    </Link>
+
+                    <Link to="/become-a-rider" className="salo-auth-role-card">
+                      <span className="salo-auth-role-card__icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="6.5" cy="17.5" r="2.5" />
+                          <circle cx="17.5" cy="17.5" r="2.5" />
+                          <path d="M9 17.5h5l2-6h-5l-1.5 3" />
+                          <path d="M14 7.5h3l1 4" />
+                          <path d="M5 11h4" />
+                        </svg>
+                      </span>
+                      <span className="salo-auth-role-card__body">
+                        <span className="salo-auth-role-card__title">Deliver with SALO</span>
+                        <span className="salo-auth-role-card__desc">Earn on your schedule</span>
+                      </span>
+                    </Link>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         </div>

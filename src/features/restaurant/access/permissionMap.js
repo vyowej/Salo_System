@@ -44,6 +44,8 @@ export const RESTAURANT_PERMISSIONS = Object.freeze({
   'reports.reservations.view': 'View reservation reports',
   'reports.inventory.view': 'View inventory reports',
   'activity.view': 'View activity logs',
+  'reviews.view': 'View customer reviews',
+  'reviews.flag': 'Flag customer reviews',
   'team.view': 'View team members',
   'team.invite': 'Invite staff',
   'team.permissions.manage': 'Manage staff permissions',
@@ -157,10 +159,38 @@ export function buildRestaurantAccess(user, memberships, restaurants, selectedRe
   };
 }
 
+export const DEFAULT_RESTAURANT_ROUTE_PRIORITY = Object.freeze([
+  'overview',
+  'orders',
+  'reservations',
+  'inventory',
+  'menu',
+  'tables',
+  'profile',
+  'promotions',
+  'team',
+  'reports',
+  'activity',
+  'settings',
+]);
+
 export function canAccessNavigationItem(access, itemId) {
   const item = OWNER_NAV_ITEMS.find((entry) => entry.id === itemId);
   if (!item) return false;
   return item.allOf
     ? access.canAccess(item.allOf, 'all')
     : access.canAccess(item.anyOf, 'any');
+}
+
+export function getDefaultRestaurantRoute(access) {
+  if (!access || !access.hasRestaurantAccess) {
+    return '/customer';
+  }
+  for (const itemId of DEFAULT_RESTAURANT_ROUTE_PRIORITY) {
+    if (canAccessNavigationItem(access, itemId)) {
+      const item = OWNER_NAV_ITEMS.find((entry) => entry.id === itemId);
+      if (item?.href) return item.href;
+    }
+  }
+  return '/owner/notifications';
 }

@@ -1,8 +1,4 @@
-const slideReserveUrl = new URL('../../../assets/auth/slide-reserve.jpg', import.meta.url).href;
-
-export const SLIDE_RESERVE_PHOTO = slideReserveUrl.startsWith('file:')
-  ? '/src/assets/auth/slide-reserve.jpg'
-  : slideReserveUrl;
+export const SLIDE_RESERVE_PHOTO = '/images/auth/slide-reserve.jpg';
 
 export const AUTH_SHOWCASE_CONFIG = {
   tagline: 'ORDER. RESERVE. GATHER.',

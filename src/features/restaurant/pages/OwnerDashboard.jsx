@@ -49,7 +49,7 @@ export default function OwnerDashboard() {
     setError(null);
     try {
       const canViewCustomer = access.canAccess(['orders.customer.view']);
-      const canOrderHandle = access.canAccess(['orders.view', 'orders.handle']);
+      const canOrderHandle = access.canAccess(['orders.view']);
 
       const [profileResult, ordersResult, branchesResult] = await Promise.all([
         access.isOwner && selectedRestaurantId
@@ -131,12 +131,14 @@ export default function OwnerDashboard() {
           warnings.push('Table availability');
         }
       }
-      try {
-        const inventory = ownerService.getInventoryItems(selectedRestaurantId);
-        nextSummary.lowStockItems = inventory.filter((item) => item.stockStatus === 'Low Stock').length;
-        nextSummary.soldOutItems = inventory.filter((item) => item.kind === 'menu' && item.stockStatus === 'Out of Stock').length;
-      } catch {
-        warnings.push('Inventory summaries');
+      if (access.canAccess(['inventory.view'])) {
+        try {
+          const inventory = ownerService.getInventoryItems(selectedRestaurantId);
+          nextSummary.lowStockItems = inventory.filter((item) => item.stockStatus === 'Low Stock').length;
+          nextSummary.soldOutItems = inventory.filter((item) => item.kind === 'menu' && item.stockStatus === 'Out of Stock').length;
+        } catch {
+          warnings.push('Inventory summaries');
+        }
       }
 
       setRestaurant(rest);

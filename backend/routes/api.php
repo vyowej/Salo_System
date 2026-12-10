@@ -106,10 +106,6 @@ Route::prefix('auth')->group(function (): void {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::get('/username-available', [AuthController::class, 'usernameAvailable'])->middleware('throttle:60,1');
     Route::post('/login', [AuthController::class, 'login']);
-    Route::get('/google/url', [AuthController::class, 'googleAuthUrl']);
-    Route::get('/google/callback', [AuthController::class, 'googleCallback']);
-    Route::get('/google/pending', [AuthController::class, 'googlePending']);
-    Route::post('/google/complete', [AuthController::class, 'googleComplete'])->middleware('throttle:10,1');
     Route::post('/password/forgot', [AuthController::class, 'forgotPassword']);
     Route::post('/password/reset', [AuthController::class, 'resetPassword']);
     Route::post('/reactivation-request', [AccountLifecycleController::class, 'requestReactivation'])->middleware('throttle:10,1');
@@ -309,6 +305,16 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
 
         Route::post('/branches', [OwnerBranchController::class, 'store']);
         Route::post('/branches/{id}/permit', [OwnerBranchController::class, 'submitPermit'])->whereNumber('id');
+
+        Route::get('/location', [RestaurantLocationController::class, 'show']);
+        Route::patch('/location', [RestaurantLocationController::class, 'updateLocation']);
+        Route::put('/coverage', [RestaurantLocationController::class, 'updateCoverage']);
+
+        Route::get('/promos', [OwnerPromoController::class, 'index']);
+        Route::post('/promos', [OwnerPromoController::class, 'store']);
+        Route::patch('/promos/{id}', [OwnerPromoController::class, 'update'])->whereNumber('id');
+
+        Route::get('/reports/sales', [OwnerReportsController::class, 'sales']);
     });
 
     Route::middleware('role:owner,staff')->group(function (): void {
@@ -339,10 +345,6 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::post('/menu/unpublish', [OwnerMenuPublishController::class, 'unpublish'])->middleware('throttle:20,1');
         Route::post('/menu/discard-changes', [OwnerMenuPublishController::class, 'discard']);
 
-        Route::get('/location', [RestaurantLocationController::class, 'show']);
-        Route::patch('/location', [RestaurantLocationController::class, 'updateLocation']);
-        Route::put('/coverage', [RestaurantLocationController::class, 'updateCoverage']);
-
         Route::get('/inventory/config', [OwnerInventoryController::class, 'showConfig']);
         Route::patch('/inventory/config', [OwnerInventoryController::class, 'updateConfig']);
         Route::patch('/inventory/items/{itemId}', [OwnerInventoryController::class, 'updateItem'])->whereNumber('itemId');
@@ -359,11 +361,6 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::get('/reviews', [OwnerReviewController::class, 'index']);
         Route::post('/reviews/{reviewId}/flag', [OwnerReviewController::class, 'flag'])->whereNumber('reviewId');
 
-        Route::get('/promos', [OwnerPromoController::class, 'index']);
-        Route::post('/promos', [OwnerPromoController::class, 'store']);
-        Route::patch('/promos/{id}', [OwnerPromoController::class, 'update'])->whereNumber('id');
-
-        Route::get('/reports/sales', [OwnerReportsController::class, 'sales']);
         Route::get('/activity-logs', [OwnerActivityController::class, 'index']);
 
         Route::get('/tables', [OwnerTableController::class, 'index']);

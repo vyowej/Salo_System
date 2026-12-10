@@ -30,25 +30,61 @@ class WorkspaceAccessResolver
     }
 
     /**
-     * Resolve and authorize an active restaurant for order management (owners or active order-handler staff).
+     * Resolve and authorize an active restaurant requiring a specific permission key
+     * (owners always pass; active staff must hold the permission via their position).
      */
-    public function requireActiveAuthorizedRestaurantForOrders(User $user, ?int $restaurantId = null): object
-    {
+    public function requireActiveAuthorizedRestaurantWithPermission(
+        User $user,
+        string $permission,
+        ?int $restaurantId = null,
+        string $forbiddenMessage = 'Forbidden: you are not authorized to perform this action for this restaurant.',
+        string $inactiveMessagePrefix = 'This restaurant workspace action is only available for active restaurants',
+    ): object {
+        return $this->requireActiveAuthorizedRestaurantWithAnyPermission(
+            user: $user,
+            permissions: [$permission],
+            restaurantId: $restaurantId,
+            forbiddenMessage: $forbiddenMessage,
+            inactiveMessagePrefix: $inactiveMessagePrefix,
+        );
+    }
+
+    /**
+     * Resolve and authorize an active restaurant requiring at least one of the given permission keys
+     * (owners always pass; active staff must hold at least one of the permissions).
+     *
+     * @param  array<int, string>  $permissions
+     */
+    public function requireActiveAuthorizedRestaurantWithAnyPermission(
+        User $user,
+        array $permissions,
+        ?int $restaurantId = null,
+        string $forbiddenMessage = 'Forbidden: you are not authorized to perform this action for this restaurant.',
+        string $inactiveMessagePrefix = 'This restaurant workspace action is only available for active restaurants',
+    ): object {
         $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
         $restaurant = $this->findOwnedOrStaffRestaurant(
             user: $user,
             restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::isOrderHandlerPosition($pos),
+            positionCheck: static function (?string $pos) use ($permissions): bool {
+                foreach ($permissions as $permission) {
+                    if (User::positionHasPermission($pos, $permission)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            },
         );
 
         if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to manage orders for this restaurant.');
+            abort(403, $forbiddenMessage);
         }
 
         if ($restaurant->restaurant_status !== 'active') {
             abort(
                 403,
-                "Restaurant order handling is only available for active restaurants (current status: {$restaurant->restaurant_status})."
+                "{$inactiveMessagePrefix} (current status: {$restaurant->restaurant_status})."
             );
         }
 
@@ -56,29 +92,37 @@ class WorkspaceAccessResolver
     }
 
     /**
+     * Resolve and authorize an active restaurant for order management (owners or active order-handler staff).
+     */
+    public function requireActiveAuthorizedRestaurantForOrders(
+        User $user,
+        ?int $restaurantId = null,
+        string $permission = 'orders.view',
+    ): object {
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
+            user: $user,
+            permission: $permission,
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to manage orders for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant order handling is only available for active restaurants',
+        );
+    }
+
+    /**
      * Resolve and authorize an active restaurant for inventory configuration (owners or active inventory staff).
      */
-    public function requireActiveAuthorizedRestaurantForInventory(User $user, ?int $restaurantId = null): object
-    {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+    public function requireActiveAuthorizedRestaurantForInventory(
+        User $user,
+        ?int $restaurantId = null,
+        string $permission = 'inventory.view',
+    ): object {
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::isInventoryManagerPosition($pos),
+            permission: $permission,
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to manage inventory for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant inventory is only available for active restaurants',
         );
-
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to manage inventory for this restaurant.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(
-                403,
-                "Restaurant inventory is only available for active restaurants (current status: {$restaurant->restaurant_status})."
-            );
-        }
-
-        return $restaurant;
     }
 
     /**
@@ -86,25 +130,13 @@ class WorkspaceAccessResolver
      */
     public function requireActiveAuthorizedRestaurantForMenuPublish(User $user, ?int $restaurantId = null): object
     {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::isMenuPublisherPosition($pos),
+            permission: 'menu.publish',
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to publish this restaurant menu.',
+            inactiveMessagePrefix: 'Restaurant menu publishing is only available for active restaurants',
         );
-
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to publish this restaurant menu.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(
-                403,
-                "Restaurant menu publishing is only available for active restaurants (current status: {$restaurant->restaurant_status})."
-            );
-        }
-
-        return $restaurant;
     }
 
     /**
@@ -112,51 +144,30 @@ class WorkspaceAccessResolver
      */
     public function requireActiveAuthorizedRestaurantForMenuView(User $user, ?int $restaurantId = null): object
     {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::canViewMenuPosition($pos),
+            permission: 'menu.view',
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to view this restaurant menu.',
+            inactiveMessagePrefix: 'Restaurant menu viewing is only available for active restaurants',
         );
-
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to view this restaurant menu.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(
-                403,
-                "Restaurant menu viewing is only available for active restaurants (current status: {$restaurant->restaurant_status})."
-            );
-        }
-
-        return $restaurant;
     }
 
     /**
      * Resolve and authorize an active restaurant for menu management (owners, Manager, Menu Manager).
      */
-    public function requireActiveAuthorizedRestaurantForMenuManage(User $user, ?int $restaurantId = null): object
-    {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+    public function requireActiveAuthorizedRestaurantForMenuManage(
+        User $user,
+        ?int $restaurantId = null,
+        string $permission = 'menu.categories.manage',
+    ): object {
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::isMenuManagerPosition($pos),
+            permission: $permission,
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to manage this restaurant menu.',
+            inactiveMessagePrefix: 'Restaurant menu management is only available for active restaurants',
         );
-
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to manage this restaurant menu.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(
-                403,
-                "Restaurant menu management is only available for active restaurants (current status: {$restaurant->restaurant_status})."
-            );
-        }
-
-        return $restaurant;
     }
 
     /**
@@ -168,25 +179,13 @@ class WorkspaceAccessResolver
         ?int $restaurantId = null,
         string $permission = 'reservations.view',
     ): object {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::positionHasPermission($pos, $permission),
+            permission: $permission,
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to manage reservations for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant reservation management is only available for active restaurants',
         );
-
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to manage reservations for this restaurant.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(
-                403,
-                "Restaurant reservation management is only available for active restaurants (current status: {$restaurant->restaurant_status})."
-            );
-        }
-
-        return $restaurant;
     }
 
     /**
@@ -198,25 +197,13 @@ class WorkspaceAccessResolver
         ?int $restaurantId = null,
         string $permission = 'tables.view',
     ): object {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::positionHasPermission($pos, $permission),
+            permission: $permission,
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to manage tables for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant table management is only available for active restaurants',
         );
-
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to manage tables for this restaurant.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(
-                403,
-                "Restaurant table management is only available for active restaurants (current status: {$restaurant->restaurant_status})."
-            );
-        }
-
-        return $restaurant;
     }
 
     /**
@@ -224,22 +211,30 @@ class WorkspaceAccessResolver
      */
     public function requireActiveAuthorizedRestaurantForActivity(User $user, ?int $restaurantId = null): object
     {
-        $resolvedId = $this->resolveRequestedRestaurantId($restaurantId);
-        $restaurant = $this->findOwnedOrStaffRestaurant(
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
             user: $user,
-            restaurantId: $resolvedId,
-            positionCheck: static fn (?string $pos): bool => User::positionHasPermission($pos, 'activity.view'),
+            permission: 'activity.view',
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to view activity for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant activity logs are only available for active restaurants',
         );
+    }
 
-        if (! $restaurant) {
-            abort(403, 'Forbidden: you are not authorized to view activity for this restaurant.');
-        }
-
-        if ($restaurant->restaurant_status !== 'active') {
-            abort(403, 'Restaurant activity logs are only available for active restaurants.');
-        }
-
-        return $restaurant;
+    /**
+     * Resolve and authorize an active restaurant for review viewing / moderation (owners or Manager).
+     */
+    public function requireActiveAuthorizedRestaurantForReviews(
+        User $user,
+        ?int $restaurantId = null,
+        string $permission = 'reviews.view',
+    ): object {
+        return $this->requireActiveAuthorizedRestaurantWithPermission(
+            user: $user,
+            permission: $permission,
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to manage reviews for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant review management is only available for active restaurants',
+        );
     }
 
     /**
@@ -307,16 +302,21 @@ class WorkspaceAccessResolver
         return (int) $trimmed;
     }
 
-    private function findOwnedRestaurant(User $user, ?int $restaurantId): ?object
+    private function findOwnedRestaurant(User $user, ?int $restaurantId, bool $activeOnly = false): ?object
     {
         $ownerQuery = DB::table('restaurant_owners as ro')
             ->join('restaurants as r', 'r.restaurant_id', '=', 'ro.restaurant_id')
             ->where('ro.user_id', $user->user_id);
 
+        if ($activeOnly) {
+            $ownerQuery->where('r.restaurant_status', 'active');
+        }
+
         if ($restaurantId !== null) {
             $ownerQuery->where('ro.restaurant_id', $restaurantId);
         } else {
             $ownerQuery
+                ->orderByRaw("CASE WHEN r.restaurant_status = 'active' THEN 0 ELSE 1 END ASC")
                 ->orderByRaw('CASE WHEN r.parent_restaurant_id IS NULL THEN 0 ELSE 1 END ASC')
                 ->orderBy('ro.restaurant_id');
         }
@@ -329,20 +329,55 @@ class WorkspaceAccessResolver
      */
     private function findOwnedOrStaffRestaurant(User $user, ?int $restaurantId, callable $positionCheck): ?object
     {
-        $restaurant = $this->findOwnedRestaurant($user, $restaurantId);
-        if ($restaurant) {
-            return $restaurant;
+        if ($restaurantId !== null) {
+            $restaurant = $this->findOwnedRestaurant($user, $restaurantId);
+            if ($restaurant) {
+                return $restaurant;
+            }
+
+            return $this->findMatchingStaffRestaurant($user, $restaurantId, $positionCheck);
         }
 
+        // When no explicit restaurant_id is provided, prefer an active owned branch,
+        // then an active matching staff branch, before falling back to any inactive match
+        // (so an inactive owned restaurant does not shadow an active staff assignment).
+        $activeOwned = $this->findOwnedRestaurant($user, null, activeOnly: true);
+        if ($activeOwned) {
+            return $activeOwned;
+        }
+
+        $activeStaff = $this->findMatchingStaffRestaurant($user, null, $positionCheck, activeOnly: true);
+        if ($activeStaff) {
+            return $activeStaff;
+        }
+
+        return $this->findOwnedRestaurant($user, null)
+            ?? $this->findMatchingStaffRestaurant($user, null, $positionCheck);
+    }
+
+    /**
+     * @param  callable(?string): bool  $positionCheck
+     */
+    private function findMatchingStaffRestaurant(
+        User $user,
+        ?int $restaurantId,
+        callable $positionCheck,
+        bool $activeOnly = false,
+    ): ?object {
         $staffQuery = DB::table('restaurant_staff as rs')
             ->join('restaurants as r', 'r.restaurant_id', '=', 'rs.restaurant_id')
             ->where('rs.user_id', $user->user_id)
             ->where('rs.staff_status', 'active');
 
+        if ($activeOnly) {
+            $staffQuery->where('r.restaurant_status', 'active');
+        }
+
         if ($restaurantId !== null) {
             $staffQuery->where('rs.restaurant_id', $restaurantId);
         } else {
             $staffQuery
+                ->orderByRaw("CASE WHEN r.restaurant_status = 'active' THEN 0 ELSE 1 END ASC")
                 ->orderByRaw('CASE WHEN r.parent_restaurant_id IS NULL THEN 0 ELSE 1 END ASC')
                 ->orderBy('rs.restaurant_id');
         }

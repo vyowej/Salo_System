@@ -244,6 +244,7 @@ class ReviewsAndFeaturedSystemTest extends TestCase
         $owner = $this->createUser();
         $otherOwner = $this->createUser();
         $staff = $this->createUser();
+        $orderHandler = $this->createUser();
         $riderUser = $this->createUser();
         $otherRiderUser = $this->createUser();
         $admin = $this->createUser('admin');
@@ -254,11 +255,20 @@ class ReviewsAndFeaturedSystemTest extends TestCase
         $this->createRider($otherRiderUser->user_id, $loc['cityId']);
 
         DB::table('restaurant_staff')->insert([
-            'restaurant_id' => $restaurantId,
-            'user_id' => $staff->user_id,
-            'invited_by' => $owner->user_id,
-            'staff_position' => 'Order Handler',
-            'staff_status' => 'active',
+            [
+                'restaurant_id' => $restaurantId,
+                'user_id' => $staff->user_id,
+                'invited_by' => $owner->user_id,
+                'staff_position' => 'Manager',
+                'staff_status' => 'active',
+            ],
+            [
+                'restaurant_id' => $restaurantId,
+                'user_id' => $orderHandler->user_id,
+                'invited_by' => $owner->user_id,
+                'staff_position' => 'Order Handler',
+                'staff_status' => 'active',
+            ],
         ]);
 
         $order = $this->createOrder($customer->user_id, $restaurantId, 'completed', 'delivery', $riderId, 'delivered');
@@ -299,7 +309,16 @@ class ReviewsAndFeaturedSystemTest extends TestCase
             ->postJson("/api/restaurant/reviews/{$reviewId}/flag", ['reason' => 'Spam'])
             ->assertStatus(403);
 
-        // Authorized staff can view and flag review with reason
+        // Order Handler cannot view or flag restaurant reviews
+        $this->actingAs($orderHandler)
+            ->getJson('/api/restaurant/reviews')
+            ->assertStatus(403);
+
+        $this->actingAs($orderHandler)
+            ->postJson("/api/restaurant/reviews/{$reviewId}/flag", ['reason' => 'Not allowed'])
+            ->assertStatus(403);
+
+        // Authorized Manager staff can view and flag review with reason
         $this->actingAs($staff)
             ->getJson('/api/restaurant/reviews')
             ->assertOk()

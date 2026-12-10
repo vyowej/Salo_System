@@ -730,3 +730,119 @@ test('Phase 6b: public listing/detail branch mapping, FeaturedRestaurantBanner, 
     await server.close();
   }
 });
+
+test('getDefaultRestaurantRoute resolves the first permitted route for owners and every staff position', async () => {
+  const server = await createServer({
+    configFile: false,
+    root: fileURLToPath(new URL('../../../../', import.meta.url)),
+    plugins: [reactPlugin()],
+    server: { middlewareMode: true },
+    appType: 'custom',
+    logLevel: 'silent',
+  });
+
+  try {
+    const { buildRestaurantAccess, getDefaultRestaurantRoute } = await server.ssrLoadModule(
+      '/src/features/restaurant/access/permissionMap.js',
+    );
+    const { resolveBackendAccessData } = await server.ssrLoadModule(
+      '/src/features/restaurant/access/resolveBackendAccessData.js',
+    );
+
+    const makeAccess = (user) => {
+      const { restaurants, memberships } = resolveBackendAccessData(user);
+      return buildRestaurantAccess(user, memberships, restaurants, null);
+    };
+
+    const ownerAccess = makeAccess({
+      user_id: 1,
+      restaurant_ownerships: [{ restaurant_id: 10, restaurant_name: 'Salo', restaurant_status: 'active' }],
+      restaurant_staff_assignments: [],
+    });
+    assert.equal(getDefaultRestaurantRoute(ownerAccess), '/owner');
+
+    const managerAccess = makeAccess({
+      user_id: 2,
+      restaurant_ownerships: [],
+      restaurant_staff_assignments: [{
+        staff_id: 1,
+        restaurant_id: 10,
+        restaurant_name: 'Salo',
+        restaurant_status: 'active',
+        staff_status: 'active',
+        staff_position: 'Manager',
+        permissions: ['menu.view', 'menu.publish', 'orders.view', 'inventory.view', 'reservations.view', 'tables.view', 'activity.view', 'reviews.view', 'reviews.flag'],
+      }],
+    });
+    assert.equal(getDefaultRestaurantRoute(managerAccess), '/owner/orders');
+
+    const orderStaffAccess = makeAccess({
+      user_id: 3,
+      restaurant_ownerships: [],
+      restaurant_staff_assignments: [{
+        staff_id: 2,
+        restaurant_id: 10,
+        restaurant_name: 'Salo',
+        restaurant_status: 'active',
+        staff_status: 'active',
+        staff_position: 'Order Handler',
+        permissions: ['orders.view', 'orders.accept'],
+      }],
+    });
+    assert.equal(getDefaultRestaurantRoute(orderStaffAccess), '/owner/orders');
+
+    const reservationStaffAccess = makeAccess({
+      user_id: 4,
+      restaurant_ownerships: [],
+      restaurant_staff_assignments: [{
+        staff_id: 3,
+        restaurant_id: 10,
+        restaurant_name: 'Salo',
+        restaurant_status: 'active',
+        staff_status: 'active',
+        staff_position: 'Reservation Handler',
+        permissions: ['reservations.view', 'tables.view'],
+      }],
+    });
+    assert.equal(getDefaultRestaurantRoute(reservationStaffAccess), '/owner/reservations');
+
+    const inventoryStaffAccess = makeAccess({
+      user_id: 5,
+      restaurant_ownerships: [],
+      restaurant_staff_assignments: [{
+        staff_id: 4,
+        restaurant_id: 10,
+        restaurant_name: 'Salo',
+        restaurant_status: 'active',
+        staff_status: 'active',
+        staff_position: 'Inventory Manager',
+        permissions: ['inventory.view', 'menu.view'],
+      }],
+    });
+    assert.equal(getDefaultRestaurantRoute(inventoryStaffAccess), '/owner/inventory');
+
+    const menuStaffAccess = makeAccess({
+      user_id: 6,
+      restaurant_ownerships: [],
+      restaurant_staff_assignments: [{
+        staff_id: 5,
+        restaurant_id: 10,
+        restaurant_name: 'Salo',
+        restaurant_status: 'active',
+        staff_status: 'active',
+        staff_position: 'Menu Manager',
+        permissions: ['menu.view', 'menu.categories.manage'],
+      }],
+    });
+    assert.equal(getDefaultRestaurantRoute(menuStaffAccess), '/owner/menu');
+
+    const noAccess = makeAccess({
+      user_id: 7,
+      restaurant_ownerships: [],
+      restaurant_staff_assignments: [],
+    });
+    assert.equal(getDefaultRestaurantRoute(noAccess), '/customer');
+  } finally {
+    await server.close();
+  }
+});

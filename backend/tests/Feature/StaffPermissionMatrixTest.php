@@ -172,46 +172,63 @@ class StaffPermissionMatrixTest extends TestCase
         $this->actingAs($owner)->getJson('/api/restaurant/orders', $headersRoot)->assertOk();
         $this->actingAs($owner)->getJson('/api/restaurant/inventory/config', $headersRoot)->assertOk();
 
-        // 2. Manager on assigned root: menu CRUD, publish, orders, inventory OK; owner-only endpoints 403; sibling 403
+        // 2. Manager on assigned root: menu CRUD, publish, preview, orders, inventory, reviews, activity OK; owner-only endpoints 403; sibling 403
         $this->actingAs($manager)->getJson('/api/restaurant/menu/categories', $headersRoot)->assertOk();
         $this->actingAs($manager)->postJson('/api/restaurant/menu/categories', ['category_name' => 'Manager Cat'], $headersRoot)->assertStatus(201);
         $this->actingAs($manager)->getJson('/api/restaurant/menu/publish-status', $headersRoot)->assertOk();
+        $this->actingAs($manager)->getJson('/api/restaurant/menu/preview', $headersRoot)->assertOk();
+        $this->actingAs($manager)->getJson('/api/restaurant/preview', $headersRoot)->assertOk();
         $this->actingAs($manager)->getJson('/api/restaurant/orders', $headersRoot)->assertOk();
         $this->actingAs($manager)->getJson('/api/restaurant/inventory/config', $headersRoot)->assertOk();
+        $this->actingAs($manager)->getJson('/api/restaurant/reviews', $headersRoot)->assertOk();
+        $this->actingAs($manager)->getJson('/api/restaurant/activity-logs', $headersRoot)->assertOk();
 
         $this->actingAs($manager)->getJson('/api/restaurant/profile', $headersRoot)->assertStatus(403);
         $this->actingAs($manager)->getJson('/api/restaurant/operating-hours', $headersRoot)->assertStatus(403);
         $this->actingAs($manager)->getJson('/api/restaurant/staff', $headersRoot)->assertStatus(403);
         $this->actingAs($manager)->getJson('/api/restaurant/change-requests', $headersRoot)->assertStatus(403);
+        $this->actingAs($manager)->getJson('/api/restaurant/location', $headersRoot)->assertStatus(403);
+        $this->actingAs($manager)->getJson('/api/restaurant/promos', $headersRoot)->assertStatus(403);
+        $this->actingAs($manager)->getJson('/api/restaurant/reports/sales', $headersRoot)->assertStatus(403);
         $this->actingAs($manager)->postJson('/api/restaurant/branches', ['branch_name' => 'Hack'], $headersRoot)->assertStatus(403);
         $this->actingAs($manager)->getJson('/api/restaurant/orders', $headersSibling)->assertStatus(403);
 
-        // 3. Menu Manager on assigned root: menu read & CRUD OK; publish, orders, inventory, owner-only 403; sibling 403
+        // 3. Menu Manager on assigned root: menu read, CRUD, publish-status & preview OK; publish write, orders, inventory, reviews, owner-only 403; sibling 403
         $this->actingAs($menuManager)->getJson('/api/restaurant/menu/categories', $headersRoot)->assertOk();
         $this->actingAs($menuManager)->getJson('/api/restaurant/menu/items', $headersRoot)->assertOk();
         $this->actingAs($menuManager)->postJson('/api/restaurant/menu/categories', ['category_name' => 'MenuMgr Cat'], $headersRoot)->assertStatus(201);
-        $this->actingAs($menuManager)->getJson('/api/restaurant/menu/publish-status', $headersRoot)->assertStatus(403);
+        $this->actingAs($menuManager)->getJson('/api/restaurant/menu/publish-status', $headersRoot)->assertOk();
+        $this->actingAs($menuManager)->getJson('/api/restaurant/menu/preview', $headersRoot)->assertOk();
+        $this->actingAs($menuManager)->getJson('/api/restaurant/preview', $headersRoot)->assertOk();
         $this->actingAs($menuManager)->postJson('/api/restaurant/menu/publish', [], $headersRoot)->assertStatus(403);
         $this->actingAs($menuManager)->getJson('/api/restaurant/orders', $headersRoot)->assertStatus(403);
         $this->actingAs($menuManager)->getJson('/api/restaurant/inventory/config', $headersRoot)->assertStatus(403);
+        $this->actingAs($menuManager)->getJson('/api/restaurant/reviews', $headersRoot)->assertStatus(403);
+        $this->actingAs($menuManager)->getJson('/api/restaurant/activity-logs', $headersRoot)->assertStatus(403);
         $this->actingAs($menuManager)->getJson('/api/restaurant/profile', $headersRoot)->assertStatus(403);
         $this->actingAs($menuManager)->getJson('/api/restaurant/menu/categories', $headersSibling)->assertStatus(403);
 
-        // 4. Order Handler: orders OK; menu read/CRUD, publish, inventory, owner-only 403; sibling 403
+        // 4. Order Handler: orders OK; menu read/CRUD, publish, preview, inventory, reviews, activity, owner-only 403; sibling 403
         $this->actingAs($orderHandler)->getJson('/api/restaurant/orders', $headersRoot)->assertOk();
         $this->actingAs($orderHandler)->getJson('/api/restaurant/menu/categories', $headersRoot)->assertStatus(403);
         $this->actingAs($orderHandler)->postJson('/api/restaurant/menu/categories', ['category_name' => 'Ord Cat'], $headersRoot)->assertStatus(403);
         $this->actingAs($orderHandler)->getJson('/api/restaurant/menu/publish-status', $headersRoot)->assertStatus(403);
+        $this->actingAs($orderHandler)->getJson('/api/restaurant/preview', $headersRoot)->assertStatus(403);
         $this->actingAs($orderHandler)->getJson('/api/restaurant/inventory/config', $headersRoot)->assertStatus(403);
+        $this->actingAs($orderHandler)->getJson('/api/restaurant/reviews', $headersRoot)->assertStatus(403);
+        $this->actingAs($orderHandler)->getJson('/api/restaurant/activity-logs', $headersRoot)->assertStatus(403);
         $this->actingAs($orderHandler)->getJson('/api/restaurant/orders', $headersSibling)->assertStatus(403);
 
-        // 5. Inventory Manager: inventory + menu read OK; menu write, publish, orders, owner-only 403; sibling 403
+        // 5. Inventory Manager: inventory + menu read + publish-status OK; menu write, draft preview, publish, orders, reviews, owner-only 403; sibling 403
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/inventory/config', $headersRoot)->assertOk();
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/menu/categories', $headersRoot)->assertOk();
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/menu/items', $headersRoot)->assertOk();
+        $this->actingAs($inventoryManager)->getJson('/api/restaurant/menu/publish-status', $headersRoot)->assertOk();
         $this->actingAs($inventoryManager)->postJson('/api/restaurant/menu/categories', ['category_name' => 'Inv Cat'], $headersRoot)->assertStatus(403);
-        $this->actingAs($inventoryManager)->getJson('/api/restaurant/menu/publish-status', $headersRoot)->assertStatus(403);
+        $this->actingAs($inventoryManager)->getJson('/api/restaurant/menu/preview', $headersRoot)->assertStatus(403);
+        $this->actingAs($inventoryManager)->postJson('/api/restaurant/menu/publish', [], $headersRoot)->assertStatus(403);
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/orders', $headersRoot)->assertStatus(403);
+        $this->actingAs($inventoryManager)->getJson('/api/restaurant/reviews', $headersRoot)->assertStatus(403);
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/inventory/config', $headersSibling)->assertStatus(403);
 
         // 6. Reservation Handler: denied on all current operational endpoints (403)
@@ -260,5 +277,45 @@ class StaffPermissionMatrixTest extends TestCase
         $this->assignStaff($rootId, $invited, $owner, 'Manager', 'invited');
         $this->actingAs($invited)->getJson('/api/restaurant/orders', $headers)->assertStatus(403);
         $this->actingAs($invited)->getJson('/api/restaurant/menu/categories', $headers)->assertStatus(403);
+    }
+
+    public function test_inactive_owned_restaurant_does_not_shadow_active_staff_assignment(): void
+    {
+        $owner = $this->createUser('shdown');
+        [$activeStaffRestId] = $this->createBrandWithTwoBranches($owner);
+
+        $dualUser = $this->createUser('shddual');
+        $addressService = app(\App\Support\AddressService::class);
+        $branchService = app(RestaurantBranchService::class);
+        $pendingOwnedId = $branchService->createRootRestaurant([
+            'restaurant_name' => 'Pending Own Cafe',
+            'business_type' => 'restaurant',
+            'ownership_structure' => 'sole_proprietorship',
+            'contact_phone' => '09171234599',
+            'business_email' => $dualUser->email,
+            'address_id' => $addressService->createAddress([
+                'province' => 'Metro Manila',
+                'city' => 'Quezon City',
+                'barangay' => 'Diliman',
+                'street' => '999 Pending St',
+            ]),
+            'branch_name' => 'Main',
+            'offers_delivery' => 1,
+            'offers_pickup' => 1,
+            'restaurant_status' => 'pending',
+        ]);
+        DB::table('restaurant_owners')->insert([
+            'restaurant_id' => $pendingOwnedId,
+            'user_id' => $dualUser->user_id,
+            'joined_at' => now(),
+        ]);
+
+        $this->assignStaff($activeStaffRestId, $dualUser, $owner, 'Order Handler', 'active');
+
+        // Without explicit restaurant_id, resolves the active staff branch instead of failing on the pending owned branch
+        $this->actingAs($dualUser)->getJson('/api/restaurant/orders')->assertOk();
+
+        // Explicit request for the pending owned branch still returns 403
+        $this->actingAs($dualUser)->getJson("/api/restaurant/orders?restaurant_id={$pendingOwnedId}")->assertStatus(403);
     }
 }

@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useLogout } from '../hooks/useLogout';
 import { useSidebarCollapse } from '../hooks/useSidebarCollapse';
 import { useRestaurantAccess } from '../features/restaurant/access/useRestaurantAccess';
+import {
+  buildRestaurantAccess,
+  canAccessNavigationItem,
+  getDefaultRestaurantRoute,
+} from '../features/restaurant/access/permissionMap';
 import TopBar from '../components/navigation/TopBar';
 import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
@@ -36,6 +41,7 @@ export default function OwnerLayout({ children }) {
   const [collapsed, toggleCollapsed] = useSidebarCollapse(OWNER_SIDEBAR_COLLAPSED_KEY, true);
   const access = useRestaurantAccess();
   const location = useLocation();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
@@ -131,10 +137,17 @@ export default function OwnerLayout({ children }) {
     }
   };
 
+  const defaultRestaurantHref = getDefaultRestaurantRoute(access);
+  const canViewProfile = access.canAccessNavigationItem('profile');
+  const canViewSettings = access.canAccessNavigationItem('settings');
+  const resolvedProfileHref = canViewProfile
+    ? ROLE_META.restaurant.profileHref
+    : (canViewSettings ? ROLE_META.restaurant.settingsHref : ROLE_META.customer.profileHref);
+
   const profileMenuItems = buildProfileMenuItems({
-    profileHref: access.canAccessNavigationItem('profile') ? ROLE_META.restaurant.profileHref : ROLE_META.restaurant.settingsHref,
+    profileHref: resolvedProfileHref,
     settingsHref: ROLE_META.restaurant.settingsHref,
-    canViewSettings: access.canAccessNavigationItem('settings'),
+    canViewSettings,
     onSwitchAccount: () => setSwitchAccountOpen(true),
     onLogout: requestLogout,
   });
@@ -177,7 +190,19 @@ export default function OwnerLayout({ children }) {
                         if (!isCurrent) {
                           setBranchNotice('');
                           setAcceptingOrdersOverride(null);
+                          const nextAccess = buildRestaurantAccess(
+                            access.user,
+                            {
+                              ownershipMemberships: access.ownershipMemberships || [],
+                              staffMemberships: access.staffMemberships || [],
+                            },
+                            access.restaurants || [],
+                            branch.id,
+                          );
                           access.selectRestaurant(branch.id);
+                          if (activeItem && !canAccessNavigationItem(nextAccess, activeItem)) {
+                            navigate(getDefaultRestaurantRoute(nextAccess), { replace: true });
+                          }
                         }
                       }}
                     >
@@ -258,7 +283,7 @@ export default function OwnerLayout({ children }) {
           onToggleCollapse={toggleCollapsed}
           mobileOpen={mobileOpen}
           onMobileClose={() => setMobileOpen(false)}
-          logoHref="/owner"
+          logoHref={defaultRestaurantHref}
           onLogout={requestLogout}
           profile={
             mobileOpen ? (
@@ -267,7 +292,7 @@ export default function OwnerLayout({ children }) {
                 email={profileEmail}
                 initials={initials}
                 avatar={user?.avatar}
-                profileHref={ROLE_META.restaurant.profileHref}
+                profileHref={resolvedProfileHref}
                 onNavigate={() => setMobileOpen(false)}
                 onSwitchAccount={() => setSwitchAccountOpen(true)}
               />
@@ -381,18 +406,24 @@ export default function OwnerLayout({ children }) {
             Need help managing orders, reservations, or restaurant settings?
           </p>
           <div className="owner-support-links">
-            <Link to="/owner/orders" onClick={() => setSupportOpen(false)} className="owner-support-link">
-              <span>View active orders</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-            <Link to="/owner/profile" onClick={() => setSupportOpen(false)} className="owner-support-link">
-              <span>Restaurant profile &amp; hours</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-            <Link to="/owner/settings" onClick={() => setSupportOpen(false)} className="owner-support-link">
-              <span>Workspace settings</span>
-              <span aria-hidden="true">→</span>
-            </Link>
+            {access.canAccessNavigationItem('orders') && (
+              <Link to="/owner/orders" onClick={() => setSupportOpen(false)} className="owner-support-link">
+                <span>View active orders</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            )}
+            {canViewProfile && (
+              <Link to="/owner/profile" onClick={() => setSupportOpen(false)} className="owner-support-link">
+                <span>Restaurant profile &amp; hours</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            )}
+            {canViewSettings && (
+              <Link to="/owner/settings" onClick={() => setSupportOpen(false)} className="owner-support-link">
+                <span>Workspace settings</span>
+                <span aria-hidden="true">→</span>
+              </Link>
+            )}
           </div>
           <p className="owner-support-contact">
             Partner support: <strong>partners@salo.local</strong> · Daily 8:00 AM – 10:00 PM

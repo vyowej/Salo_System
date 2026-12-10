@@ -46,6 +46,8 @@ $allRestaurantPermissions = [
     'reports.reservations.view',
     'reports.inventory.view',
     'activity.view',
+    'reviews.view',
+    'reviews.flag',
     'team.view',
     'team.invite',
     'team.permissions.manage',
@@ -101,7 +103,7 @@ $reservationHandlerPermissions = [
 $positionPermissions = [
     'Manager' => array_values(array_unique(array_merge(
         $menuManagePermissions,
-        ['menu.publish'],
+        ['menu.publish', 'activity.view', 'reviews.view', 'reviews.flag'],
         $orderHandlerPermissions,
         $inventoryManagerPermissions,
         $reservationHandlerPermissions,

@@ -607,7 +607,7 @@ class OwnerTableService
      */
     public function listCombinations(User $user, ?int $restaurantId = null): array
     {
-        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForTables(
             $user,
             $restaurantId,
             'tables.view',
@@ -672,7 +672,7 @@ class OwnerTableService
      */
     public function createCombination(User $user, array $validated, ?int $restaurantId, Request $request): array
     {
-        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForTables(
             $user,
             $restaurantId,
             'tables.edit',
@@ -738,7 +738,7 @@ class OwnerTableService
      */
     public function updateCombination(User $user, int $combinationId, array $validated, ?int $restaurantId, Request $request): array
     {
-        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForTables(
             $user,
             $restaurantId,
             'tables.edit',
@@ -822,7 +822,7 @@ class OwnerTableService
 
     public function deleteCombination(User $user, int $combinationId, ?int $restaurantId, Request $request): void
     {
-        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForTables(
             $user,
             $restaurantId,
             'tables.edit',

@@ -30,7 +30,7 @@ class MenuPublishService
      */
     public function getPublishStatus(User $user, ?int $restaurantId = null): array
     {
-        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForMenuPublish($user, $restaurantId);
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForMenuView($user, $restaurantId);
 
         return $this->buildPublishStatusForRestaurant($restaurant);
     }
@@ -532,7 +532,13 @@ class MenuPublishService
      */
     public function preview(User $user, ?int $restaurantId = null): array
     {
-        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForMenuPublish($user, $restaurantId);
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantWithAnyPermission(
+            user: $user,
+            permissions: ['menu.categories.manage', 'menu.publish'],
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to preview this restaurant menu.',
+            inactiveMessagePrefix: 'Restaurant menu preview is only available for active restaurants',
+        );
         $targetId = (int) $restaurant->restaurant_id;
 
         $categories = DB::table('menu_categories')

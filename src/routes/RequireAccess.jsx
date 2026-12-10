@@ -1,7 +1,10 @@
 import { Navigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useRestaurantAccess } from '../features/restaurant/access/useRestaurantAccess';
-import { OWNER_NAV_ITEMS } from '../features/restaurant/access/permissionMap';
+import {
+  OWNER_NAV_ITEMS,
+  getDefaultRestaurantRoute,
+} from '../features/restaurant/access/permissionMap';
 import { LoadingSpinner } from '../components/feedback';
 import { resolveAccessDecision } from './accessDecision';
 
@@ -15,14 +18,23 @@ export function RequireRole({ children, allowedRoles = [] }) {
   return children;
 }
 
-export default function RequireAccess({ children, itemId }) {
+export default function RequireAccess({ children, itemId, anyOf = null, allOf = null }) {
   const { isAuthenticated, loading } = useAuth();
   const access = useRestaurantAccess();
   const location = useLocation();
-  const item = OWNER_NAV_ITEMS.find((entry) => entry.id === itemId);
-  const canAccess = !itemId || (item && (item.allOf
-    ? access.canAccess(item.allOf, 'all')
-    : access.canAccess(item.anyOf, 'any')));
+  const item = itemId ? OWNER_NAV_ITEMS.find((entry) => entry.id === itemId) : null;
+
+  let canAccess = true;
+  if (itemId) {
+    canAccess = Boolean(item) && (item.allOf
+      ? access.canAccess(item.allOf, 'all')
+      : access.canAccess(item.anyOf, 'any'));
+  } else if (Array.isArray(allOf) && allOf.length > 0) {
+    canAccess = access.canAccess(allOf, 'all');
+  } else if (Array.isArray(anyOf) && anyOf.length > 0) {
+    canAccess = access.canAccess(anyOf, 'any');
+  }
+
   // Frontend route checks improve UX; backend authorization is the real protection.
   const decision = resolveAccessDecision({
     loading,
@@ -33,18 +45,31 @@ export default function RequireAccess({ children, itemId }) {
 
   if (decision === 'loading') return <LoadingSpinner size="lg" label="Checking restaurant access..." />;
   if (decision === 'unauthenticated') return <Navigate to="/login" state={{ from: location }} replace />;
-  if (decision === 'forbidden') return <NoAccessPage />;
+  if (decision === 'forbidden') {
+    if (access.hasRestaurantAccess && itemId === 'overview') {
+      const fallbackRoute = getDefaultRestaurantRoute(access);
+      if (fallbackRoute && fallbackRoute !== '/owner') {
+        return <Navigate to={fallbackRoute} replace />;
+      }
+    }
+    return <NoAccessPage workspaceFallbackHref={access.hasRestaurantAccess ? getDefaultRestaurantRoute(access) : null} />;
+  }
   return <RequireRole>{children}</RequireRole>;
 }
 
-export function NoAccessPage() {
+export function NoAccessPage({ workspaceFallbackHref = null }) {
   return (
     <main className="owner-access-page">
       <section className="owner-access-card" role="alert">
         <span className="owner-access-icon" aria-hidden="true">!</span>
         <h1>No access</h1>
         <p>Your SALO account is not an active owner or staff member for this restaurant workspace, or you do not have permission for this section.</p>
-        <Link to="/customer">Return to customer side</Link>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+          {workspaceFallbackHref && workspaceFallbackHref !== '/customer' && (
+            <Link to={workspaceFallbackHref}>Return to restaurant workspace</Link>
+          )}
+          <Link to="/customer">Return to customer side</Link>
+        </div>
       </section>
     </main>
   );

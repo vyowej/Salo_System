@@ -12,9 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Throwable;
 
 class AuthController extends Controller
 {
@@ -108,23 +106,6 @@ class AuthController extends Controller
         );
     }
 
-    public function googleAuthUrl(Request $request, AuthService $authService): JsonResponse
-    {
-        if (trim((string) config('services.google.client_id')) === '' || trim((string) config('services.google.client_secret')) === '') {
-            return ApiResponse::error(
-                message: 'Google Sign-In is not configured yet. Please add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to backend/.env.',
-                status: 503,
-            );
-        }
-
-        $url = $authService->getGoogleAuthUrl($request);
-
-        return ApiResponse::success(
-            data: ['url' => $url],
-            message: 'Google sign-in URL generated.',
-        );
-    }
-
     public function usernameAvailable(Request $request, AuthService $authService): JsonResponse
     {
         $result = $authService->checkUsernameAvailability((string) $request->query('username', ''));
@@ -133,44 +114,5 @@ class AuthController extends Controller
             data: $result,
             message: $result['message'],
         );
-    }
-
-    public function googlePending(Request $request, AuthService $authService): JsonResponse
-    {
-        return ApiResponse::success(
-            data: ['pending' => $authService->getPendingGoogleSignup($request)],
-            message: 'Pending Google sign-up retrieved.',
-        );
-    }
-
-    public function googleComplete(Request $request, AuthService $authService): JsonResponse
-    {
-        $userPayload = $authService->completeGoogleSignup((string) $request->input('username', ''), $request);
-
-        return ApiResponse::success(
-            data: ['user' => $userPayload],
-            message: 'Google sign-up completed.',
-            status: 201,
-        );
-    }
-
-    public function googleCallback(Request $request, AuthService $authService): RedirectResponse
-    {
-        $frontendUrl = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', 'http://localhost:5173')), '/');
-
-        try {
-            $userPayload = $authService->handleGoogleCallback($request);
-            if (! empty($userPayload['pending_username'])) {
-                return redirect()->away($frontendUrl.'/google-complete');
-            }
-            $roles = $userPayload['roles'] ?? [];
-            $destination = in_array('admin', $roles, true) ? '/admin' : '/customer';
-
-            return redirect()->away($frontendUrl.$destination);
-        } catch (Throwable $e) {
-            $message = $e->getMessage() ?: 'Unable to sign in with Google.';
-
-            return redirect()->away($frontendUrl.'/login?google_error='.urlencode($message));
-        }
     }
 }

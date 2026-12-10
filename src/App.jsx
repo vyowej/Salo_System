@@ -16,7 +16,6 @@ import { AdminSearchProvider } from './features/admin/contexts/AdminSearchContex
 const LandingPage = lazy(() => import('./features/public/pages/LandingPage'));
 const ForgotPasswordPage = lazy(() => import('./features/auth/pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./features/auth/pages/ResetPasswordPage'));
-const GoogleCompletePage = lazy(() => import('./features/auth/pages/GoogleCompletePage'));
 
 // Customer Module (Phase 3)
 const CustomerDashboard = lazy(() => import('./features/customer/pages/CustomerDashboard'));
@@ -375,7 +374,6 @@ function AppShell() {
           <Route path="/register" element={<LandingPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route path="/google-complete" element={<GoogleCompletePage />} />
 
           {/* ── Customer Module (Phase 3) ── */}
           <Route element={<ProtectedRoute><Outlet /></ProtectedRoute>}>
@@ -421,8 +419,8 @@ function AppShell() {
             <Route path="activity" element={<RequireAccess itemId="activity"><OwnerActivityPage /></RequireAccess>} />
             <Route path="notifications" element={<RequireAccess><OwnerNotificationsPage /></RequireAccess>} />
             <Route path="settings" element={<RequireAccess itemId="settings"><OwnerSettingsPage /></RequireAccess>} />
-            <Route path="preview" element={<RequireAccess><RestaurantDetailPage previewMode /></RequireAccess>} />
-            <Route path="preview/:id" element={<RequireAccess><RestaurantDetailPage previewMode /></RequireAccess>} />
+            <Route path="preview" element={<RequireAccess anyOf={['menu.view', 'business.profile.view']}><RestaurantDetailPage previewMode /></RequireAccess>} />
+            <Route path="preview/:id" element={<RequireAccess anyOf={['menu.view', 'business.profile.view']}><RestaurantDetailPage previewMode /></RequireAccess>} />
             <Route path="earnings" element={<RequireAccess itemId="reports"><Navigate to="/owner/reports" replace /></RequireAccess>} />
             <Route path="*" element={<RequireAccess><Navigate to="/owner" replace /></RequireAccess>} />
           </Route>

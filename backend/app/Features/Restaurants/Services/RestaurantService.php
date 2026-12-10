@@ -8,6 +8,7 @@ use App\Support\FileStorageService;
 use App\Support\PublicRestaurantVisibility;
 use App\Support\RestaurantBranchService;
 use App\Support\SqlLike;
+use App\Support\WorkspaceAccessResolver;
 use Carbon\Carbon;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
@@ -38,6 +39,7 @@ class RestaurantService
         private readonly ReviewAggregationService $reviewAggregationService,
         private readonly PublicRestaurantVisibility $visibility,
         private readonly MenuPublishService $menuPublishService,
+        private readonly WorkspaceAccessResolver $workspaceAccessResolver,
     ) {}
 
     /**
@@ -327,30 +329,13 @@ class RestaurantService
      */
     public function getOwnerPreviewDetails(User $user, ?int $restaurantId = null): array
     {
-        $ownerQuery = DB::table('restaurants as r')
-            ->leftJoin('restaurant_owners as ro', function ($join) use ($user): void {
-                $join->on('ro.restaurant_id', '=', 'r.restaurant_id')
-                    ->where('ro.user_id', '=', $user->user_id);
-            })
-            ->leftJoin('restaurant_staff as rs', function ($join) use ($user): void {
-                $join->on('rs.restaurant_id', '=', 'r.restaurant_id')
-                    ->where('rs.user_id', '=', $user->user_id)
-                    ->where('rs.staff_status', '=', 'active');
-            })
-            ->where(function ($q): void {
-                $q->whereNotNull('ro.user_id')->orWhereNotNull('rs.user_id');
-            });
-
-        if ($restaurantId !== null) {
-            $ownerQuery->where('r.restaurant_id', $restaurantId);
-        } else {
-            $ownerQuery->orderBy('r.restaurant_id');
-        }
-
-        $authorizedRest = $ownerQuery->select('r.restaurant_id')->first();
-        if (! $authorizedRest) {
-            abort(403, 'You are not authorized to preview this restaurant.');
-        }
+        $authorizedRest = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantWithAnyPermission(
+            user: $user,
+            permissions: ['menu.view', 'business.profile.view'],
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'You are not authorized to preview this restaurant.',
+            inactiveMessagePrefix: 'Restaurant preview is only available for active restaurants',
+        );
 
         $targetId = (int) $authorizedRest->restaurant_id;
 
