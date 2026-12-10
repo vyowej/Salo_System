@@ -430,8 +430,8 @@ export default function OwnerOrdersPage() {
                     {statusKey === 'pending' ? (
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {access.canAccess(['orders.accept']) && (
-                          <Button variant="primary" size="sm" disabled={saving} onClick={() => showActionDialog(order, { type: 'accept', label: 'Accept order' })}>
-                            Accept order
+                          <Button variant="primary" size="sm" disabled={saving} onClick={() => showActionDialog(order, { type: 'prepare', label: 'Accept & Prepare' })}>
+                            Accept &amp; Prepare
                           </Button>
                         )}
                         {access.canAccess(['orders.reject']) && (

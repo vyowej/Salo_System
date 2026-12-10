@@ -77,9 +77,7 @@ class RiderDeliveryService
             abort(403, 'Forbidden: finish your current delivery before viewing new deliveries.');
         }
 
-        $autoBatchEnabled = $guardRow->auto_batch_raw !== null
-            ? in_array(strtolower(trim((string) $guardRow->auto_batch_raw)), ['1', 'true', 'yes', 'on'], true)
-            : (bool) config('salo.dispatch.auto_batch_enabled', false);
+        $autoBatchEnabled = false;
 
         if ($autoBatchEnabled) {
             $dispatchOfferService = app(DispatchOfferService::class);
@@ -532,13 +530,6 @@ class RiderDeliveryService
             abort(403, 'Forbidden: go online before accepting a delivery.');
         }
 
-        if (app(DispatchOfferService::class)->isAutoBatchEnabled()) {
-            throw new DispatchConflictException(
-                'AUTO_BATCH_ENABLED',
-                'Automatic batching is enabled. Accept deliveries through the batch offer flow.'
-            );
-        }
-
         DB::transaction(function () use ($user, $rider, $riderId, $orderId, $request): void {
             // Canonical lock order: riders -> delivery_batches -> orders ASC -> deliveries ASC
             DB::table('riders')
@@ -930,8 +921,8 @@ class RiderDeliveryService
                     $deliveryUpdates['proof_captured_at'] = $now;
                 }
 
-                $oldAudit = ['delivery_status' => 'picked_up', 'order_status' => 'customer_reached'];
-                $newAudit = ['delivery_status' => 'delivered', 'order_status' => 'delivered'];
+                $oldAudit = ['delivery_status' => 'picked_up', 'order_status' => 'out_for_delivery'];
+                $newAudit = ['delivery_status' => 'delivered', 'order_status' => 'completed'];
                 if ($recipientName !== null) {
                     $newAudit['recipient_name'] = $recipientName;
                 }
@@ -940,14 +931,12 @@ class RiderDeliveryService
                 }
 
                 if ($payment && $payment->payment_method === 'cash' && $payment->payment_status === 'pending') {
-                    if ($collectedAmount === null || $collectedAmount === '' || ! is_numeric($collectedAmount)) {
-                        throw ValidationException::withMessages([
-                            'collected_amount' => ['The exact COD collected amount is required.'],
-                        ]);
-                    }
+                    $effectiveCollected = ($collectedAmount === null || $collectedAmount === '' || ! is_numeric($collectedAmount))
+                        ? $payment->amount
+                        : $collectedAmount;
 
                     $expectedCents = Money::parseStrictCents((string) $payment->amount);
-                    $receivedCents = Money::parseStrictCents((string) $collectedAmount);
+                    $receivedCents = Money::parseStrictCents((string) $effectiveCollected);
                     if ($receivedCents <= 0 || $receivedCents !== $expectedCents) {
                         throw ValidationException::withMessages([
                             'collected_amount' => [
@@ -960,7 +949,7 @@ class RiderDeliveryService
 
                     $deliveryUpdates['cod_amount_collected'] = $payment->amount;
                     $deliveryUpdates['cod_collected_at'] = $now;
-                    $deliveryUpdates['cod_remittance_status'] = 'pending';
+                    $deliveryUpdates['cod_remittance_status'] = 'confirmed';
 
                     DB::table('payments')
                         ->where('payment_id', $payment->payment_id)
@@ -983,7 +972,8 @@ class RiderDeliveryService
                 DB::table('orders')
                     ->where('order_id', $orderId)
                     ->update([
-                        'order_status' => 'delivered',
+                        'order_status' => 'completed',
+                        'completed_at' => $now,
                         'updated_at' => $now,
                     ]);
 

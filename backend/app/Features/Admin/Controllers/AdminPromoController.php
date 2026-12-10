@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminPromoController extends Controller
 {
@@ -62,6 +63,78 @@ class AdminPromoController extends Controller
         return ApiResponse::success(
             data: ['promo' => $this->adminPromoService->updatePromo($id, $validated, $request->user(), $request)],
             message: 'Promo updated.',
+        );
+    }
+
+    public function availableForCustomer(Request $request): JsonResponse
+    {
+        $rawIds = (string) $request->query('restaurant_ids', '');
+        $restaurantIds = array_values(array_filter(array_map(
+            static fn (string $v): int => (int) trim($v),
+            explode(',', $rawIds),
+        ), static fn (int $id): bool => $id > 0));
+
+        $now = now()->format('Y-m-d H:i:s');
+        $baseQuery = DB::table('promos')
+            ->where('is_active', 1)
+            ->where('starts_at', '<=', $now)
+            ->where('ends_at', '>=', $now)
+            ->where(function ($q): void {
+                $q->whereNull('usage_limit')
+                    ->orWhereColumn('used_count', '<', 'usage_limit');
+            });
+
+        $deliveryVouchers = (clone $baseQuery)
+            ->whereNull('restaurant_id')
+            ->orderByDesc('promo_id')
+            ->get([
+                'promo_id', 'promo_code', 'promo_name', 'description',
+                'discount_type', 'discount_value', 'minimum_order_amount', 'maximum_discount', 'ends_at',
+            ])
+            ->map(static fn (object $p): array => [
+                'promo_id' => (int) $p->promo_id,
+                'promo_code' => $p->promo_code,
+                'promo_name' => $p->promo_name,
+                'description' => $p->description,
+                'discount_type' => $p->discount_type,
+                'discount_value' => (float) $p->discount_value,
+                'minimum_order_amount' => (float) $p->minimum_order_amount,
+                'maximum_discount' => $p->maximum_discount !== null ? (float) $p->maximum_discount : null,
+                'ends_at' => $p->ends_at,
+                'scope' => 'delivery',
+            ])
+            ->values()
+            ->all();
+
+        $restaurantVouchers = $restaurantIds === [] ? [] : (clone $baseQuery)
+            ->whereIn('restaurant_id', $restaurantIds)
+            ->orderByDesc('promo_id')
+            ->get([
+                'promo_id', 'restaurant_id', 'promo_code', 'promo_name', 'description',
+                'discount_type', 'discount_value', 'minimum_order_amount', 'maximum_discount', 'ends_at',
+            ])
+            ->map(static fn (object $p): array => [
+                'promo_id' => (int) $p->promo_id,
+                'restaurant_id' => (int) $p->restaurant_id,
+                'promo_code' => $p->promo_code,
+                'promo_name' => $p->promo_name,
+                'description' => $p->description,
+                'discount_type' => $p->discount_type,
+                'discount_value' => (float) $p->discount_value,
+                'minimum_order_amount' => (float) $p->minimum_order_amount,
+                'maximum_discount' => $p->maximum_discount !== null ? (float) $p->maximum_discount : null,
+                'ends_at' => $p->ends_at,
+                'scope' => 'restaurant',
+            ])
+            ->values()
+            ->all();
+
+        return ApiResponse::success(
+            data: [
+                'delivery_vouchers' => $deliveryVouchers,
+                'restaurant_vouchers' => $restaurantVouchers,
+            ],
+            message: 'Available vouchers retrieved.',
         );
     }
 

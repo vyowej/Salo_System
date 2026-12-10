@@ -20,7 +20,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 class RestaurantOrderService
 {
     private const ALLOWED_TRANSITIONS = [
-        'pending' => ['accepted', 'rejected'],
+        'pending' => ['accepted', 'preparing', 'rejected'],
         'accepted' => ['preparing'],
         'preparing' => ['ready'],
         'ready' => ['completed'],

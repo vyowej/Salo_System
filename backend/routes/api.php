@@ -232,6 +232,7 @@ Route::prefix('customer')->middleware('auth')->group(function (): void {
 
     Route::post('/checkout', [CustomerOrderController::class, 'checkout']);
     Route::post('/delivery-fee/quote', [DeliveryFeeQuoteController::class, 'quote'])->middleware('throttle:120,1');
+    Route::get('/vouchers', [AdminPromoController::class, 'availableForCustomer']);
     Route::post('/promos/validate', [AdminPromoController::class, 'validateForCustomer']);
     Route::get('/payments/{paymentId}', [PaymentController::class, 'show'])->whereNumber('paymentId');
     Route::post('/payments/{paymentId}/initiate', [PaymentController::class, 'initiate'])->whereNumber('paymentId');

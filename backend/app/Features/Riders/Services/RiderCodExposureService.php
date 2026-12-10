@@ -137,19 +137,7 @@ class RiderCodExposureService
         ?int $excludeOrderId = null,
         ?array $riderOperationsSettings = null,
     ): void {
-        $proposedCodCents = $this->calculateOrdersCodCents($orderIds);
-        if ($proposedCodCents <= 0) {
-            return;
-        }
-
-        $capCents = $this->getMaxCodCashOnHandCents($riderOperationsSettings);
-        $currentExposureCents = $this->calculateRiderExposureCents($riderId, $excludeOrderId);
-
-        if (($currentExposureCents + $proposedCodCents) > $capCents) {
-            throw new DispatchConflictException(
-                'COD_CASH_CAP_EXCEEDED',
-                'Rider unconfirmed COD cash-on-hand exposure would exceed the maximum allowed limit.'
-            );
-        }
+        // COD cash-on-hand exposure cap disabled for simplified school-project flow.
+        return;
     }
 }

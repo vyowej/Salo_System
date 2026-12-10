@@ -93,6 +93,12 @@ export function computePaymentSummaryModel(
       ? Number(raw.distanceKm)
       : (isDelivery && raw.distance_km != null && Number.isFinite(Number(raw.distance_km)) ? Number(raw.distance_km) : null);
 
+    const rawSmallFee = serverOverride?.smallOrderFee
+      ?? raw.small_order_fee
+      ?? raw.priority_fee
+      ?? (isDelivery && subtotalCents > 0 && subtotalCents < 10000 ? 15 : 0);
+    const smallOrderFeeCents = isDelivery ? toCents(rawSmallFee) : 0;
+
     return {
       key,
       restaurantName,
@@ -106,22 +112,26 @@ export function computePaymentSummaryModel(
       subtotal: fromCents(subtotalCents),
       deliveryFeeCents,
       deliveryFee: isFeePending ? null : fromCents(deliveryFeeCents),
-      groupTotalCents: subtotalCents + deliveryFeeCents,
-      groupTotal: fromCents(subtotalCents + deliveryFeeCents),
+      smallOrderFeeCents,
+      smallOrderFee: fromCents(smallOrderFeeCents),
+      groupTotalCents: subtotalCents + deliveryFeeCents + smallOrderFeeCents,
+      groupTotal: fromCents(subtotalCents + deliveryFeeCents + smallOrderFeeCents),
     };
   });
 
   const foodTotalCents = groups.reduce((sum, g) => sum + g.subtotalCents, 0);
   const deliveryGroups = groups.filter((g) => g.isDelivery);
   const combinedDeliveryFeeCents = groups.reduce((sum, g) => sum + g.deliveryFeeCents, 0);
+  const combinedSmallOrderFeeCents = groups.reduce((sum, g) => sum + g.smallOrderFeeCents, 0);
   const promoDiscountCents = toCents(appliedPromo?.discount_amount || 0);
-  const grandTotalCents = Math.max(0, foodTotalCents + combinedDeliveryFeeCents - promoDiscountCents);
+  const grandTotalCents = Math.max(0, foodTotalCents + combinedDeliveryFeeCents + combinedSmallOrderFeeCents - promoDiscountCents);
 
   return {
     groups,
     deliveryGroupCount: deliveryGroups.length,
     foodTotal: fromCents(foodTotalCents),
     combinedDeliveryFees: fromCents(combinedDeliveryFeeCents),
+    combinedSmallOrderFees: fromCents(combinedSmallOrderFeeCents),
     promoDiscount: fromCents(promoDiscountCents),
     grandTotal: fromCents(grandTotalCents),
   };

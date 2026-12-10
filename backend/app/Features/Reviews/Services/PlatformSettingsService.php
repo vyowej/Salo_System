@@ -261,11 +261,11 @@ class PlatformSettingsService
 
         $baseRaw = $rows->get('orders.delivery_fee_base')
             ?? $rows->get('orders.flat_delivery_fee')
-            ?? (string) config('salo.orders.delivery_fee_base', config('salo.orders.flat_delivery_fee', '49.00'));
+            ?? (string) config('salo.orders.delivery_fee_base', config('salo.orders.flat_delivery_fee', '25.00'));
         $baseCents = Money::toCents((string) $baseRaw);
 
         $distRaw = $rows->get('orders.delivery_fee_base_distance_km')
-            ?? (string) config('salo.orders.delivery_fee_base_distance_km', '2.0');
+            ?? (string) config('salo.orders.delivery_fee_base_distance_km', '1.0');
         $baseDistKm = max(0.01, (float) $distRaw);
 
         $extraRaw = $rows->get('orders.delivery_fee_per_extra_km')
@@ -273,8 +273,16 @@ class PlatformSettingsService
         $extraCents = Money::toCents((string) $extraRaw);
 
         $maxRaw = $rows->get('orders.delivery_fee_max')
-            ?? (string) config('salo.orders.delivery_fee_max', '150.00');
+            ?? (string) config('salo.orders.delivery_fee_max', '120.00');
         $maxCents = max($baseCents, Money::toCents((string) $maxRaw));
+
+        $smallThresholdRaw = $rows->get('orders.small_order_threshold')
+            ?? (string) config('salo.orders.small_order_threshold', '100.00');
+        $smallThresholdCents = max(0, Money::toCents((string) $smallThresholdRaw));
+
+        $smallFeeRaw = $rows->get('orders.small_order_fee')
+            ?? (string) config('salo.orders.small_order_fee', '15.00');
+        $smallFeeCents = max(0, Money::toCents((string) $smallFeeRaw));
 
         return [
             'base_fee_cents' => $baseCents,
@@ -284,6 +292,10 @@ class PlatformSettingsService
             'per_extra_km' => Money::fromCents($extraCents),
             'max_fee_cents' => $maxCents,
             'max_fee' => Money::fromCents($maxCents),
+            'small_order_threshold_cents' => $smallThresholdCents,
+            'small_order_threshold' => Money::fromCents($smallThresholdCents),
+            'small_order_fee_cents' => $smallFeeCents,
+            'small_order_fee' => Money::fromCents($smallFeeCents),
         ];
     }
 

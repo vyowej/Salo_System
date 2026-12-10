@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import { useAuth } from '../../../hooks/useAuth';
@@ -77,6 +77,10 @@ export default function CheckoutPage() {
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [promoLoading, setPromoLoading] = useState(false);
   const [promoError, setPromoError] = useState('');
+  const [availableDeliveryVouchers, setAvailableDeliveryVouchers] = useState([]);
+  const [availableRestaurantVouchers, setAvailableRestaurantVouchers] = useState([]);
+  const [selectedAdminPromoId, setSelectedAdminPromoId] = useState(null);
+  const [selectedRestPromosBySubOrder, setSelectedRestPromosBySubOrder] = useState({});
   const [paymentActionLoading, setPaymentActionLoading] = useState(false);
   const [paymentActionError, setPaymentActionError] = useState('');
   const idempotencyKeyRef = useRef(createIdempotencyKey());
@@ -94,6 +98,77 @@ export default function CheckoutPage() {
     error: quotesError,
     retry: retryQuotes,
   } = useDeliveryFeeQuotes(subOrders, { enabled: !confirmedCheckout });
+
+  useEffect(() => {
+    if (confirmedCheckout || subOrders.length === 0) return;
+    const uniqueRestIds = [...new Set(subOrders.map((s) => Number(s.restaurantId)).filter((id) => id > 0))];
+    if (uniqueRestIds.length === 0) return;
+    let active = true;
+    customerService.getAvailableVouchers(uniqueRestIds)
+      .then(({ deliveryVouchers, restaurantVouchers }) => {
+        if (!active) return;
+        setAvailableDeliveryVouchers(deliveryVouchers);
+        setAvailableRestaurantVouchers(restaurantVouchers);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [subOrders, confirmedCheckout]);
+
+  const computedVouchersSummary = useMemo(() => {
+    let totalDiscount = 0;
+    const labels = [];
+
+    enrichedSubOrders.forEach((sub) => {
+      const restPromoId = selectedRestPromosBySubOrder[sub.subOrderKey];
+      if (!restPromoId) return;
+      const voucher = availableRestaurantVouchers.find((v) => v.promo_id === restPromoId);
+      if (!voucher) return;
+      const subSubtotal = Number(sub.subtotal || 0);
+      if (subSubtotal < Number(voucher.minimum_order_amount || 0)) return;
+      let disc = voucher.discount_type === 'percentage'
+        ? subSubtotal * (Number(voucher.discount_value) / 100)
+        : Number(voucher.discount_value);
+      if (voucher.maximum_discount != null) {
+        disc = Math.min(disc, Number(voucher.maximum_discount));
+      }
+      disc = Math.max(0, Math.min(disc, subSubtotal));
+      totalDiscount += disc;
+      labels.push(voucher.promo_name);
+    });
+
+    if (selectedAdminPromoId) {
+      const adminVoucher = availableDeliveryVouchers.find((v) => v.promo_id === selectedAdminPromoId);
+      const deliverySubs = enrichedSubOrders.filter((s) => s.fulfillment === 'delivery');
+      const deliverySubtotal = deliverySubs.reduce((sum, s) => sum + Number(s.subtotal || 0), 0);
+      const deliveryFees = deliverySubs.reduce((sum, s) => sum + Number(s.deliveryFee || 0), 0);
+      if (adminVoucher && deliverySubs.length > 0 && deliverySubtotal >= Number(adminVoucher.minimum_order_amount || 0)) {
+        let disc = adminVoucher.discount_type === 'percentage'
+          ? deliveryFees * (Number(adminVoucher.discount_value) / 100)
+          : Number(adminVoucher.discount_value);
+        if (adminVoucher.maximum_discount != null) {
+          disc = Math.min(disc, Number(adminVoucher.maximum_discount));
+        }
+        disc = Math.max(0, Math.min(disc, deliveryFees));
+        totalDiscount += disc;
+        labels.push(adminVoucher.promo_name);
+      }
+    }
+
+    if (totalDiscount <= 0) return appliedPromo;
+    return {
+      promo_code: labels.join(' + '),
+      discount_amount: Math.round(totalDiscount * 100) / 100,
+    };
+  }, [
+    enrichedSubOrders,
+    selectedRestPromosBySubOrder,
+    selectedAdminPromoId,
+    availableRestaurantVouchers,
+    availableDeliveryVouchers,
+    appliedPromo,
+  ]);
 
   const applySubOrderAddress = (subOrder, nextAddress) => {
     if (subOrder.addressMode === 'multiple') {
@@ -446,6 +521,8 @@ export default function CheckoutPage() {
         contactNumberId: hasDeliverySubOrders && selectedContact?.id ? selectedContact.id : null,
         paymentMethod,
         promoCode: appliedPromo?.promo_code || '',
+        adminPromoId: selectedAdminPromoId,
+        restaurantPromoIdsBySubOrder: selectedRestPromosBySubOrder,
       });
 
       const checkout = await customerService.placeCheckoutOrder(submittedPayload);
@@ -1098,41 +1175,123 @@ export default function CheckoutPage() {
             <ItemizedPaymentSummary
               subOrders={enrichedSubOrders}
               serverGroupTotals={serverGroupTotals}
-              appliedPromo={appliedPromo}
+              appliedPromo={computedVouchersSummary}
               title="Payment Summary"
               grandTotalLabel="Estimated Total"
               note={quotesLoading
                 ? 'Calculating distance-based delivery fees...'
                 : 'Estimated total — final prices and delivery fees are confirmed by the server on checkout.'}
               promoSlot={(
-                <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px dashed var(--border-secondary)' }}>
-                  <label htmlFor="checkout-promo-code" style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, marginBottom: 6 }}>
-                    Promo Code
-                  </label>
-                  <div className="salo-checkout-promo-row">
-                    <input
-                      id="checkout-promo-code"
-                      type="text"
-                      className="input"
-                      placeholder="Enter promo code"
-                      value={promoInput}
-                      onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
-                      disabled={Boolean(appliedPromo) || promoLoading}
-                    />
-                    {appliedPromo ? (
-                      <Button type="button" variant="outline" size="sm" onClick={handleRemovePromo}>
-                        Remove
-                      </Button>
-                    ) : (
-                      <Button type="button" variant="secondary" size="sm" onClick={handleApplyPromo} disabled={promoLoading}>
-                        {promoLoading ? 'Checking...' : 'Apply'}
-                      </Button>
-                    )}
+                <div style={{ paddingTop: 'var(--space-2)', borderTop: '1px dashed var(--border-secondary)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    Available Vouchers
                   </div>
-                  {promoError && (
-                    <div role="alert" style={{ marginTop: 4, fontSize: 'var(--font-size-xs)', color: 'var(--status-error-text)' }}>
-                      {promoError}
-                    </div>
+
+                  {availableDeliveryVouchers.length === 0 && availableRestaurantVouchers.length === 0 ? (
+                    <p style={{ margin: 0, fontSize: 12, color: 'var(--text-muted)' }}>
+                      No active vouchers available right now.
+                    </p>
+                  ) : (
+                    <>
+                      {hasDeliverySubOrders && availableDeliveryVouchers.length > 0 && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>SALO Delivery Vouchers</span>
+                          {availableDeliveryVouchers.map((v) => {
+                            const deliverySubtotal = enrichedSubOrders
+                              .filter((s) => s.fulfillment === 'delivery')
+                              .reduce((sum, s) => sum + Number(s.subtotal || 0), 0);
+                            const minSpend = Number(v.minimum_order_amount || 0);
+                            const eligible = deliverySubtotal >= minSpend;
+                            const isSelected = selectedAdminPromoId === v.promo_id;
+                            return (
+                              <button
+                                key={v.promo_id}
+                                type="button"
+                                disabled={!eligible}
+                                onClick={() => setSelectedAdminPromoId(isSelected ? null : v.promo_id)}
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                  padding: '8px 10px',
+                                  borderRadius: 8,
+                                  border: isSelected ? '1.5px solid var(--accent, #f36b2b)' : '1px solid var(--border-primary)',
+                                  background: isSelected ? 'rgba(243,107,43,0.08)' : 'var(--surface-primary)',
+                                  opacity: eligible ? 1 : 0.55,
+                                  cursor: eligible ? 'pointer' : 'not-allowed',
+                                  textAlign: 'left',
+                                  fontSize: 12,
+                                }}
+                              >
+                                <span>
+                                  <strong>🎟 {v.promo_name}</strong>
+                                  {!eligible && (
+                                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
+                                      Spend ₱{(minSpend - deliverySubtotal).toFixed(0)} more to use
+                                    </span>
+                                  )}
+                                </span>
+                                <span style={{ fontWeight: 600, color: 'var(--accent, #f36b2b)' }}>
+                                  {isSelected ? 'Applied ✓' : 'Use'}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {enrichedSubOrders.map((sub) => {
+                        const restVouchers = availableRestaurantVouchers.filter((v) => Number(v.restaurant_id) === Number(sub.restaurantId));
+                        if (restVouchers.length === 0) return null;
+                        return (
+                          <div key={`vouchers-${sub.subOrderKey}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)' }}>{sub.restaurantName} Vouchers</span>
+                            {restVouchers.map((v) => {
+                              const subSubtotal = Number(sub.subtotal || 0);
+                              const minSpend = Number(v.minimum_order_amount || 0);
+                              const eligible = subSubtotal >= minSpend;
+                              const isSelected = selectedRestPromosBySubOrder[sub.subOrderKey] === v.promo_id;
+                              return (
+                                <button
+                                  key={v.promo_id}
+                                  type="button"
+                                  disabled={!eligible}
+                                  onClick={() => setSelectedRestPromosBySubOrder((prev) => ({
+                                    ...prev,
+                                    [sub.subOrderKey]: isSelected ? null : v.promo_id,
+                                  }))}
+                                  style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    padding: '8px 10px',
+                                    borderRadius: 8,
+                                    border: isSelected ? '1.5px solid var(--accent, #f36b2b)' : '1px solid var(--border-primary)',
+                                    background: isSelected ? 'rgba(243,107,43,0.08)' : 'var(--surface-primary)',
+                                    opacity: eligible ? 1 : 0.55,
+                                    cursor: eligible ? 'pointer' : 'not-allowed',
+                                    textAlign: 'left',
+                                    fontSize: 12,
+                                  }}
+                                >
+                                  <span>
+                                    <strong>🎟 {v.promo_name}</strong>
+                                    {!eligible && (
+                                      <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
+                                        Spend ₱{(minSpend - subSubtotal).toFixed(0)} more to use
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span style={{ fontWeight: 600, color: 'var(--accent, #f36b2b)' }}>
+                                    {isSelected ? 'Applied ✓' : 'Use'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })}
+                    </>
                   )}
                 </div>
               )}

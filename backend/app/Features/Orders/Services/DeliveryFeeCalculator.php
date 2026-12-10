@@ -60,10 +60,10 @@ class DeliveryFeeCalculator
             ];
         }
 
-        $baseFeeCents = max(0, (int) ($settings['base_fee_cents'] ?? 4900));
-        $baseDistanceKm = max(0.001, (float) ($settings['base_distance_km'] ?? 2.0));
+        $baseFeeCents = max(0, (int) ($settings['base_fee_cents'] ?? 2500));
+        $baseDistanceKm = max(0.001, (float) ($settings['base_distance_km'] ?? 1.0));
         $perExtraKmCents = max(0, (int) ($settings['per_extra_km_cents'] ?? 1000));
-        $maxFeeCents = max($baseFeeCents, (int) ($settings['max_fee_cents'] ?? 15000));
+        $maxFeeCents = max($baseFeeCents, (int) ($settings['max_fee_cents'] ?? 12000));
 
         if ($restaurantLat === null || $restaurantLng === null || $deliveryLat === null || $deliveryLng === null) {
             return [

@@ -22,6 +22,7 @@ class CheckoutRequest extends FormRequest
         return [
             'payment_method' => ['required', 'string', Rule::in(['cod', 'gcash', 'maya', 'card'])],
             'promo_code' => ['nullable', 'string', 'max:50'],
+            'admin_promo_id' => ['nullable', 'integer', 'min:1'],
             'idempotency_key' => ['required', 'string', 'min:8', 'max:64'],
             'contact_number_id' => ['nullable', 'integer', 'min:1'],
             'groups' => ['required', 'array', 'min:1', 'max:20'],
@@ -30,6 +31,7 @@ class CheckoutRequest extends FormRequest
             'groups.*.address_id' => ['nullable', 'integer', 'min:1'],
             'groups.*.delivery_notes' => ['nullable', 'string', 'max:500'],
             'groups.*.expected_total' => ['nullable', 'numeric', 'min:0'],
+            'groups.*.restaurant_promo_id' => ['nullable', 'integer', 'min:1'],
             'groups.*.items' => ['required', 'array', 'min:1', 'max:50'],
             'groups.*.items.*.menu_item_id' => ['required', 'integer', 'min:1'],
             'groups.*.items.*.quantity' => ['required', 'integer', 'min:1', "max:{$maxQty}"],

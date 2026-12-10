@@ -1487,7 +1487,7 @@ export default function OrderDetailPage() {
                 showCoordsChip={Boolean(customerMapState.riderMarker) && !trackingSummary.isMasked}
                 floatingNotice={
                   simulation.hasCompletedSimulation
-                    ? 'Rider arrived in simulation — photo proof is required to mark Delivered.'
+                    ? 'Rider arrived at drop-off in simulation.'
                     : simulation.isSimulating
                       ? 'Visual route simulation active.'
                       : ''

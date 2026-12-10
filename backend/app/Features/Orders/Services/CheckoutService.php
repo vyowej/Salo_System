@@ -147,21 +147,6 @@ class CheckoutService
                 $groupErrors["groups.{$gIdx}.restaurant_id"][] = "{$displayName} is not accepting orders right now.";
             }
 
-            $operatingHours = DB::table('operating_hours')
-                ->where('restaurant_id', $restaurantId)
-                ->get();
-            $todayDate = now(AvailabilityService::TIMEZONE)->toDateString();
-            $yesterdayDate = now(AvailabilityService::TIMEZONE)->subDay()->toDateString();
-            $closures = DB::table('restaurant_closures')
-                ->where('restaurant_id', $restaurantId)
-                ->whereIn('closure_date', [$todayDate, $yesterdayDate])
-                ->get();
-
-            $availability = $this->availabilityService->compute($restaurant, $operatingHours, $closures);
-            if (! $availability['is_open']) {
-                $groupErrors["groups.{$gIdx}.restaurant_id"][] = "{$displayName} is currently closed.";
-            }
-
             if ($fulfillment === 'delivery' && (int) $restaurant->offers_delivery !== 1) {
                 $groupErrors["groups.{$gIdx}.fulfillment"][] = "{$displayName} does not offer delivery.";
             } elseif ($fulfillment === 'pickup' && (int) $restaurant->offers_pickup !== 1) {
@@ -197,37 +182,27 @@ class CheckoutService
                     if (! $addressRow) {
                         $groupErrors["groups.{$gIdx}.address_id"][] = 'The selected delivery address was not found in your saved addresses.';
                     } else {
-                        $coverage = $this->serviceAreaValidationService->checkRestaurantSupport(
-                            restaurantId: $restaurantId,
-                            province: (string) $addressRow->province_name,
-                            city: (string) $addressRow->city_name,
-                            barangay: (string) $addressRow->barangay_name,
+                        $fallbackPhone = $user->phone_number;
+                        if (! $fallbackPhone) {
+                            $fallbackPhone = DB::table('user_contact_numbers')
+                                ->where('user_id', $user->user_id)
+                                ->orderByDesc('is_default')
+                                ->orderBy('contact_id')
+                                ->value('phone_number');
+                        }
+                        $contactPhone = $selectedContactPhone ?? UpdateProfileRequest::normalizePhilippineMobile(
+                            (string) ($fallbackPhone ?: '')
                         );
-
-                        if (! $coverage['supported']) {
-                            $groupErrors["groups.{$gIdx}.address_id"][] = $coverage['reason'];
+                        if ($contactPhone === '' || preg_match('/^09\d{9}$/', $contactPhone) !== 1) {
+                            $groupErrors["groups.{$gIdx}.address_id"][] = 'A valid contact phone number is required for delivery orders.';
                         } else {
-                            $fallbackPhone = $user->phone_number;
-                            if (! $fallbackPhone) {
-                                $fallbackPhone = DB::table('user_contact_numbers')
-                                    ->where('user_id', $user->user_id)
-                                    ->orderByDesc('is_default')
-                                    ->orderBy('contact_id')
-                                    ->value('phone_number');
+                            $accountHolderName = trim("{$user->first_name} {$user->last_name}");
+                            if ($accountHolderName === '') {
+                                $accountHolderName = (string) $user->username;
                             }
-                            $contactPhone = $selectedContactPhone ?? UpdateProfileRequest::normalizePhilippineMobile(
-                                (string) ($fallbackPhone ?: '')
-                            );
-                            if ($contactPhone === '' || preg_match('/^09\d{9}$/', $contactPhone) !== 1) {
-                                $groupErrors["groups.{$gIdx}.address_id"][] = 'A valid contact phone number is required for delivery orders.';
-                            } else {
-                                $accountHolderName = trim("{$user->first_name} {$user->last_name}");
-                                if ($accountHolderName === '') {
-                                    $accountHolderName = (string) $user->username;
-                                }
 
-                                $fallbackLat = $addressRow->latitude;
-                                $fallbackLng = $addressRow->longitude;
+                            $fallbackLat = $addressRow->latitude;
+                            $fallbackLng = $addressRow->longitude;
                                 if ($fallbackLat === null || $fallbackLng === null) {
                                     $areaCenter = DB::table('platform_service_areas as psa')
                                         ->join('provinces as p', 'p.province_id', '=', 'psa.province_id')
@@ -269,7 +244,6 @@ class CheckoutService
                         }
                     }
                 }
-            }
 
             $seenConfigIndices = [];
             $preparedItems = [];
@@ -491,10 +465,14 @@ class CheckoutService
 
                 $feeCents = $calc['fee_cents'];
                 $distanceKm = $calc['distance_km'];
+                $smallThresholdCents = (int) ($feeSettings['small_order_threshold_cents'] ?? 10000);
+                $smallFeeAmountCents = (int) ($feeSettings['small_order_fee_cents'] ?? 1500);
+                $smallOrderFeeCents = ($subtotalCents < $smallThresholdCents) ? $smallFeeAmountCents : 0;
             } else {
                 $feeCents = 0;
+                $smallOrderFeeCents = 0;
             }
-            $totalCents = $subtotalCents + $feeCents;
+            $totalCents = $subtotalCents + $feeCents + $smallOrderFeeCents;
 
             $preparedGroups[] = [
                 'restaurant' => $restaurant,
@@ -503,11 +481,13 @@ class CheckoutService
                 'items' => $preparedItems,
                 'subtotal_cents' => $subtotalCents,
                 'delivery_fee_cents' => $feeCents,
+                'small_order_fee_cents' => $smallOrderFeeCents,
                 'distance_km' => $distanceKm,
                 'total_cents' => $totalCents,
                 'expected_total' => array_key_exists('expected_total', $group) && $group['expected_total'] !== null
                     ? (string) $group['expected_total']
                     : null,
+                'restaurant_promo_id' => isset($group['restaurant_promo_id']) ? (int) $group['restaurant_promo_id'] : null,
             ];
         }
 
@@ -515,9 +495,10 @@ class CheckoutService
             throw ValidationException::withMessages($groupErrors);
         }
 
+        $adminPromoId = isset($validated['admin_promo_id']) ? (int) $validated['admin_promo_id'] : null;
         $appliedPromo = null;
-        if ($promoCode !== '') {
-            $appliedPromo = $this->applyPromoToPreparedGroups($promoCode, $preparedGroups, (int) $user->user_id);
+        if ($promoCode !== '' || $adminPromoId !== null || collect($preparedGroups)->contains(fn ($g) => ! empty($g['restaurant_promo_id']))) {
+            $appliedPromo = $this->applyVouchersToPreparedGroups($promoCode, $adminPromoId, $preparedGroups, (int) $user->user_id);
         }
 
         $totalMismatch = false;
@@ -529,6 +510,7 @@ class CheckoutService
                 'restaurant_name' => RestaurantBranchService::formatDisplayName((string) $groupRest->restaurant_name, $groupRest->branch_name ?? null),
                 'subtotal_amount' => (float) Money::fromCents($group['subtotal_cents']),
                 'delivery_fee' => (float) Money::fromCents($group['delivery_fee_cents']),
+                'small_order_fee' => (float) Money::fromCents($group['small_order_fee_cents'] ?? 0),
                 'distance_km' => $group['distance_km'],
                 'discount_amount' => (float) Money::fromCents($group['discount_cents'] ?? 0),
                 'total_amount' => (float) Money::fromCents($group['total_cents']),
@@ -641,6 +623,7 @@ class CheckoutService
                     'delivery_notes' => $addr['notes'] ?? null,
                     'subtotal_amount' => Money::fromCents($group['subtotal_cents']),
                     'delivery_fee' => Money::fromCents($group['delivery_fee_cents']),
+                    'priority_fee' => Money::fromCents($group['small_order_fee_cents'] ?? 0),
                     'discount_amount' => Money::fromCents($group['discount_cents'] ?? 0),
                     'platform_discount_amount' => Money::fromCents($group['platform_discount_cents'] ?? 0),
                     'restaurant_discount_amount' => Money::fromCents($group['restaurant_discount_cents'] ?? 0),
@@ -939,6 +922,138 @@ class CheckoutService
             'payment' => $resolvedChannel === 'cod' ? null : $formattedPayment,
             'orders' => $orders,
         ];
+    }
+
+    /**
+     * Validate and apply either Shopee-style selected vouchers (admin_promo_id for delivery +
+     * per-group restaurant_promo_id for food) or a legacy promo_code.
+     *
+     * @param  array<int, array<string, mixed>>  $preparedGroups
+     * @return array<string, mixed>|null
+     */
+    private function applyVouchersToPreparedGroups(string $promoCode, ?int $adminPromoId, array &$preparedGroups, int $customerId): ?array
+    {
+        if ($promoCode !== '' && $adminPromoId === null && ! collect($preparedGroups)->contains(fn ($g) => ! empty($g['restaurant_promo_id']))) {
+            return $this->applyPromoToPreparedGroups($promoCode, $preparedGroups, $customerId);
+        }
+
+        $nowStr = now()->format('Y-m-d H:i:s');
+        $firstAppliedPromoId = null;
+        $totalDiscountCents = 0;
+
+        // 1. Restaurant Food Vouchers (per group, food subtotal only)
+        foreach ($preparedGroups as $idx => $group) {
+            $restPromoId = $group['restaurant_promo_id'] ?? null;
+            if (! $restPromoId) {
+                continue;
+            }
+            $restId = (int) $group['restaurant']->restaurant_id;
+            $promo = DB::table('promos')
+                ->where('promo_id', $restPromoId)
+                ->where('restaurant_id', $restId)
+                ->where('is_active', 1)
+                ->where('starts_at', '<=', $nowStr)
+                ->where('ends_at', '>=', $nowStr)
+                ->first();
+
+            if (! $promo) {
+                throw ValidationException::withMessages(['groups' => ['Selected restaurant voucher is invalid or expired.']]);
+            }
+
+            $groupSubtotal = (int) $group['subtotal_cents'];
+            $minOrderCents = Money::toCents((string) $promo->minimum_order_amount);
+            if ($groupSubtotal < $minOrderCents) {
+                throw ValidationException::withMessages([
+                    'groups' => ['Minimum food order of ₱'.number_format((float) $promo->minimum_order_amount, 2).' is required for this restaurant voucher.'],
+                ]);
+            }
+
+            $foodDiscount = $promo->discount_type === 'percentage'
+                ? (int) round($groupSubtotal * ((float) $promo->discount_value / 100.0))
+                : Money::toCents((string) $promo->discount_value);
+            if ($promo->maximum_discount !== null) {
+                $foodDiscount = min($foodDiscount, Money::toCents((string) $promo->maximum_discount));
+            }
+            $foodDiscount = max(0, min($foodDiscount, $groupSubtotal));
+
+            $preparedGroups[$idx]['promo_id'] = (int) $promo->promo_id;
+            $preparedGroups[$idx]['discount_cents'] = ($preparedGroups[$idx]['discount_cents'] ?? 0) + $foodDiscount;
+            $preparedGroups[$idx]['restaurant_discount_cents'] = ($preparedGroups[$idx]['restaurant_discount_cents'] ?? 0) + $foodDiscount;
+            $preparedGroups[$idx]['total_cents'] = max(0, (int) $preparedGroups[$idx]['total_cents'] - $foodDiscount);
+
+            $firstAppliedPromoId ??= (int) $promo->promo_id;
+            $totalDiscountCents += $foodDiscount;
+        }
+
+        // 2. Admin Delivery Fee Voucher (delivery fee total only)
+        if ($adminPromoId !== null) {
+            $adminPromo = DB::table('promos')
+                ->where('promo_id', $adminPromoId)
+                ->whereNull('restaurant_id')
+                ->where('is_active', 1)
+                ->where('starts_at', '<=', $nowStr)
+                ->where('ends_at', '>=', $nowStr)
+                ->first();
+
+            if (! $adminPromo) {
+                throw ValidationException::withMessages(['admin_promo_id' => ['Selected delivery voucher is invalid or expired.']]);
+            }
+
+            $deliveryIndices = [];
+            $totalDeliveryFeeCents = 0;
+            $totalDeliverySubtotalCents = 0;
+            foreach ($preparedGroups as $idx => $group) {
+                if (($group['delivery_fee_cents'] ?? 0) > 0) {
+                    $deliveryIndices[] = $idx;
+                    $totalDeliveryFeeCents += (int) $group['delivery_fee_cents'];
+                    $totalDeliverySubtotalCents += (int) $group['subtotal_cents'];
+                }
+            }
+
+            if ($deliveryIndices === []) {
+                throw ValidationException::withMessages(['admin_promo_id' => ['Delivery vouchers apply only to delivery orders.']]);
+            }
+
+            $minOrderCents = Money::toCents((string) $adminPromo->minimum_order_amount);
+            if ($totalDeliverySubtotalCents < $minOrderCents) {
+                throw ValidationException::withMessages([
+                    'admin_promo_id' => ['Minimum food subtotal of ₱'.number_format((float) $adminPromo->minimum_order_amount, 2).' is required for this delivery voucher.'],
+                ]);
+            }
+
+            $deliveryDiscount = $adminPromo->discount_type === 'percentage'
+                ? (int) round($totalDeliveryFeeCents * ((float) $adminPromo->discount_value / 100.0))
+                : Money::toCents((string) $adminPromo->discount_value);
+            if ($adminPromo->maximum_discount !== null) {
+                $deliveryDiscount = min($deliveryDiscount, Money::toCents((string) $adminPromo->maximum_discount));
+            }
+            $deliveryDiscount = max(0, min($deliveryDiscount, $totalDeliveryFeeCents));
+
+            $remaining = $deliveryDiscount;
+            $lastPos = count($deliveryIndices) - 1;
+            foreach ($deliveryIndices as $pos => $idx) {
+                $groupFee = (int) $preparedGroups[$idx]['delivery_fee_cents'];
+                if ($pos === $lastPos) {
+                    $share = min($remaining, $groupFee);
+                } else {
+                    $share = $totalDeliveryFeeCents > 0
+                        ? min((int) floor($deliveryDiscount * ($groupFee / $totalDeliveryFeeCents)), $remaining, $groupFee)
+                        : 0;
+                }
+                $remaining -= $share;
+                $preparedGroups[$idx]['promo_id'] = $preparedGroups[$idx]['promo_id'] ?? (int) $adminPromo->promo_id;
+                $preparedGroups[$idx]['discount_cents'] = ($preparedGroups[$idx]['discount_cents'] ?? 0) + $share;
+                $preparedGroups[$idx]['platform_discount_cents'] = ($preparedGroups[$idx]['platform_discount_cents'] ?? 0) + $share;
+                $preparedGroups[$idx]['total_cents'] = max(0, (int) $preparedGroups[$idx]['total_cents'] - $share);
+            }
+
+            $firstAppliedPromoId ??= (int) $adminPromo->promo_id;
+            $totalDiscountCents += $deliveryDiscount;
+        }
+
+        return $firstAppliedPromoId !== null
+            ? ['promo_id' => $firstAppliedPromoId, 'discount_cents' => $totalDiscountCents]
+            : null;
     }
 
     /**

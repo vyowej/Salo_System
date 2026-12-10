@@ -67,18 +67,6 @@ export default function CartPage() {
           elementId: `suborder-card-${group.restaurantId}`,
           message: `Sub-order ${letter}: choose an address for ${missingItems.length} ${missingItems.length === 1 ? 'item' : 'items'}`,
         });
-      } else {
-        const uncovered = group.items.find(
-          (i) => !checkAddressCoverage(restaurant, i.deliveryAddress).isCovered
-        );
-        if (uncovered) {
-          validationIssues.push({
-            groupIndex: gIdx,
-            restaurantId: group.restaurantId,
-            elementId: `suborder-card-${group.restaurantId}`,
-            message: `Sub-order ${letter}: "${uncovered.name}" address not covered by restaurant`,
-          });
-        }
       }
     } else {
       if (!group.deliveryAddress) {
@@ -88,16 +76,6 @@ export default function CartPage() {
           elementId: `suborder-card-${group.restaurantId}`,
           message: `Sub-order ${letter}: choose a delivery address`,
         });
-      } else {
-        const coverage = checkAddressCoverage(restaurant, group.deliveryAddress);
-        if (!coverage.isCovered) {
-          validationIssues.push({
-            groupIndex: gIdx,
-            restaurantId: group.restaurantId,
-            elementId: `suborder-card-${group.restaurantId}`,
-            message: `Sub-order ${letter}: address not covered by restaurant`,
-          });
-        }
       }
     }
   });

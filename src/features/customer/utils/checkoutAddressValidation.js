@@ -433,6 +433,8 @@ export function buildCheckoutPayload({
   contactNumberId = null,
   paymentMethod = 'cod',
   promoCode = '',
+  adminPromoId = null,
+  restaurantPromoIdsBySubOrder = {},
 }) {
   const trimmedNotes = String(orderNotes || '').trim();
   const trimmedPromo = String(promoCode || '').trim().toUpperCase();
@@ -443,6 +445,7 @@ export function buildCheckoutPayload({
     payment_method: paymentMethod || 'cod',
     idempotency_key: idempotencyKey,
     ...(trimmedPromo ? { promo_code: trimmedPromo } : {}),
+    ...(adminPromoId ? { admin_promo_id: Number(adminPromoId) } : {}),
     groups: subOrders.map((subOrder, groupIndex) => {
       const addressIdForKey = getCheckoutAddressId(subOrder.deliveryAddress);
       const overrideTotal =
@@ -463,19 +466,25 @@ export function buildCheckoutPayload({
             ? Number(quotedFee)
             : (Number.isFinite(Number(subOrder.deliveryFee)) ? Number(subOrder.deliveryFee) : 0))
           : 0;
+      const computedSmallOrderFee =
+        subOrder.fulfillment === 'delivery' && computedSubtotal > 0 && computedSubtotal < 100
+          ? 15
+          : 0;
       const expectedTotal =
         overrideTotal !== undefined && overrideTotal !== null && Number.isFinite(Number(overrideTotal))
           ? Math.round(Number(overrideTotal) * 100) / 100
-          : Math.round((computedSubtotal + computedDeliveryFee) * 100) / 100;
+          : Math.round((computedSubtotal + computedDeliveryFee + computedSmallOrderFee) * 100) / 100;
 
       const subOrderNote = String(orderNotesBySubOrder?.[subOrder.subOrderKey] ?? '').trim();
       const addressNote = String(subOrder.deliveryAddress?.notes ?? '').trim();
+      const restaurantPromoId = restaurantPromoIdsBySubOrder?.[subOrder.subOrderKey] ?? null;
 
       return {
         restaurant_id: Number(subOrder.restaurantId),
         fulfillment: subOrder.fulfillment === 'pickup' ? 'pickup' : 'delivery',
         address_id: subOrder.fulfillment === 'delivery' ? addressIdForKey : null,
         delivery_notes: subOrderNote || trimmedNotes || addressNote || null,
+        ...(restaurantPromoId ? { restaurant_promo_id: Number(restaurantPromoId) } : {}),
         expected_total: expectedTotal,
         items: mapGroupItemsForCheckout(subOrder.items || [], groupIndex),
       };

@@ -371,6 +371,16 @@ export const customerService = {
     return res?.data ?? null;
   },
 
+  async getAvailableVouchers(restaurantIds = []) {
+    const ids = (restaurantIds || []).filter(Boolean).join(',');
+    const query = ids ? `?restaurant_ids=${encodeURIComponent(ids)}` : '';
+    const res = await apiClient.get(`/customer/vouchers${query}`);
+    return {
+      deliveryVouchers: Array.isArray(res?.data?.delivery_vouchers) ? res.data.delivery_vouchers : [],
+      restaurantVouchers: Array.isArray(res?.data?.restaurant_vouchers) ? res.data.restaurant_vouchers : [],
+    };
+  },
+
   async validatePromoCode({ promoCode, subtotal, restaurantId = null }) {
     const res = await apiClient.post('/customer/promos/validate', {
       promo_code: promoCode,

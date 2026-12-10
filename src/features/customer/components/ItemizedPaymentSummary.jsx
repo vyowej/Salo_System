@@ -67,6 +67,17 @@ export default function ItemizedPaymentSummary({
                       : formatPesoAmount(group.deliveryFee)}
                 </span>
               </div>
+              {group.smallOrderFee > 0 && (
+                <div className="salo-payment-summary-row">
+                  <span>
+                    Small order fee
+                    <small style={{ marginLeft: 6, color: 'var(--text-muted)' }}>
+                      (Add ₱{(100 - group.subtotal).toFixed(0)} more to avoid)
+                    </small>
+                  </span>
+                  <span>{formatPesoAmount(group.smallOrderFee)}</span>
+                </div>
+              )}
             </div>
           </section>
         ))}
@@ -95,9 +106,16 @@ export default function ItemizedPaymentSummary({
           </span>
         </div>
 
+        {model.combinedSmallOrderFees > 0 && (
+          <div className="salo-payment-summary-row">
+            <span>Small order fee</span>
+            <span>{formatPesoAmount(model.combinedSmallOrderFees)}</span>
+          </div>
+        )}
+
         {appliedPromo && model.promoDiscount > 0 && (
           <div className="salo-payment-summary-row is-discount">
-            <span>Promo ({appliedPromo.promo_code})</span>
+            <span>Vouchers ({appliedPromo.promo_code})</span>
             <span>-{formatPesoAmount(model.promoDiscount)}</span>
           </div>
         )}

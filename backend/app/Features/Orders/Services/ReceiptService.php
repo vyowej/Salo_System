@@ -264,7 +264,7 @@ class ReceiptService
         $status = (string) $orderStatus;
 
         if ($type === 'delivery') {
-            return $status === 'delivered';
+            return in_array($status, ['delivered', 'completed'], true);
         }
 
         return $status === 'completed';
