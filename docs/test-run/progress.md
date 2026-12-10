@@ -772,3 +772,92 @@ No cleanup or repair was performed. These findings do not establish that the ove
 - PASS: post-suite read-only `salo:check-branch-integrity` on `salo_test`: zero anomalies.
 - PASS: post-suite read-only count of `delivery_rider_assigned` notifications on `salo_test`: 0.
 - No manual database cleanup or application-code changes were performed during this verification. The dispatch fixture/teardown edits remain uncommitted.
+
+## Final Batch B2 report (2026-12-09)
+
+This is the authoritative B2 summary and supersedes earlier B2 status statements where migration counts or delivery results conflict. Historical entries above are retained as an append-only log.
+
+### Overall result
+
+**B2 is PARTIAL.** The delivery retest, post-fix availability parity, Activity Logs authorization, required add-on first-save, and PHP/frontend verification passed. The reservation lifecycle and required what-if matrix were not comprehensively tested. Reservation 1 remains expired because the normal owner API refuses further changes. Admin cancellation succeeds, but a cancelled COD order retains a pending payment.
+
+### Item status
+
+| B2 item | Status | Result / limitation |
+|---|---|---|
+| 0. Pending migration inventory | PARTIAL | Current `salo_db` status has 22 pending migrations, listed below. Both R3 migrations are Ran and tracked on `main`. No pending migration was applied during final reporting. Earlier log counts of 24 pending / R3 pending are superseded. |
+| 1. Availability: party of 3 and 4-seat combination | PASS | **API FALLBACK** for restaurant 3, 2026-12-10: month returned 45 available slots, day 45/45, and noon slot listed combination 1 (capacity 4; tables 10 and 11). The earlier `NO_FIT` mismatch did not reproduce after the availability fix. |
+| 1. Party of 5; unavailable table; same slot booked twice | NOT TESTED | No live result recorded for these requested cases. |
+| 2. Reservation submission and table assignment | PARTIAL | Cass created reservation 1; owner assigned the same combination successfully. Customer and owner views showed it Pending. It was not approved, arrived, seated, or completed; no deposit was charged. |
+| 2. Reject; early/late customer cancel; restaurant cancel/refund; edit after approval | NOT TESTED | No result recorded for these workflows; refund behavior remains unknown. |
+| 2. No-show after grace period | PASS / UI retest PARTIAL | Reservation 9 was marked No-Show after the grace period and DB state was confirmed. The owner calendar later displayed No-Show. The immediate post-action stale-card behavior was not independently repeated after the UI change. |
+| 3. Double booking; past date; over-capacity party; outside hours/closed day; sold-out pre-order; overlapping same-customer reservations | NOT TESTED | No B2 live results recorded for these cases. |
+| 3. Restaurant not accepting reservations | PARTIAL | The customer page showed reservations unavailable with the original disabled settings. A reservation submission against that state was not attempted. |
+| 4. Ivy as Reservation Handler: action-level permissions | PARTIAL | Role-based page access was checked earlier: Ivy could open Reservations/Tables and was denied unrelated modules. B2 did not exercise each reservation action and its expected 403 cases. Ivy's final staff invitation is declined/inactive. |
+| 5a. Fresh rider delivery with WebSocket server unavailable | PASS | Port 8080 was unreachable. Order 28 completed through rider UI: accept, restaurant arrival, pickup PIN, customer arrival, delivery PIN, delivered, and COD collection. |
+| 5b. Activity Logs entries and authorization | PASS | Real owner actions appeared. Staff Ivy lacked access; Vonny's cross-restaurant request returned 403. |
+| 5c. TEST BRANCH and branch workspace checks | PARTIAL | Branch 6 was created via the local exemption path and retained active, permit `pending_review`, unpublished. Switcher worked. Branch menu item remains unpublished; branch staff/orders were empty, so their populated workflows were not verified. |
+| 5d. Required add-on group first save | PASS | Menu item 128 and required add-on group 15/option 39 persisted on first save. |
+| 5e. Admin cancellation of COD order | PASS / payment finding | Cassy cancelled separate order 29 through the admin UI. Order status became cancelled, but payment 29 remained pending. |
+| 6. Complete/cancel test reservations and orders | PARTIAL | Order 28 is delivered; order 29 is cancelled; reservation 9 is No-Show. Reservation 1 is expired and the normal owner endpoint returned HTTP 409 when asked to change it, so it remains expired. No production rows were deleted. |
+
+### Defects and severity
+
+| Severity | Finding and reproduction | Final status |
+|---|---|---|
+| Medium | Admin-cancel a COD order through `/admin/orders/{id}`; verify the order is cancelled while its payment remains `pending`. Reproduced on order 29 (PHP 164.00). Customer cancellation and restaurant rejection set COD payment to `cancelled`, so admin behavior is inconsistent. | Open; no payment-policy change made. |
+| Resolved / retest partial | Reservation slot overview previously returned `NO_FIT` for party 3 while month/day and booking accepted the 4-seat combination. Rechecked through **API FALLBACK** after the fix; all three views reported availability. | No longer reproduced; required edge cases remain untested. |
+| Resolved | Rider accept/offline transitions previously failed with `Unknown column dispatch_state`. The two R3 migrations were applied; a fresh rider delivery then succeeded with WebSocket port 8080 unavailable. | Retest passed. |
+| Retest partial | Owner reservation card could remain stale after marking No-Show. The UI now applies action responses immediately; persisted No-Show display is correct, but the action itself was not repeated for a fresh eligible reservation. | Immediate browser behavior not fully reverified. |
+
+### Fix / retest summary
+
+| Change or dependency | Retest |
+|---|---|
+| R3 schema migrations `2026_12_07_000001` and `000002` | Both Ran on `salo_db`; order 28 delivery completed with port 8080 unavailable. |
+| Combination-aware reservation availability | Month/day/slot parity passed for party 3 on the 4-seat combination; full PHP suite passed. |
+| Owner reservation action-state update | Existing no-show displays correctly; immediate action retest remains partial. |
+| R3B3/R4B test fixture cleanup | Dispatch suites passed 16/16; full PHP suite passed 598/598; post-suite integrity and orphan-notification checks were clean. |
+| Admin COD payment transition | Not fixed; order cancellation passed but payment remains pending. |
+
+### Current pending migrations on `salo_db`
+
+The target was verified as local MySQL `salo_db` at `127.0.0.1:3306` before `migrate:status`. The 22 pending migration files are tracked on `main`; the impact descriptions below are based on their migration contents and names, not separate live tests of every feature. All 22 remain unapplied.
+
+| Pending migration | Schema introduced/changed | Expected impact if absent |
+|---|---|---|
+| `2026_11_21_000001_extend_reviews_table_for_moderation_and_ratings.php` | Review moderation/rating fields and constraints. | Moderation/rating queries or writes may fail or lack the intended state. |
+| `2026_11_21_000002_create_rider_reviews_table.php` | `rider_reviews` and review-related unique constraints. | Rider reviews cannot be persisted/read using the intended schema. |
+| `2026_11_21_000003_create_featured_restaurant_weeks_table.php` | `featured_restaurant_weeks`. | Featured-week scheduling/storage is unavailable. |
+| `2026_11_21_000004_create_platform_settings_table.php` | `platform_settings`. | Platform settings persistence/configuration can fail where this table is required. |
+| `2026_11_21_000005_drop_recipient_columns_from_user_addresses_table.php` | Removes obsolete recipient columns from `user_addresses`. | Legacy columns remain; this is schema cleanup, and a functional break was not established. |
+| `2026_11_22_000001_add_menu_publishing_columns.php` | Restaurant/category/item publish and draft metadata. | Menu draft/publish workflows and queries depending on these fields can fail. |
+| `2026_11_22_000002_add_multi_branch_support.php` | Restaurant brand/parent fields and `restaurant_application_branches`. | Branch creation, application branch materialization, and hierarchy queries can fail. |
+| `2026_11_23_000001_extend_reservations_and_tables.php` | Table dining/capacity metadata; reservation references, status/deposit lifecycle fields; restaurant reservation settings; status history. | Reservation/table lifecycle code relying on those fields or history can fail. |
+| `2026_11_24_000001_add_reservation_automation_columns.php` | Reservation automation timestamps/settings. | Automated reservation transitions that use the added fields can fail or be unavailable. |
+| `2026_11_24_000001_create_branch_permits_table.php` | `branch_permits`. | Branch permit submission/review and integrity checks cannot use the intended table. |
+| `2026_11_25_000001_add_inventory_stock_to_menu_items.php` | Menu stock fields and order stock snapshots. | Stock deduction/availability workflows may fail or lack persistence. |
+| `2026_11_26_000001_prepare_payments_table_for_providers.php` | Payment-provider preparation fields. | Provider-specific payment processing/status storage may fail. |
+| `2026_11_27_000001_create_customer_favorites_table.php` | `customer_favorites`. | Favorite restaurant/item persistence is unavailable. |
+| `2026_11_28_000001_create_rider_schedule_tables.php` | Rider schedule fields and schedule-change requests. | Rider schedule eligibility and schedule-change requests may fail. |
+| `2026_11_29_000001_create_rider_delivery_declines_table.php` | `rider_delivery_declines`. | Rider decline tracking/dispatch exclusion cannot persist. |
+| `2026_11_30_000001_add_salo_connect_columns_to_orders_and_users_table.php` | SALO Connect fields and order-status enum extension. | Connect workflows and code paths using the added fields/statuses may fail. |
+| `2026_11_30_000002_create_call_logs_table.php` | `call_logs`. | Call-log storage and retrieval are unavailable. |
+| `2026_11_30_000003_create_customer_incidents_table.php` | `customer_incidents`. | Customer incident reporting/storage is unavailable. |
+| `2026_11_30_000004_create_jobs_table.php` | `jobs`. | Database-backed queue jobs cannot be persisted. |
+| `2026_11_30_000005_make_customer_was_offline_nullable_in_call_logs.php` | Makes `call_logs.customer_was_offline` nullable. | Calls that legitimately lack this value may fail to save against the stricter column. |
+| `2026_11_30_000006_create_conversations_and_messages_table.php` | `conversations` and `messages`. | Connect conversation/message storage is unavailable. |
+| `2026_11_30_000007_create_waiting_requests_table.php` | `waiting_requests`. | Waiting-request workflow storage is unavailable. |
+
+The R3 migrations are not pending: `2026_12_07_000001_add_r3_batch1_schema_foundation.php` adds dispatch state/round fields and `batch_offer_attempts`; `2026_12_07_000002_set_r3_dispatch_state_default_to_building.php` changes dispatch-state defaults. Both are Ran and tracked on `main`. The first was the missing schema behind the earlier rider acceptance 500.
+
+### Final test data and repository state
+
+- Order 28: delivered; payment paid; COD collected PHP 164.00; rider remittance remains pending.
+- Order 29: admin-cancelled; payment remains pending (finding above).
+- Reservation 1: expired; reservation 9: No-Show.
+- Retained QA records: branch 6 (unpublished/pending permit), menu item 128/add-on 15/option 39, tables 10/11 and combination 1, plus prior audit records.
+- `salo_test` fixture leaks were cleaned during test-failure diagnosis; no production `salo_db` rows were deleted for cleanup.
+- Final verification: PHP 598 tests / 7,979 assertions; frontend 295 tests / 0 failures; lint/build passed; post-suite test DB integrity check reported zero anomalies and zero `delivery_rider_assigned` notifications.
+- Current branch is `main`; fixture cleanup is committed as `0a38078`. No uncommitted changes were present at report time.
+- Report-update clarification: that clean-worktree check was made before appending this final report. This append to `docs/test-run/progress.md` is the only new uncommitted change from this reporting step.
