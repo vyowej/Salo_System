@@ -720,18 +720,17 @@ export default function OwnerReservationsPage() {
   }
 
   function renderActionButtons(res, compact = false) {
-    const actions = visibleActionsFor(res);
+    const actions = visibleActionsFor(res).filter(
+      (key) => !['arrived', 'seat', 'confirm_deposit'].includes(key),
+    );
     if (actions.length === 0) return null;
     const isBusy = busyActionId === res.id;
 
     const buttonMeta = {
-      approve: { label: 'Approve', variant: 'primary' },
-      confirm_deposit: { label: 'Confirm Deposit', variant: 'primary' },
-      arrived: { label: 'Mark Arrived', variant: 'secondary' },
-      seat: { label: 'Seat', variant: 'primary' },
-      complete: { label: 'Complete', variant: 'primary' },
+      approve: { label: 'Confirm', variant: 'primary' },
+      complete: { label: compact ? 'Completed' : 'Mark Completed', variant: 'primary' },
       reassign_table: { label: compact ? 'Table' : 'Change Table', variant: 'outline' },
-      no_show: { label: 'No-Show', variant: 'ghost' },
+      no_show: { label: compact ? 'No-Show' : 'Mark No-Show', variant: 'ghost' },
       reject: { label: 'Reject', variant: 'danger-outline' },
       cancel: { label: 'Cancel', variant: 'danger-outline' },
     };
@@ -1303,6 +1302,11 @@ export default function OwnerReservationsPage() {
                                     {attentionMeta && (
                                       <Badge variant={attentionMeta.variant} size="xs">
                                         {attentionMeta.label}
+                                      </Badge>
+                                    )}
+                                    {res.nextBooking?.time_label && (
+                                      <Badge variant="warning" size="xs">
+                                        Next booking at {res.nextBooking.time_label}
                                       </Badge>
                                     )}
                                   </div>

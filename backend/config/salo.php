@@ -179,15 +179,12 @@ return [
     ],
 
     'reservations' => [
-        'default_duration_minutes' => max(30, (int) env('SALO_RESERVATION_DURATION_MINUTES', 90)),
+        'default_duration_minutes' => max(30, (int) env('SALO_RESERVATION_DURATION_MINUTES', 120)),
         'default_duration_tiers' => [
-            ['min_guests' => 1, 'max_guests' => 4, 'duration_minutes' => 90],
-            ['min_guests' => 5, 'max_guests' => 8, 'duration_minutes' => 120],
-            ['min_guests' => 9, 'max_guests' => 12, 'duration_minutes' => 150],
-            ['min_guests' => 13, 'max_guests' => null, 'duration_minutes' => 180],
+            ['min_guests' => 1, 'max_guests' => null, 'duration_minutes' => 120],
         ],
         'slot_interval_minutes' => max(15, (int) env('SALO_RESERVATION_SLOT_INTERVAL_MINUTES', 30)),
-        'no_show_grace_minutes' => max(0, (int) env('SALO_RESERVATION_NO_SHOW_GRACE_MINUTES', 15)),
+        'no_show_grace_minutes' => max(0, (int) env('SALO_RESERVATION_NO_SHOW_GRACE_MINUTES', 60)),
         'seating_early_minutes' => max(0, (int) env('SALO_RESERVATION_SEATING_EARLY_MINUTES', 60)),
         'overdue_seated_minutes' => max(0, (int) env('SALO_RESERVATION_OVERDUE_SEATED_MINUTES', 60)),
         'pending_expiring_warning_minutes' => max(5, (int) env('SALO_RESERVATION_PENDING_EXPIRING_WARNING_MINUTES', 30)),
@@ -214,7 +211,7 @@ return [
             'pending' => ['approved', 'confirmed', 'awaiting_payment', 'rejected', 'cancelled', 'expired'],
             'approved' => ['confirmed', 'awaiting_payment', 'cancelled'],
             'awaiting_payment' => ['confirmed', 'cancelled', 'expired'],
-            'confirmed' => ['arrived', 'seated', 'no_show', 'cancelled'],
+            'confirmed' => ['arrived', 'seated', 'completed', 'no_show', 'cancelled'],
             'arrived' => ['seated', 'no_show', 'cancelled'],
             'seated' => ['completed'],
             'rejected' => [],

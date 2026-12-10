@@ -1122,6 +1122,10 @@ export default function ReservationsPage() {
                   >
                     Cancel Reservation
                   </Button>
+                ) : ['Pending', 'Confirmed'].includes(detailsRes.status) ? (
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Cancellation locked within 2 hours of arrival. Please contact the restaurant directly.
+                  </span>
                 ) : <span />}
 
                 <Button variant="primary" size="sm" onClick={() => setDetailsRes(null)}>
@@ -1219,7 +1223,7 @@ export default function ReservationsPage() {
                     <strong>₱{Number(checkoutSummary?.booking_fee_amount ?? detailsRes.bookingFeeAmount ?? 0).toFixed(2)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Restaurant Table Deposit:</span>
+                    <span>Non-Refundable Reservation Fee:</span>
                     <strong>₱{Number(checkoutSummary?.deposit_amount ?? detailsRes.depositAmount ?? 0).toFixed(2)}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>

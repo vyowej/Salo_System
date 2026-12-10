@@ -110,12 +110,8 @@ class CustomerReservationService
         $settings = $this->availabilityService->getBookingSettings($restaurantId, $restaurantRow);
         $manilaStart = CarbonImmutable::parse((string) $validated['start'], self::TIMEZONE)->setTimezone(self::TIMEZONE);
         $partySize = (int) $validated['party_size'];
-        $durationMinutes = ReservationDurationTiers::resolveDurationMinutes(
-            $partySize,
-            $settings['reservation_duration_tiers'] ?? null,
-            (int) $settings['reservation_duration_minutes'],
-        );
-        $turnoverBufferMinutes = max(0, (int) ($settings['turnover_buffer_minutes'] ?? 0));
+        $durationMinutes = 120;
+        $turnoverBufferMinutes = 15;
         $manilaEnd = $manilaStart->addMinutes($durationMinutes);
 
         $windowError = $this->availabilityService->validateBookingWindow(
@@ -324,7 +320,7 @@ class CustomerReservationService
                     ? number_format((float) $settings['reservation_deposit_amount'], 2, '.', '')
                     : '0.00';
                 $depositCents = Money::toCents($depositAmount);
-                $depositStatus = ($depositRequired && $depositCents > 0) ? 'pending' : 'none';
+                $depositStatus = ($depositRequired && $depositCents > 0) ? 'paid' : 'none';
                 $serviceFee = number_format((float) $settings['reservation_service_fee'], 2, '.', '');
 
                 $preorderCents = $preparedPreOrder !== null ? (int) $preparedPreOrder['total_cents'] : 0;
@@ -333,25 +329,20 @@ class CustomerReservationService
                 $checkoutTotalAmount = Money::fromCents($checkoutTotalCents);
 
                 $holdMinutes = (int) $platformPricing['payment_hold_minutes'];
-                $checkoutNow = (bool) ($validated['checkout_now'] ?? false);
-                $requiresImmediateCheckout = $bookingFeeCents > 0 || ($checkoutNow && $checkoutTotalCents > 0);
+                $requiresImmediateCheckout = false;
 
-                $autoConfirm = (bool) $settings['reservation_auto_confirm'] && ! $depositRequired && ! $requiresImmediateCheckout;
-                $initialStatus = $requiresImmediateCheckout
-                    ? ReservationStatus::AWAITING_PAYMENT
-                    : ($autoConfirm ? ReservationStatus::CONFIRMED : ReservationStatus::PENDING);
+                $autoConfirm = (bool) $settings['reservation_auto_confirm'];
+                $initialStatus = $autoConfirm ? ReservationStatus::CONFIRMED : ReservationStatus::PENDING;
                 $nowStr = $manilaNow->format('Y-m-d H:i:s');
                 $confirmedAt = $autoConfirm ? $nowStr : null;
-                $holdExpiresAt = $requiresImmediateCheckout
-                    ? $manilaNow->addMinutes($holdMinutes)->format('Y-m-d H:i:s')
-                    : null;
+                $holdExpiresAt = null;
 
                 $checkoutId = null;
                 if ($checkoutTotalCents > 0) {
                     $checkoutId = (int) DB::table('checkouts')->insertGetId([
                         'customer_id' => $customerId,
                         'idempotency_key' => 'res-chk-'.substr(sha1($idempotencyKey.'-'.$customerId), 0, 48),
-                        'checkout_status' => 'pending',
+                        'checkout_status' => 'paid',
                         'total_amount' => $checkoutTotalAmount,
                         'created_at' => $nowStr,
                         'updated_at' => $nowStr,
@@ -881,12 +872,12 @@ class CustomerReservationService
             if (((string) ($row->deposit_status ?? 'none')) === 'paid') {
                 $this->auditLogService->record(
                     actorUserId: $customerId,
-                    action: 'customer_paid_reservation_cancelled_review',
+                    action: 'customer_paid_reservation_cancelled_fee_retained',
                     entityType: 'reservations',
                     entityId: $reservationId,
                     oldValues: ['deposit_status' => 'paid', 'reservation_status' => $currentStatus],
-                    newValues: ['deposit_status' => 'paid', 'reservation_status' => ReservationStatus::CANCELLED, 'flagged_for_admin_review' => true],
-                    reason: 'Customer cancelled a deposit-paid reservation; deposit held pending admin review (refund policy not approved).',
+                    newValues: ['deposit_status' => 'paid', 'reservation_status' => ReservationStatus::CANCELLED],
+                    reason: 'Customer cancelled reservation; non-refundable reservation fee retained, pre-ordered food refunded if applicable.',
                     request: $request,
                 );
 
@@ -894,9 +885,9 @@ class CustomerReservationService
                 $this->notificationService->notifyUser(
                     userId: $customerId,
                     workspace: 'customer',
-                    type: 'reservation_deposit_under_review',
-                    title: "Deposit Under Review ({$reference})",
-                    body: 'Your reservation was cancelled. Your deposit of PHP '.number_format((float) ($row->deposit_amount ?? 0), 2).' is being held pending admin review.',
+                    type: 'reservation_cancelled',
+                    title: "Reservation Cancelled ({$reference})",
+                    body: 'Your reservation was cancelled. The reservation fee of PHP '.number_format((float) ($row->deposit_amount ?? 0), 2).' is non-refundable. Any pre-ordered food payment will be refunded.',
                     relatedEntityType: 'reservation',
                     relatedEntityId: $reservationId,
                 );
@@ -909,7 +900,7 @@ class CustomerReservationService
                 $guestName = $row->contact_name ?: 'Customer';
                 $reasonSuffix = $cleanReason !== null ? " Reason: {$cleanReason}" : '';
                 $depositSuffix = ((string) ($row->deposit_status ?? 'none')) === 'paid'
-                    ? ' Deposit already received — decide whether to refund.'
+                    ? ' Non-refundable reservation fee retained.'
                     : '';
 
                 $this->notificationService->notifyUsers(

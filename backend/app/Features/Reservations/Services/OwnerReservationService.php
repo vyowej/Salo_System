@@ -163,11 +163,13 @@ class OwnerReservationService
         $reservationIds = $rows->pluck('reservation_id')->map(static fn ($id): int => (int) $id)->all();
         $preOrdersByResId = $this->preOrderService->loadByReservationIds($reservationIds, $rows->keyBy('reservation_id')->all(), $manilaNow);
         ReservationFormatter::attachAssignedTables($rows);
+        $nextBookingsByResId = $this->loadNextBookingsByReservation($targetRestaurantId, $rows);
 
-        $items = $rows->map(function (object $row) use ($restaurant, $guestHistories, $permissions, $manilaNow, $preOrdersByResId): array {
+        $items = $rows->map(function (object $row) use ($restaurant, $guestHistories, $permissions, $manilaNow, $preOrdersByResId, $nextBookingsByResId): array {
             $custId = (int) $row->customer_id;
             $resId = (int) $row->reservation_id;
             $history = $guestHistories[$custId] ?? ['visits' => 0, 'no_shows' => 0, 'cancellations' => 0];
+            $row->next_booking = $nextBookingsByResId[$resId] ?? null;
 
             return $this->formatOwnerRow($row, $restaurant, $history, $permissions, $manilaNow, null, $preOrdersByResId[$resId] ?? null, true);
         })->values()->all();
@@ -331,13 +333,7 @@ class OwnerReservationService
                     statusCode: 409,
                 );
             }
-            $requiresDepositPayment = $depositRequired
-                && (float) ($row->deposit_amount ?? 0) > 0
-                && (string) ($row->deposit_status ?? 'none') === 'pending';
-
-            $targetStatus = $requiresDepositPayment
-                ? ReservationStatus::AWAITING_PAYMENT
-                : ReservationStatus::CONFIRMED;
+            $targetStatus = ReservationStatus::CONFIRMED;
 
             // Idempotent when already in target state (or already confirmed)
             if (
@@ -760,24 +756,25 @@ class OwnerReservationService
             notificationFactory: null,
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
-                $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+                $nowStr = now('Asia/Manila')->format('Y-m-d H:i:s');
+
+                DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereIn('order_status', ['pending', 'accepted', 'preparing', 'ready'])
+                    ->update([
+                        'order_status' => 'completed',
+                        'completed_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ]);
 
                 if (! empty($row->checkout_id)) {
                     DB::table('checkouts')
                         ->where('checkout_id', (int) $row->checkout_id)
                         ->where('checkout_status', 'pending')
                         ->update([
-                            'checkout_status' => 'cancelled',
-                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                            'checkout_status' => 'completed',
+                            'updated_at' => $nowStr,
                         ]);
-                }
-
-                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
-                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
-                        reservationId: $reservationId,
-                        reason: 'Reservation marked as no-show after 15-minute grace period.',
-                        actorUserId: (int) $actor->user_id,
-                    );
                 }
             },
         );
@@ -921,24 +918,25 @@ class OwnerReservationService
             notificationFactory: null,
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
-                $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+                $nowStr = now('Asia/Manila')->format('Y-m-d H:i:s');
+
+                DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereIn('order_status', ['pending', 'accepted', 'preparing', 'ready'])
+                    ->update([
+                        'order_status' => 'completed',
+                        'completed_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ]);
 
                 if (! empty($row->checkout_id)) {
                     DB::table('checkouts')
                         ->where('checkout_id', (int) $row->checkout_id)
                         ->where('checkout_status', 'pending')
                         ->update([
-                            'checkout_status' => 'cancelled',
-                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                            'checkout_status' => 'completed',
+                            'updated_at' => $nowStr,
                         ]);
-                }
-
-                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
-                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
-                        reservationId: $reservationId,
-                        reason: 'Reservation marked as no-show after 15-minute grace period.',
-                        actorUserId: (int) $actor->user_id,
-                    );
                 }
             },
         );
@@ -981,24 +979,25 @@ class OwnerReservationService
             },
             now: $now,
             afterUpdate: function (object $row, User $actor) use ($reservationId): void {
-                $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
+                $nowStr = now('Asia/Manila')->format('Y-m-d H:i:s');
+
+                DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereIn('order_status', ['pending', 'accepted', 'preparing', 'ready'])
+                    ->update([
+                        'order_status' => 'completed',
+                        'completed_at' => $nowStr,
+                        'updated_at' => $nowStr,
+                    ]);
 
                 if (! empty($row->checkout_id)) {
                     DB::table('checkouts')
                         ->where('checkout_id', (int) $row->checkout_id)
                         ->where('checkout_status', 'pending')
                         ->update([
-                            'checkout_status' => 'cancelled',
-                            'updated_at' => now('Asia/Manila')->format('Y-m-d H:i:s'),
+                            'checkout_status' => 'completed',
+                            'updated_at' => $nowStr,
                         ]);
-                }
-
-                if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
-                    app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
-                        reservationId: $reservationId,
-                        reason: 'Reservation marked as no-show after 15-minute grace period.',
-                        actorUserId: (int) $actor->user_id,
-                    );
                 }
             },
         );
@@ -1017,7 +1016,7 @@ class OwnerReservationService
             $restaurantId,
             'reservations.manageArrival',
         );
-        $graceMinutes = max(0, (int) config('salo.reservations.no_show_grace_minutes', 15));
+        $graceMinutes = max(0, (int) config('salo.reservations.no_show_grace_minutes', 60));
 
         return $this->transition(
             restaurant: $restaurant,
@@ -1070,7 +1069,7 @@ class OwnerReservationService
                 if (! empty($row->checkout_id) || (float) ($row->deposit_amount ?? 0) > 0) {
                     app(\App\Features\Payments\Services\PaymentService::class)->voidPendingReservationPayments(
                         reservationId: $reservationId,
-                        reason: 'Reservation marked as no-show after 15-minute grace period.',
+                        reason: 'Reservation marked as no-show after 1-hour grace period.',
                         actorUserId: (int) $actor->user_id,
                     );
                 }
@@ -1770,6 +1769,8 @@ class OwnerReservationService
             'reservation_deposit_required' => (bool) ($restaurant->reservation_deposit_required ?? false),
         ];
 
+        $formatted['next_booking'] = $row->next_booking ?? null;
+
         return $formatted;
     }
 
@@ -1816,7 +1817,62 @@ class OwnerReservationService
             $formatted['pre_order'] = $preOrders[$resId] ?? null;
         }
 
+        $formatted['next_booking'] = $row->next_booking ?? null;
+
         return $formatted;
+    }
+
+    /**
+     * Find the next active booking on the same table for back-to-back reminders.
+     *
+     * @param  \Illuminate\Support\Collection<int, object>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function loadNextBookingsByReservation(int $restaurantId, \Illuminate\Support\Collection $rows): array
+    {
+        $tableIds = $rows->pluck('table_id')->filter()->map(static fn ($id): int => (int) $id)->unique()->values()->all();
+        if ($tableIds === []) {
+            return [];
+        }
+
+        $minStart = $rows->min('reservation_start');
+        $candidates = DB::table('reservations as r')
+            ->select(['r.reservation_id', 'r.table_id', 'r.reservation_start', 'r.reservation_reference', 'r.contact_name'])
+            ->where('r.restaurant_id', $restaurantId)
+            ->whereIn('r.table_id', $tableIds)
+            ->whereIn('r.reservation_status', ReservationStatus::BLOCKING)
+            ->when($minStart, static fn ($q) => $q->where('r.reservation_start', '>=', $minStart))
+            ->orderBy('r.reservation_start', 'asc')
+            ->get()
+            ->groupBy('table_id');
+
+        $result = [];
+        foreach ($rows as $row) {
+            $resId = (int) $row->reservation_id;
+            $tableId = (int) ($row->table_id ?? 0);
+            if ($tableId <= 0 || ! isset($candidates[$tableId])) {
+                continue;
+            }
+            $rowEnd = (string) ($row->reservation_end ?? $row->reservation_start);
+            $rowDay = substr((string) $row->reservation_start, 0, 10);
+            $next = $candidates[$tableId]->first(static function (object $cand) use ($resId, $rowEnd, $rowDay): bool {
+                return (int) $cand->reservation_id !== $resId
+                    && substr((string) $cand->reservation_start, 0, 10) === $rowDay
+                    && (string) $cand->reservation_start >= $rowEnd;
+            });
+            if ($next) {
+                $nextStart = CarbonImmutable::parse((string) $next->reservation_start, self::TIMEZONE);
+                $result[$resId] = [
+                    'reservation_id' => (int) $next->reservation_id,
+                    'reservation_reference' => $next->reservation_reference,
+                    'contact_name' => $next->contact_name,
+                    'reservation_start' => $nextStart->format('Y-m-d H:i:s'),
+                    'time_label' => $nextStart->format('g:i A'),
+                ];
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -1877,7 +1933,7 @@ class OwnerReservationService
         $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
         $endCarbon = CarbonImmutable::parse((string) $row->reservation_end, self::TIMEZONE);
         $earlyMinutes = max(0, (int) config('salo.reservations.seating_early_minutes', 60));
-        $graceMinutes = max(0, (int) config('salo.reservations.no_show_grace_minutes', 15));
+        $graceMinutes = max(0, (int) config('salo.reservations.no_show_grace_minutes', 60));
 
         $withinSeatingWindow = $manilaNow->greaterThanOrEqualTo($startCarbon->subMinutes($earlyMinutes))
             && $manilaNow->lessThanOrEqualTo($endCarbon);
@@ -1912,7 +1968,10 @@ class OwnerReservationService
             $actions[] = 'seat';
         }
 
-        if ($status === ReservationStatus::SEATED && ($permissions['reservations.updateStatus'] ?? false)) {
+        if (
+            in_array($status, [ReservationStatus::CONFIRMED, ReservationStatus::ARRIVED, ReservationStatus::SEATED], true)
+            && ($permissions['reservations.updateStatus'] ?? false)
+        ) {
             $actions[] = 'complete';
         }
 

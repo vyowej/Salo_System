@@ -103,17 +103,13 @@ class ReservationAvailabilityService
         natcasesort($diningAreas);
         $diningAreas = array_values($diningAreas);
 
-        $defaultDuration = max(30, (int) config('salo.reservations.default_duration_minutes', 90));
+        $defaultDuration = 120;
         $slotInterval = max(15, (int) config('salo.reservations.slot_interval_minutes', 30));
-        $defaultTurnover = max(0, min(60, (int) config('salo.reservations.turnover_buffer_minutes', 15)));
-        $turnoverBuffer = isset($restaurant->reservation_turnover_buffer_minutes)
-            ? max(0, min(60, (int) $restaurant->reservation_turnover_buffer_minutes))
-            : $defaultTurnover;
-        $legacyDuration = max(30, (int) ($restaurant->reservation_duration_minutes ?? $defaultDuration));
-        $durationTiers = ReservationDurationTiers::resolveTiers(
-            $restaurant->reservation_duration_tiers ?? null,
-            $legacyDuration,
-        );
+        $turnoverBuffer = 15;
+        $legacyDuration = 120;
+        $durationTiers = [
+            ['min_guests' => 1, 'max_guests' => null, 'duration_minutes' => 120],
+        ];
 
         $maxPartySetting = max(1, (int) ($restaurant->reservation_max_party_size ?? 8));
         $effectiveMaxParty = $activeTableCount > 0

@@ -797,7 +797,8 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
           </div>
         )}
 
-        {/* Compatible Table Combinations Section */}
+        {/* Compatible Table Combinations hidden in simplified SALO flow */}
+        {false && (
         <section
           aria-label="Table Combinations"
           style={{
@@ -934,6 +935,7 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
             </div>
           )}
         </section>
+        )}
 
         {/* Add / Edit Table Modal */}
         <Modal

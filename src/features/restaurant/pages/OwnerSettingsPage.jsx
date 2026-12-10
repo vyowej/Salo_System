@@ -594,51 +594,19 @@ export default function OwnerSettingsPage() {
               )}
               <SettingsToggleRow
                 id="owner-res-deposit-required"
-                label="Require deposit"
-                description="Require a deposit for new bookings. Collected directly by the restaurant (no online payment)."
+                label="Require non-refundable reservation fee"
+                description="Require a flat non-refundable reservation fee for new bookings, paid upfront at checkout."
                 checked={Boolean(form?.reservation_deposit_required)}
                 disabled={!canEditBusiness}
                 onChange={(checked) => updateField('reservation_deposit_required', checked)}
               />
             </div>
 
+            <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: 'var(--surface-secondary)', fontSize: '12px', color: 'var(--text-secondary)' }}>
+              <strong>Standard Dining Slot:</strong> Fixed at 2 hours (120 minutes) per table with a 15-minute cleaning gap between bookings.
+            </div>
+
             <div className="salo-settings-form-grid" style={{ marginTop: '12px' }}>
-              <SettingsField
-                id="owner-res-duration"
-                label="Reservation length (minutes)"
-                hint="30–240 minutes in 15-minute steps."
-                error={fieldErrors.reservation_duration_minutes}
-              >
-                <input
-                  id="owner-res-duration"
-                  type="number"
-                  min="30"
-                  max="240"
-                  step="15"
-                  disabled={!canEditBusiness}
-                  value={form?.reservation_duration_minutes ?? 90}
-                  onChange={(e) => updateField('reservation_duration_minutes', e.target.value)}
-                />
-              </SettingsField>
-
-              <SettingsField
-                id="owner-res-turnover"
-                label="Table turnover buffer (minutes)"
-                hint="Buffer between reservations on the same table (0–60 minutes, default 15)."
-                error={fieldErrors.reservation_turnover_buffer_minutes}
-              >
-                <input
-                  id="owner-res-turnover"
-                  type="number"
-                  min="0"
-                  max="60"
-                  step="5"
-                  disabled={!canEditBusiness}
-                  value={form?.reservation_turnover_buffer_minutes ?? 15}
-                  onChange={(e) => updateField('reservation_turnover_buffer_minutes', e.target.value)}
-                />
-              </SettingsField>
-
               <SettingsField
                 id="owner-res-advance"
                 label="Booking window (max days ahead)"
@@ -655,41 +623,6 @@ export default function OwnerSettingsPage() {
                   onChange={(e) => updateField('reservation_max_advance_days', e.target.value)}
                 />
               </SettingsField>
-            </div>
-
-            <div style={{ marginTop: '14px', padding: '12px', borderRadius: '10px', border: '1px solid var(--border-secondary)', background: 'var(--surface-secondary)' }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
-                Duration Tiers by Party Size (30–360 min, 15-min steps)
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px' }}>
-                {(Array.isArray(form?.reservation_duration_tiers) ? form.reservation_duration_tiers : []).map((tier, idx) => (
-                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}>
-                    <label htmlFor={`owner-res-tier-${idx}`} style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>
-                      {tier.max_guests ? `${tier.min_guests}–${tier.max_guests} guests` : `${tier.min_guests}+ guests`}
-                    </label>
-                    <input
-                      id={`owner-res-tier-${idx}`}
-                      type="number"
-                      min="30"
-                      max="360"
-                      step="15"
-                      disabled={!canEditBusiness}
-                      value={tier.duration_minutes}
-                      onChange={(e) => {
-                        const next = (form?.reservation_duration_tiers || []).map((t, i) =>
-                          i === idx ? { ...t, duration_minutes: Number(e.target.value) } : t
-                        );
-                        updateField('reservation_duration_tiers', next);
-                      }}
-                    />
-                  </div>
-                ))}
-              </div>
-              {fieldErrors.reservation_duration_tiers && (
-                <p role="alert" style={{ margin: '6px 0 0', color: '#b91c1c', fontSize: '12px' }}>
-                  {fieldErrors.reservation_duration_tiers}
-                </p>
-              )}
             </div>
 
             <div className="salo-settings-form-grid" style={{ marginTop: '12px' }}>

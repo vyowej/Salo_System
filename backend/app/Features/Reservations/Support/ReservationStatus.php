@@ -89,6 +89,7 @@ class ReservationStatus
         self::CONFIRMED => [
             self::ARRIVED,
             self::SEATED,
+            self::COMPLETED,
             self::NO_SHOW,
             self::CANCELLED,
         ],

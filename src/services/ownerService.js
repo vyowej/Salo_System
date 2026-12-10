@@ -283,6 +283,7 @@ export function normalizeOwnerReservation(raw) {
       ? (raw.allowed_actions ?? raw.allowedActions)
       : [],
     attention: raw.attention ?? null,
+    nextBooking: raw.next_booking ?? raw.nextBooking ?? null,
     restaurantSettings: raw.restaurant_settings ?? raw.restaurantSettings ?? null,
     preOrder: normalizeReservationPreOrder(raw.pre_order ?? raw.preOrder),
     statusHistory: Array.isArray(historyRaw)

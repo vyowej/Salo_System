@@ -376,17 +376,8 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
   const serviceFee = Number(
     reservationInfo?.reservationServiceFee ?? restaurant.reservationServiceFee ?? 0,
   );
-  const effectiveDurationMinutes = (() => {
-    const size = Math.max(1, Number(guests || 1));
-    const tiers = Array.isArray(reservationInfo?.reservationDurationTiers)
-      ? reservationInfo.reservationDurationTiers
-      : [];
-    const matched = tiers.find(
-      (t) => size >= Number(t.min_guests || 1) && (t.max_guests === null || t.max_guests === undefined || size <= Number(t.max_guests)),
-    );
-    return matched ? Number(matched.duration_minutes || 90) : Number(reservationInfo?.reservationDurationMinutes ?? 90);
-  })();
-  const turnoverBufferMinutes = Number(reservationInfo?.reservationTurnoverBufferMinutes ?? 15);
+  const effectiveDurationMinutes = 120;
+  const turnoverBufferMinutes = 15;
   const totalPayable = bookingFeeAmount + depositAmount + serviceFee;
 
   const acceptingReservations =
@@ -903,18 +894,20 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
 
               <div style={{ background: 'var(--surface-secondary)', borderRadius: 'var(--radius-md)', padding: 'var(--space-3) var(--space-4)', border: '1px solid var(--border-secondary)', fontSize: 'var(--font-size-xs)', display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>
-                  Unified Reservation Checkout Summary
+                  Reservation &amp; Payment Summary
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Dining Duration ({guests} {Number(guests) === 1 ? 'guest' : 'guests'}):</span>
-                  <strong>{effectiveDurationMinutes} min ({turnoverBufferMinutes} min table turnover buffer)</strong>
+                  <span>Dining Slot ({guests} {Number(guests) === 1 ? 'guest' : 'guests'}):</span>
+                  <strong>2 hours (120 min) + 15-min cleaning gap</strong>
                 </div>
+                {bookingFeeAmount > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
+                    <span>SALO Booking Fee (Platform):</span>
+                    <strong>₱{bookingFeeAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>SALO Booking Fee (Platform):</span>
-                  <strong>₱{bookingFeeAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Restaurant Table Deposit:</span>
+                  <span>Non-Refundable Reservation Fee:</span>
                   <strong>₱{depositAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                 </div>
                 {serviceFee > 0 && (
@@ -927,27 +920,15 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
                   <span>Pre-Ordered Food ({preOrderItemCount} {preOrderItemCount === 1 ? 'item' : 'items'}):</span>
                   <strong>₱{preOrderSubtotal.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Delivery Fee (Dine-In):</span>
-                  <strong>₱0.00</strong>
-                </div>
                 <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 'var(--font-size-sm)', color: 'var(--text-primary)' }}>
-                  <span>Combined Total Payable:</span>
+                  <span>Total Upfront Payment:</span>
                   <span style={{ color: 'var(--accent)' }}>
                     ₱{(preOrderSubtotal + totalPayable).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                 </div>
                 {(preOrderSubtotal + totalPayable) > 0 && (
-                  <div style={{ marginTop: 4, padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: onlineBankSupported ? 'var(--surface-primary)' : 'var(--bg-warning-subtle, rgba(245, 158, 11, 0.12))', border: '1px solid var(--border-secondary)', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                    {onlineBankSupported ? (
-                      <>
-                        Online payment only ({paymentHoldMinutes}-minute temporary table hold once checkout begins). No cash payment is accepted for reservation checkout.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Online Bank Checkout Unavailable:</strong> Verified online bank payment channels are not yet enabled for unified reservation checkout. No cash or unapproved substitute channels are permitted.
-                      </>
-                    )}
+                  <div style={{ marginTop: 4, padding: '8px 10px', borderRadius: 'var(--radius-sm)', background: 'var(--surface-primary)', border: '1px solid var(--border-secondary)', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    Paid upfront in 1 step when you submit. The reservation fee is non-refundable (except if the restaurant declines). Pre-ordered food is refunded if cancelled more than 2 hours before arrival.
                   </div>
                 )}
               </div>
