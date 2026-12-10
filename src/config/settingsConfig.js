@@ -50,37 +50,10 @@ const ROLE_SPECIFIC_SECTIONS = {
       id: 'addresses',
       group: 'Customer',
       scope: 'mode',
-      label: 'Addresses',
+      label: 'Saved Addresses',
       eyebrow: 'Delivery',
       title: 'Saved Addresses',
       description: 'Manage your saved delivery and billing addresses.',
-    },
-    {
-      id: 'contact_numbers',
-      group: 'Customer',
-      scope: 'mode',
-      label: 'Contact Numbers',
-      eyebrow: 'Contact',
-      title: 'Saved Contact Numbers',
-      description: 'Manage your personal, work, and alternate contact numbers.',
-    },
-    {
-      id: 'notifications',
-      group: 'Customer',
-      scope: 'mode',
-      label: 'Notifications',
-      eyebrow: 'Notifications',
-      title: 'Notification Preferences',
-      description: 'Choose which order, promo, and reservation updates you receive.',
-    },
-    {
-      id: 'privacy',
-      group: 'Customer',
-      scope: 'mode',
-      label: 'Privacy',
-      eyebrow: 'Privacy',
-      title: 'Privacy & Data',
-      description: 'Control how your profile and activity preferences are handled.',
     },
   ],
   restaurant: [
@@ -88,19 +61,10 @@ const ROLE_SPECIFIC_SECTIONS = {
       id: 'business',
       group: 'Restaurant',
       scope: 'mode',
-      label: 'Business',
-      eyebrow: 'Availability',
-      title: 'Business Availability',
-      description: 'Control delivery, pickup, and dine-in availability for your restaurant.',
-    },
-    {
-      id: 'orders',
-      group: 'Restaurant',
-      scope: 'mode',
-      label: 'Orders',
-      eyebrow: 'Orders',
-      title: 'Fulfillment & Preparation',
-      description: 'Configure order fulfillment modes, preparation estimates, and stock deduction.',
+      label: 'Store Profile & Availability',
+      eyebrow: 'Storefront',
+      title: 'Store Profile & Availability',
+      description: 'Manage your description, photos, open/closed status, and delivery or pickup toggles.',
     },
     {
       id: 'reservations',
@@ -109,131 +73,28 @@ const ROLE_SPECIFIC_SECTIONS = {
       label: 'Reservations',
       eyebrow: 'Reservations',
       title: 'Table Reservations',
-      description: 'Set reservation acceptance, time slots, duration, and guest instructions.',
-    },
-    {
-      id: 'payments',
-      group: 'Restaurant',
-      scope: 'mode',
-      label: 'Payments',
-      eyebrow: 'Payouts',
-      title: 'Payout & Payment Details',
-      description: 'Review your connected payout method and protected payment status.',
-    },
-    {
-      id: 'notifications',
-      group: 'Restaurant',
-      scope: 'mode',
-      label: 'Notifications',
-      eyebrow: 'Notifications',
-      title: 'Notification Preferences',
-      description: 'Choose which order, reservation, and settlement alerts you receive.',
-    },
-    {
-      id: 'verification',
-      group: 'Restaurant',
-      scope: 'mode',
-      label: 'Verification & Identity',
-      eyebrow: 'Verification',
-      title: 'Verified Business Identity',
-      description: 'Submit legal name or business type updates for administrator review.',
+      description: 'Toggle reservation acceptance and set your flat non-refundable reservation fee.',
     },
   ],
   rider: [
     {
-      id: 'driver_mode',
-      group: 'Rider',
-      scope: 'mode',
-      label: 'Driver Mode',
-      eyebrow: 'Availability',
-      title: 'Driver Mode & Availability',
-      description: 'Manage your live availability status and readiness checks.',
-    },
-    {
       id: 'verification',
       group: 'Rider',
       scope: 'mode',
-      label: 'Vehicle & Verification',
+      label: 'Vehicle & Profile',
       eyebrow: 'Verification',
-      title: 'Verified Vehicle & Identity',
-      description: 'View approved vehicle details and submit verification change requests.',
-    },
-    {
-      id: 'location',
-      group: 'Rider',
-      scope: 'mode',
-      label: 'Location',
-      eyebrow: 'Navigation',
-      title: 'Location Guidance',
-      description: 'Review device location permissions and route guidance.',
-    },
-    {
-      id: 'notifications',
-      group: 'Rider',
-      scope: 'mode',
-      label: 'Notifications',
-      eyebrow: 'Notifications',
-      title: 'Notification Preferences',
-      description: 'Choose which dispatch, earnings, and SMS alerts you receive.',
-    },
-    {
-      id: 'privacy',
-      group: 'Rider',
-      scope: 'mode',
-      label: 'Privacy & Guidelines',
-      eyebrow: 'Privacy',
-      title: 'Privacy & Rider Guidelines',
-      description: 'Customer data handling rules and SALO rider service guidelines.',
+      title: 'Vehicle & Profile',
+      description: 'View your verified vehicle, plate number, and rider profile details.',
     },
   ],
   admin: [
     {
-      id: 'branding',
+      id: 'fees',
       group: 'Platform',
-      label: 'Branding',
-      eyebrow: 'Platform Identity',
-      title: 'Platform Branding',
-      description: 'Manage the public platform name, tagline, and brand identity.',
-    },
-    {
-      id: 'contact',
-      group: 'Platform',
-      label: 'Contact',
-      eyebrow: 'Support Channels',
-      title: 'Platform Contact Details',
-      description: 'Configure public support hotline, email, address, and support hours.',
-    },
-    {
-      id: 'payments',
-      group: 'Platform',
-      label: 'Payments',
-      eyebrow: 'Checkout',
-      title: 'Supported Payment Methods',
-      description: 'Select which payment methods are available to customers at checkout.',
-    },
-    {
-      id: 'maintenance',
-      group: 'Platform',
-      label: 'Maintenance',
-      eyebrow: 'Availability',
-      title: 'Maintenance Notice',
-      description: 'Schedule planned maintenance windows and public service notices.',
-    },
-    {
-      id: 'legal',
-      group: 'Platform',
-      label: 'Legal',
-      eyebrow: 'Compliance',
-      title: 'Terms & Privacy Links',
-      description: 'Maintain public URLs for Terms & Conditions and Privacy Policy.',
-    },
-    {
-      id: 'operations',
-      group: 'Platform',
-      label: 'Operations',
-      eyebrow: 'Defaults',
-      title: 'Default Operating Configuration',
-      description: 'Configure supported service locations and default payout schedule display.',
+      label: 'Delivery & Order Fees',
+      eyebrow: 'Pricing',
+      title: 'Delivery & Order Fees',
+      description: 'Configure base delivery fee, extra per-km rate, max cap, and small order fee.',
     },
   ],
 };
@@ -242,18 +103,25 @@ export function getSettingsSectionsForRole(role) {
   const roleSpecific = ROLE_SPECIFIC_SECTIONS[role] || [];
   if (role === 'admin') {
     return [
+      ...roleSpecific,
       COMMON_SECTIONS[0], // Profile & Email
       COMMON_SECTIONS[2], // Password & Security
       COMMON_SECTIONS[3], // Appearance
-      COMMON_SECTIONS[1], // Notifications
-      ...roleSpecific,
+    ];
+  }
+  if (role === 'customer') {
+    return [
+      COMMON_SECTIONS[0], // Profile & Email
+      ...roleSpecific,    // Saved Addresses
+      COMMON_SECTIONS[2], // Password & Security
+      COMMON_SECTIONS[3], // Appearance
     ];
   }
   return [
+    ...roleSpecific,
     COMMON_SECTIONS[0], // Profile & Email
     COMMON_SECTIONS[2], // Password & Security
     COMMON_SECTIONS[3], // Appearance
-    ...roleSpecific,
   ];
 }
 

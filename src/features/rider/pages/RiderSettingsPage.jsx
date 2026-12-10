@@ -68,7 +68,7 @@ export default function RiderSettingsPage() {
   const { user } = useAuth();
   const sections = getSettingsSectionsForRole('rider');
 
-  const [activeSection, setActiveSection] = useState(sections[0]?.id || 'driver_mode');
+  const [activeSection, setActiveSection] = useState(sections[0]?.id || 'verification');
   const [loadingState, setLoadingState] = useState('loading');
   const [riderProfile, setRiderProfile] = useState(null);
   const [availability, setAvailability] = useState({ status: 'offline', is_online: false });
@@ -288,14 +288,6 @@ export default function RiderSettingsPage() {
               profileAvatar={user?.avatar}
               emailValue={profileEmail}
               onNavigateToSecurity={() => setActiveSection('security')}
-              dangerZone={{
-                title: 'Deactivate or delete account',
-                description: 'Deactivating your account disables login access. Active deliveries must be completed first.',
-                actionLabel: 'Deactivate account',
-                onAction: () => setDeactivateOpen(true),
-                secondaryActionLabel: 'Request deletion',
-                onSecondaryAction: () => setDeleteOpen(true),
-              }}
             />
 
             <SettingsCard
@@ -384,13 +376,8 @@ export default function RiderSettingsPage() {
         return (
           <>
             <SettingsCard
-              title="Approved Vehicle & Verification Details"
-              description="Vehicle, plate number, and identity documents are locked after verification. Submit a change request for administrator approval."
-              actions={(
-                <Button type="button" variant="primary" size="sm" onClick={() => setChangeModalOpen(true)}>
-                  Request Vehicle Change
-                </Button>
-              )}
+              title="Verified Vehicle & Profile"
+              description="Vehicle and plate details are locked after Admin approval to preserve rider verification integrity."
             >
               <div className="salo-settings-form-grid">
                 <SettingsField id="rider-ver-type" label="Vehicle Type">

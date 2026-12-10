@@ -57,29 +57,6 @@ export const CUSTOMER_NAV_CONFIG = [
     ),
   },
   {
-    id: 'invitations',
-    label: 'Invitations',
-    href: '/customer/invitations',
-    icon: (
-      <svg {...iconProps}>
-        <rect x="3" y="5" width="18" height="14" rx="2" />
-        <path d="M3 7l9 6 9-6" />
-      </svg>
-    ),
-  },
-  {
-    id: 'support',
-    label: 'Help / Support',
-    action: 'support',
-    icon: (
-      <svg {...iconProps}>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M9.5 9a2.5 2.5 0 014.8.8c0 1.7-2.3 2.2-2.3 3.7" />
-        <circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none" />
-      </svg>
-    ),
-  },
-  {
     id: 'settings',
     label: 'Settings',
     href: '/customer/settings',

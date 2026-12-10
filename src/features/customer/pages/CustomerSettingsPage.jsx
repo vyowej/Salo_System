@@ -43,7 +43,7 @@ export default function CustomerSettingsPage() {
   const { addresses, addAddress } = useAddresses();
   const sections = getSettingsSectionsForRole('customer');
 
-  const [activeSection, setActiveSection] = useState(sections[0]?.id || 'addresses');
+  const [activeSection, setActiveSection] = useState(sections[0]?.id || 'account');
   const [savedSettings, setSavedSettings] = useState({
     notifications: INITIAL_NOTIFICATIONS,
     security: INITIAL_SECURITY,
@@ -134,14 +134,6 @@ export default function CustomerSettingsPage() {
             profileAvatar={user?.avatar}
             emailValue={profileEmail}
             onNavigateToSecurity={() => setActiveSection('security')}
-            dangerZone={{
-              title: 'Deactivate or delete account',
-              description: 'Deactivate your account temporarily or request permanent account deletion.',
-              actionLabel: 'Deactivate account',
-              onAction: () => setDeactivateOpen(true),
-              secondaryActionLabel: 'Request deletion',
-              onSecondaryAction: () => setDeleteOpen(true),
-            }}
           />
         );
 

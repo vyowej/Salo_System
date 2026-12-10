@@ -66,35 +66,13 @@ export const OWNER_NAV_CONFIG = [
     ),
   },
   {
-    id: 'inventory',
-    label: 'Inventory',
-    href: '/owner/inventory',
-    icon: (
-      <svg {...iconProps}>
-        <path d="M21 8l-9-5-9 5v8l9 5 9-5V8z" />
-        <path d="M3.3 7L12 12l8.7-5M12 22V12" />
-      </svg>
-    ),
-  },
-  {
     id: 'promotions',
-    label: 'Promotions',
+    label: 'Vouchers',
     href: '/owner/promotions',
     icon: (
       <svg {...iconProps}>
         <path d="M20.59 13.41L11 3.83V3H4v7h.83l9.58 9.59a2 2 0 002.83 0l3.35-3.35a2 2 0 000-2.83z" />
         <circle cx="7.5" cy="7.5" r="0.8" fill="currentColor" stroke="none" />
-      </svg>
-    ),
-  },
-  {
-    id: 'team',
-    label: 'Manage Restaurant',
-    href: '/owner/team',
-    icon: (
-      <svg {...iconProps}>
-        <path d="M3 21h18M5 21V7l7-4 7 4v14" />
-        <path d="M9 21v-6h6v6M9 10h.01M15 10h.01" />
       </svg>
     ),
   },

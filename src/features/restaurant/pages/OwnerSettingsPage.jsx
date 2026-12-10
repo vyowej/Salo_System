@@ -395,14 +395,6 @@ export default function OwnerSettingsPage() {
             profileAvatar={user?.avatar}
             emailValue={profileEmail}
             onNavigateToSecurity={() => setActiveSection('security')}
-            dangerZone={{
-              title: 'Deactivate or delete account',
-              description: 'Deactivating your account signs you out. If you are the sole owner with active orders, resolve them first.',
-              actionLabel: 'Deactivate account',
-              onAction: () => setDeactivateOpen(true),
-              secondaryActionLabel: 'Request deletion',
-              onSecondaryAction: () => setDeleteOpen(true),
-            }}
           />
         );
 
