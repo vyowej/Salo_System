@@ -425,9 +425,28 @@ export const ownerService = {
     if (payload.description) fd.append('description', payload.description);
     fd.append('base_price', String(payload.base_price));
     if (payload.availability_status) fd.append('availability_status', payload.availability_status);
+    if (Array.isArray(payload.target_branch_ids)) {
+      payload.target_branch_ids.forEach((branchId) => {
+        fd.append('target_branch_ids[]', String(branchId));
+      });
+    }
     if (photoFile) fd.append('photo', photoFile);
     const res = await apiClient.post('/restaurant/menu/items', fd);
     return res?.data?.item ?? null;
+  },
+
+  async getMainBranchMenuItems(restaurantId) {
+    const query = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : '';
+    const res = await apiClient.get(`/restaurant/menu/main-branch-items${query}`);
+    return Array.isArray(res?.data?.items) ? res.data.items : [];
+  },
+
+  async copyMenuFromMainBranch(restaurantId, itemIds = []) {
+    const res = await apiClient.post('/restaurant/menu/copy-from-main', {
+      restaurant_id: restaurantId ? Number(restaurantId) : undefined,
+      item_ids: itemIds.map(Number),
+    });
+    return res?.data ?? { copied_count: 0, skipped_count: 0, items: [] };
   },
 
   async bulkCreateMenuItems(restaurantId, menuCategoryId, items = []) {

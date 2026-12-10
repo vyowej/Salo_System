@@ -103,6 +103,8 @@ Route::get('/health', function () {
 
 Route::prefix('auth')->group(function (): void {
     Route::get('/csrf', [AuthController::class, 'csrf']);
+    Route::post('/register/otp/send', [OtpController::class, 'sendRegistrationOtp'])->middleware('throttle:10,1');
+    Route::post('/register/otp/verify', [OtpController::class, 'verifyRegistrationOtp'])->middleware('throttle:15,1');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::get('/username-available', [AuthController::class, 'usernameAvailable'])->middleware('throttle:60,1');
     Route::post('/login', [AuthController::class, 'login']);
@@ -329,6 +331,8 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::post('/menu/categories/{categoryId}/restore', [OwnerMenuController::class, 'restoreCategory'])->whereNumber('categoryId');
 
         Route::get('/menu/items', [OwnerMenuController::class, 'items']);
+        Route::get('/menu/main-branch-items', [OwnerMenuController::class, 'mainBranchItems']);
+        Route::post('/menu/copy-from-main', [OwnerMenuController::class, 'copyFromMainBranch']);
         Route::post('/menu/items', [OwnerMenuController::class, 'storeItem']);
         Route::post('/menu/items/bulk', [OwnerMenuController::class, 'bulkStoreItems']);
         Route::post('/menu/items/{itemId}', [OwnerMenuController::class, 'updateItem'])->whereNumber('itemId');

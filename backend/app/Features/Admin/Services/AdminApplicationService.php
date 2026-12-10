@@ -23,9 +23,9 @@ class AdminApplicationService
      * 'additional_documents_required' transitions to 'resubmitted' only when the applicant uploads documents.
      */
     private const ALLOWED_TRANSITIONS = [
-        'submitted' => ['under_review'],
-        'pending_review' => ['under_review'],
-        'resubmitted' => ['under_review'],
+        'submitted' => ['under_review', 'approved', 'rejected'],
+        'pending_review' => ['under_review', 'approved', 'rejected'],
+        'resubmitted' => ['under_review', 'approved', 'rejected'],
         'under_review' => ['additional_documents_required', 'approved', 'rejected'],
         'additional_documents_required' => [],
         'approved' => [],
@@ -447,6 +447,8 @@ class AdminApplicationService
                 if ($nextStatus === 'approved') {
                     DB::table('restaurants')->where('restaurant_id', $app->restaurant_id)->update([
                         'restaurant_status' => 'active',
+                        'is_published' => 1,
+                        'accepting_orders' => 1,
                         'updated_at' => $now,
                     ]);
 
@@ -455,6 +457,7 @@ class AdminApplicationService
                         ->where('approval_status', 'pending')
                         ->update([
                             'approval_status' => 'approved',
+                            'is_published' => 1,
                             'updated_at' => $now,
                         ]);
 
@@ -476,7 +479,7 @@ class AdminApplicationService
             } else {
                 if ($nextStatus === 'approved') {
                     DB::table('riders')->where('rider_id', $app->rider_id)->update([
-                        'rider_status' => 'approved',
+                        'rider_status' => 'active',
                         'approved_at' => $now,
                         'updated_at' => $now,
                     ]);
@@ -559,7 +562,8 @@ class AdminApplicationService
                 'reservation_max_party_size' => $root->reservation_max_party_size,
                 'reservation_notes' => $root->reservation_notes,
                 'restaurant_status' => 'active',
-                'is_published' => 0,
+                'is_published' => 1,
+                'accepting_orders' => 1,
                 'created_at' => $now,
                 'updated_at' => $now,
             ], (int) $appBranch->application_branch_id);

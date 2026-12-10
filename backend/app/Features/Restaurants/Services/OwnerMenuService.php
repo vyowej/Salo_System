@@ -637,6 +637,30 @@ class OwnerMenuService
         $storedPhotoPath = $this->storeMenuPhotoIfPresent($photoFile, $restaurant, $categoryId);
         try {
             $itemId = $this->persistNewItem($targetId, $categoryId, $validated, $storedPhotoPath, $user, $request);
+
+            // If target_branch_ids is provided (Available at Branches checklist), also create in selected sibling branches
+            $targetBranchIds = isset($validated['target_branch_ids']) && is_array($validated['target_branch_ids'])
+                ? array_values(array_unique(array_map('intval', $validated['target_branch_ids'])))
+                : [];
+
+            if ($targetBranchIds !== []) {
+                $sourceCategory = DB::table('menu_categories')->where('menu_category_id', $categoryId)->first();
+                $sourceCategoryName = trim((string) ($sourceCategory->category_name ?? 'Main Dishes'));
+                $brandId = (int) ($restaurant->brand_restaurant_id ?: $restaurant->parent_restaurant_id ?: $targetId);
+
+                foreach ($targetBranchIds as $branchId) {
+                    if ($branchId === $targetId || $branchId <= 0) {
+                        continue;
+                    }
+                    $branch = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForMenuManage($user, $branchId);
+                    $branchBrandId = (int) ($branch->brand_restaurant_id ?: $branch->parent_restaurant_id ?: $branch->restaurant_id);
+                    if ($branchBrandId !== $brandId) {
+                        continue;
+                    }
+                    $branchCatId = $this->findOrCreateBranchCategory($branchId, $sourceCategoryName);
+                    $this->persistNewItem($branchId, $branchCatId, $validated, $storedPhotoPath, $user, $request);
+                }
+            }
         } catch (\Throwable $e) {
             if ($storedPhotoPath !== null) {
                 $this->fileStorageService->cleanupStoredPaths([$storedPhotoPath], []);
@@ -645,6 +669,117 @@ class OwnerMenuService
         }
 
         return $this->getFormattedItem($itemId, $targetId);
+    }
+
+    /**
+     * List menu items from the brand's root/main branch for copying into a child branch.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listMainBranchItems(User $user, ?int $restaurantId = null): array
+    {
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForMenuView($user, $restaurantId);
+        $mainId = (int) ($restaurant->parent_restaurant_id ?: $restaurant->brand_restaurant_id ?: $restaurant->restaurant_id);
+
+        return $this->listItems($user, $mainId);
+    }
+
+    /**
+     * Copy selected menu items (and their categories if missing) from the brand's main branch into the target branch.
+     *
+     * @param  list<int>  $sourceItemIds
+     * @return array{copied_count: int, skipped_count: int, items: list<array<string, mixed>>}
+     */
+    public function copyFromMainBranch(User $user, array $sourceItemIds, ?int $restaurantId, Request $request): array
+    {
+        $target = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForMenuManage($user, $restaurantId);
+        $targetId = (int) $target->restaurant_id;
+        $mainId = (int) ($target->parent_restaurant_id ?: $target->brand_restaurant_id ?: $targetId);
+
+        if ($mainId === $targetId) {
+            return ['copied_count' => 0, 'skipped_count' => 0, 'items' => []];
+        }
+
+        $sourceRows = DB::table('menu_items as mi')
+            ->join('menu_categories as mc', 'mc.menu_category_id', '=', 'mi.menu_category_id')
+            ->where('mi.restaurant_id', $mainId)
+            ->whereIn('mi.menu_item_id', $sourceItemIds)
+            ->select([
+                'mi.*',
+                'mc.category_name as source_category_name',
+            ])
+            ->get();
+
+        $existingNames = DB::table('menu_items')
+            ->where('restaurant_id', $targetId)
+            ->pluck('item_name')
+            ->map(static fn ($n): string => mb_strtolower(trim((string) $n)))
+            ->flip()
+            ->all();
+
+        $copied = [];
+        $skipped = 0;
+
+        foreach ($sourceRows as $row) {
+            $nameKey = mb_strtolower(trim((string) $row->item_name));
+            if (isset($existingNames[$nameKey])) {
+                $skipped++;
+                continue;
+            }
+
+            $branchCatId = $this->findOrCreateBranchCategory($targetId, (string) $row->source_category_name);
+            $newItemId = $this->persistNewItem(
+                $targetId,
+                $branchCatId,
+                [
+                    'item_name' => (string) $row->item_name,
+                    'description' => $row->description,
+                    'base_price' => (float) $row->base_price,
+                    'availability_status' => (string) ($row->availability_status ?? 'available'),
+                    'sort_order' => (int) ($row->sort_order ?? 0),
+                ],
+                $row->photo_image,
+                $user,
+                $request,
+            );
+            $existingNames[$nameKey] = true;
+            $copied[] = $this->getFormattedItem($newItemId, $targetId);
+        }
+
+        return [
+            'copied_count' => count($copied),
+            'skipped_count' => $skipped,
+            'items' => $copied,
+        ];
+    }
+
+    private function findOrCreateBranchCategory(int $branchId, string $categoryName): int
+    {
+        $cleanName = trim($categoryName) !== '' ? trim($categoryName) : 'Main Dishes';
+        $existingId = DB::table('menu_categories')
+            ->where('restaurant_id', $branchId)
+            ->whereRaw('LOWER(category_name) = ?', [mb_strtolower($cleanName)])
+            ->value('menu_category_id');
+
+        if ($existingId) {
+            return (int) $existingId;
+        }
+
+        $now = now();
+        $maxSort = (int) (DB::table('menu_categories')->where('restaurant_id', $branchId)->max('sort_order') ?? -1);
+
+        return (int) DB::table('menu_categories')->insertGetId([
+            'restaurant_id' => $branchId,
+            'category_name' => mb_substr($cleanName, 0, 100),
+            'sort_order' => $maxSort + 1,
+            'is_active' => 1,
+            'is_published' => 1,
+            'published_is_active' => 1,
+            'published_sort_order' => $maxSort + 1,
+            'draft_state' => 'published',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
     }
 
     /**

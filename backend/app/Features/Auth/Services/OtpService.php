@@ -32,20 +32,38 @@ class OtpService
     ) {}
 
     /**
-     * Generate, store, and email an OTP verification code.
+     * Generate, store, and email an OTP verification code for an authenticated user.
      *
      * @return array<string, mixed>
      */
     public function send(string $email, string $purpose, User $user, Request $request): array
+    {
+        return $this->sendInternal($email, $purpose, (int) $user->user_id, $request, recordAudit: true);
+    }
+
+    /**
+     * Generate, store, and email an OTP verification code before account registration.
+     *
+     * @return array<string, mixed>
+     */
+    public function sendForRegistration(string $email, Request $request): array
+    {
+        return $this->sendInternal($email, 'email_verification', 0, $request, recordAudit: false);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function sendInternal(string $email, string $purpose, int $userId, Request $request, bool $recordAudit): array
     {
         $normalizedEmail = $this->normalizeEmail($email);
         $cooldownSeconds = max(10, (int) config('salo.otp.resend_cooldown_seconds', 60));
         $expirationMinutes = max(1, (int) config('salo.otp.expiration_minutes', 10));
         $length = max(4, min(8, (int) config('salo.otp.length', 6)));
 
-        $cooldownKey = $this->cooldownKey($purpose, $normalizedEmail, $user->user_id);
-        $hourlyKey = "otp:hourly:{$user->user_id}|{$request->ip()}";
-        $lockKey = "otp:send-lock:{$purpose}:{$user->user_id}:".sha1($normalizedEmail);
+        $cooldownKey = $this->cooldownKey($purpose, $normalizedEmail, $userId);
+        $hourlyKey = "otp:hourly:{$userId}|{$request->ip()}";
+        $lockKey = "otp:send-lock:{$purpose}:{$userId}:".sha1($normalizedEmail);
         $lock = Cache::lock($lockKey, 10);
 
         if (! $lock->get()) {
@@ -55,7 +73,7 @@ class OtpService
         try {
             $this->enforceSendLimits($cooldownKey, $hourlyKey);
 
-            $code = $this->storePendingOtp($purpose, $normalizedEmail, (int) $user->user_id, $length, $expirationMinutes);
+            $code = $this->storePendingOtp($purpose, $normalizedEmail, $userId, $length, $expirationMinutes);
 
             Cache::put($cooldownKey, now()->addSeconds($cooldownSeconds)->timestamp, $cooldownSeconds);
             RateLimiter::hit($hourlyKey, self::HOURLY_DECAY_SECONDS);
@@ -69,12 +87,14 @@ class OtpService
             expirationMinutes: $expirationMinutes,
         ));
 
-        $this->recordOtpAuditLog(
-            userId: (int) $user->user_id,
-            action: 'email_otp_sent',
-            reason: "OTP verification email sent (purpose: {$purpose})",
-            request: $request,
-        );
+        if ($recordAudit && $userId > 0) {
+            $this->recordOtpAuditLog(
+                userId: $userId,
+                action: 'email_otp_sent',
+                reason: "OTP verification email sent (purpose: {$purpose})",
+                request: $request,
+            );
+        }
 
         return [
             'email' => $normalizedEmail,
@@ -91,9 +111,27 @@ class OtpService
      */
     public function verify(string $email, string $purpose, string $code, User $user, Request $request): array
     {
+        return $this->verifyInternal($email, $purpose, $code, (int) $user->user_id, $user, $request);
+    }
+
+    /**
+     * Validate a submitted OTP code during pre-registration email verification.
+     *
+     * @return array<string, mixed>
+     */
+    public function verifyForRegistration(string $email, string $code, Request $request): array
+    {
+        return $this->verifyInternal($email, 'email_verification', $code, 0, null, $request);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function verifyInternal(string $email, string $purpose, string $code, int $userId, ?User $user, Request $request): array
+    {
         $normalizedEmail = $this->normalizeEmail($email);
         $maxAttempts = max(1, (int) config('salo.otp.max_attempts', 5));
-        $pendingKey = $this->pendingKey($purpose, $normalizedEmail, $user->user_id);
+        $pendingKey = $this->pendingKey($purpose, $normalizedEmail, $userId);
 
         $record = $this->requirePendingOtp($pendingKey, $maxAttempts);
 
@@ -101,15 +139,17 @@ class OtpService
             $this->handleFailedAttempt($pendingKey, $record, (int) ($record['attempts'] ?? 0), $maxAttempts);
         }
 
-        [$verifiedAt, $emailVerifiedAtUpdated] = $this->markVerified($purpose, $normalizedEmail, $user, $pendingKey);
-        $this->recordOtpAuditLog(
-            userId: (int) $user->user_id,
-            action: 'email_otp_verified',
-            reason: "Email verified via OTP (purpose: {$purpose})",
-            request: $request,
-            oldValues: $emailVerifiedAtUpdated ? ['email_verified_at' => null] : null,
-            newValues: $emailVerifiedAtUpdated ? ['email_verified_at' => $verifiedAt->toIso8601String()] : null,
-        );
+        [$verifiedAt, $emailVerifiedAtUpdated] = $this->markVerified($purpose, $normalizedEmail, $userId, $user, $pendingKey);
+        if ($user !== null && $userId > 0) {
+            $this->recordOtpAuditLog(
+                userId: $userId,
+                action: 'email_otp_verified',
+                reason: "Email verified via OTP (purpose: {$purpose})",
+                request: $request,
+                oldValues: $emailVerifiedAtUpdated ? ['email_verified_at' => null] : null,
+                newValues: $emailVerifiedAtUpdated ? ['email_verified_at' => $verifiedAt->toIso8601String()] : null,
+            );
+        }
 
         return [
             'email' => $normalizedEmail,
@@ -208,23 +248,23 @@ class OtpService
     /**
      * @return array{0: Carbon, 1: bool}
      */
-    private function markVerified(string $purpose, string $normalizedEmail, User $user, string $pendingKey): array
+    private function markVerified(string $purpose, string $normalizedEmail, int $userId, ?User $user, string $pendingKey): array
     {
         // Single-use: invalidate immediately after successful check.
         Cache::forget($pendingKey);
-        Cache::forget($this->cooldownKey($purpose, $normalizedEmail, $user->user_id));
+        Cache::forget($this->cooldownKey($purpose, $normalizedEmail, $userId));
 
         $verifiedAt = now();
         $verifiedTtlMinutes = max(10, (int) config('salo.otp.verified_ttl_minutes', 120));
 
-        Cache::put($this->verifiedKey($purpose, $normalizedEmail, $user->user_id), [
+        Cache::put($this->verifiedKey($purpose, $normalizedEmail, $userId), [
             'email' => $normalizedEmail,
-            'user_id' => (int) $user->user_id,
+            'user_id' => $userId,
             'verified_at' => $verifiedAt->toIso8601String(),
         ], now()->addMinutes($verifiedTtlMinutes));
 
         $emailVerifiedAtUpdated = false;
-        if (strtolower((string) $user->email) === $normalizedEmail && $user->email_verified_at === null) {
+        if ($user !== null && strtolower((string) $user->email) === $normalizedEmail && $user->email_verified_at === null) {
             $user->email_verified_at = $verifiedAt;
             $user->save();
             $emailVerifiedAtUpdated = true;
@@ -288,6 +328,28 @@ class OtpService
         }
 
         return Carbon::parse((string) $record['verified_at']);
+    }
+
+    /**
+     * Assert that the given email was verified via OTP for pre-registration.
+     */
+    public function assertRegistrationVerified(string $email): Carbon
+    {
+        $normalizedEmail = $this->normalizeEmail($email);
+        $record = Cache::get($this->verifiedKey('email_verification', $normalizedEmail, 0));
+
+        if (! is_array($record) || (int) ($record['user_id'] ?? -1) !== 0 || empty($record['verified_at'])) {
+            throw ValidationException::withMessages([
+                'email' => ['Please verify your email address with OTP before signing up.'],
+            ]);
+        }
+
+        return Carbon::parse((string) $record['verified_at']);
+    }
+
+    public function forgetRegistrationVerified(string $email): void
+    {
+        $this->forgetVerified($email, 'email_verification', 0);
     }
 
     public function forgetVerified(string $email, string $purpose, int $userId): void

@@ -29,6 +29,10 @@ class AuthService
      */
     public function register(array $validated, Request $request): array
     {
+        $email = strtolower(trim((string) $validated['email']));
+        $otpService = app(OtpService::class);
+        $verifiedAt = $otpService->assertRegistrationVerified($email);
+
         try {
             $user = User::forceCreate([
                 'username' => trim((string) $validated['username']),
@@ -37,7 +41,8 @@ class AuthService
                     ? strtoupper(trim((string) $validated['middle_initial']))
                     : null,
                 'last_name' => trim((string) $validated['last_name']),
-                'email' => strtolower(trim((string) $validated['email'])),
+                'email' => $email,
+                'email_verified_at' => $verifiedAt,
                 'password_hash' => Hash::make((string) $validated['password']),
                 'user_role' => 'customer',
                 'account_status' => 'active',
@@ -56,6 +61,8 @@ class AuthService
             }
             throw $e;
         }
+
+        $otpService->forgetRegistrationVerified($email);
 
         Auth::guard('web')->login($user);
 

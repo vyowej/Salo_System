@@ -29,6 +29,8 @@ class StoreMenuItemRequest extends FormRequest
             'availability_status' => ['nullable', 'string', Rule::in(['available', 'temporarily_unavailable', 'sold_out', 'hidden'])],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'photo' => ['nullable', 'file', "mimes:{$imgMimes}", "max:{$maxKb}"],
+            'target_branch_ids' => ['nullable', 'array'],
+            'target_branch_ids.*' => ['integer'],
         ];
     }
 }

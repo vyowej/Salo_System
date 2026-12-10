@@ -159,11 +159,10 @@ export default function ApplicationReviewDrawer({
   }
 
   async function handleApprove() {
-    if (!canApprove || busy || !allVerified) return;
+    if (!canApprove || busy) return;
     setBusy(true);
     setActionError('');
     try {
-      await ensureUnderReviewIfNeeded();
       const updated = await adminApiService.decideApplication(kind, appId, {
         decision: 'approve',
       });

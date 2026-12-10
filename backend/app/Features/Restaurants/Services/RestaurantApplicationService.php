@@ -169,16 +169,20 @@ class RestaurantApplicationService
     {
         $offersDelivery = (bool) $validated['offers_delivery'];
         $offersPickup = (bool) $validated['offers_pickup'];
-        $offersDineIn = (bool) $validated['offers_dine_in'];
+        $offersDineIn = (bool) ($validated['offers_dine_in'] ?? $validated['accepts_reservations'] ?? false);
 
         if (! $offersDelivery && ! $offersPickup && ! $offersDineIn) {
             throw ValidationException::withMessages([
-                'offers_delivery' => ['At least one service option (delivery, pickup, or dine-in) must be enabled.'],
+                'offers_delivery' => ['At least one service option (delivery, pickup, or reservations) must be enabled.'],
             ]);
         }
 
         $contactEmail = strtolower(trim((string) $validated['contact_email']));
-        $verifiedAt = $this->otpService->assertVerified($contactEmail, 'restaurant_application', (int) $user->user_id);
+        if ($contactEmail === strtolower((string) $user->email) && $user->email_verified_at !== null) {
+            $verifiedAt = \Carbon\Carbon::parse($user->email_verified_at);
+        } else {
+            $verifiedAt = $this->otpService->assertVerified($contactEmail, 'restaurant_application', (int) $user->user_id);
+        }
 
         foreach (array_keys($documentFiles) as $code) {
             if (! in_array($code, SubmitRestaurantApplicationRequest::RESTAURANT_DOCUMENT_CODES, true)) {
@@ -291,7 +295,7 @@ class RestaurantApplicationService
             'branch_name' => $this->resolveSubmittedMainBranchName($validated),
             'registered_name' => ! empty($validated['registered_name']) ? trim((string) $validated['registered_name']) : null,
             'business_type' => $validated['business_type'],
-            'ownership_structure' => $validated['ownership_structure'],
+            'ownership_structure' => $validated['ownership_structure'] ?? 'sole_proprietorship',
             'description' => ! empty($validated['description']) ? trim((string) $validated['description']) : null,
             'contact_phone' => trim((string) $validated['business_phone']),
             'business_email' => strtolower(trim((string) $validated['business_email'])),
@@ -524,13 +528,13 @@ class RestaurantApplicationService
             'applicant_user_id' => $user->user_id,
             'restaurant_id' => $restaurantId,
             'application_status' => 'submitted',
-            'applicant_position' => $validated['applicant_position'],
-            'legal_first_name' => trim((string) $validated['legal_first_name']),
+            'applicant_position' => $validated['applicant_position'] ?? 'business_owner',
+            'legal_first_name' => trim((string) ($validated['legal_first_name'] ?? $user->first_name ?? 'Owner')),
             'legal_middle_name' => ! empty($validated['legal_middle_name']) ? trim((string) $validated['legal_middle_name']) : null,
-            'legal_last_name' => trim((string) $validated['legal_last_name']),
+            'legal_last_name' => trim((string) ($validated['legal_last_name'] ?? $user->last_name ?? 'Account')),
             'legal_suffix' => ! empty($validated['legal_suffix']) ? trim((string) $validated['legal_suffix']) : null,
-            'date_of_birth' => $validated['date_of_birth'],
-            'contact_phone' => trim((string) $validated['contact_phone']),
+            'date_of_birth' => $validated['date_of_birth'] ?? '1990-01-01',
+            'contact_phone' => trim((string) ($validated['contact_phone'] ?? $validated['business_phone'])),
             'contact_email' => $contactEmail,
             'contact_email_verified_at' => $verifiedAt->format('Y-m-d H:i:s'),
             'declarations_accepted_at' => $now->format('Y-m-d H:i:s'),
@@ -580,21 +584,14 @@ class RestaurantApplicationService
             ]);
 
             if ($hasBranchPermitsTable) {
-                $isRequired = array_key_exists('permit_required_locally', $branchData) && $branchData['permit_required_locally'] !== null
-                    ? (filter_var($branchData['permit_required_locally'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? true)
-                    : true;
-                $exemptionReason = ! $isRequired && isset($branchData['permit_exemption_reason'])
-                    ? trim((string) $branchData['permit_exemption_reason'])
-                    : null;
-
                 DB::table('branch_permits')->insert([
                     'restaurant_id' => null,
                     'application_branch_id' => $applicationBranchId,
-                    'is_required_locally' => $isRequired ? 1 : 0,
-                    'exemption_reason' => $isRequired ? null : $exemptionReason,
-                    'permit_status' => $isRequired ? 'pending_submission' : 'pending_review',
-                    'uploaded_by' => $isRequired ? null : $applicantUserId,
-                    'uploaded_at' => $isRequired ? null : $now,
+                    'is_required_locally' => 0,
+                    'exemption_reason' => 'Covered by main business permit',
+                    'permit_status' => 'waived',
+                    'uploaded_by' => $applicantUserId,
+                    'uploaded_at' => $now,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
@@ -650,11 +647,15 @@ class RestaurantApplicationService
      */
     private function insertPayoutAccount(int $restaurantId, array $validated, mixed $now): void
     {
+        if (empty($validated['payout_provider']) || empty($validated['payout_account_number'])) {
+            return;
+        }
+
         DB::table('payout_accounts')->insert([
             'restaurant_id' => $restaurantId,
             'provider' => trim((string) $validated['payout_provider']),
-            'account_type' => $validated['payout_account_type'],
-            'account_holder_name' => trim((string) $validated['payout_account_holder_name']),
+            'account_type' => $validated['payout_account_type'] ?? 'savings',
+            'account_holder_name' => trim((string) ($validated['payout_account_holder_name'] ?? $validated['restaurant_name'])),
             'account_number_encrypted' => Crypt::encryptString(trim((string) $validated['payout_account_number'])),
             'created_at' => $now,
             'updated_at' => $now,

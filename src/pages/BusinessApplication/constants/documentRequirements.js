@@ -72,10 +72,10 @@ export const DOCUMENT_CATALOG = {
   },
   [DOCUMENT_TYPES.MAYORS_PERMIT]: {
     id: DOCUMENT_TYPES.MAYORS_PERMIT,
-    title: "Mayor's / Business Permit",
-    description: 'Valid Mayor’s or Local Government Business Permit for the current operating year for your food establishment location.',
-    whyNeeded: 'Confirms authorization from the Local Government Unit (LGU) to legally conduct commercial food operations for the current operating year.',
-    category: 'Local Government Permits',
+    title: "Business / Mayor's Permit (or DTI / SEC Registration)",
+    description: 'Valid Business / Mayor’s Permit or DTI/SEC registration for your food establishment.',
+    whyNeeded: 'Confirms authorization to legally conduct food business operations and verifies your business address.',
+    category: 'Business Legitimacy',
     classification: 'mandatory',
     acceptedFormats: 'PDF, JPG, PNG',
     maxSizeMb: 10,
@@ -153,52 +153,18 @@ export const DOCUMENT_CATALOG = {
 };
 
 /**
- * Returns categorized documents: mandatory, conditional, and supporting.
+ * Returns categorized documents: 2 required documents (Business Permit + Owner Valid ID).
  */
-export function getDocumentClassification(ownershipStructure, position) {
-  const isRepresentative = position === 'Authorized Representative' || position === 'Manager';
-
-  // 1. Mandatory Business Registration based on ownership structure
-  let registrationDoc;
-  if (ownershipStructure === 'Sole Proprietorship') {
-    registrationDoc = { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.DTI_CERTIFICATE], required: true };
-  } else if (ownershipStructure === 'Corporation' || ownershipStructure === 'Partnership') {
-    registrationDoc = { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.SEC_CERTIFICATE], required: true };
-  } else if (ownershipStructure === 'Cooperative') {
-    registrationDoc = { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.CDA_CERTIFICATE], required: true };
-  } else {
-    registrationDoc = { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.OTHER_REGISTRATION], required: true };
-  }
-
+export function getDocumentClassification() {
   const mandatory = [
-    registrationDoc,
-    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.GOVERNMENT_ID], required: true },
     { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.MAYORS_PERMIT], required: true },
-    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.PROOF_OF_ADDRESS], required: true },
-  ];
-
-  // 2. Conditional Documents
-  const conditional = [];
-  if (isRepresentative) {
-    conditional.push({
-      ...DOCUMENT_CATALOG[DOCUMENT_TYPES.AUTHORIZATION_LETTER],
-      required: true,
-      conditionMessage: `Required because you identified your role as ${position}. Non-owner representatives must provide proof of authority.`,
-    });
-  }
-
-  // 3. Additional Supporting Documents (Optional - never blocks submission)
-  const supporting = [
-    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.BIR_2303], required: false },
-    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.BARANGAY_CLEARANCE], required: false },
-    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.SANITARY_PERMIT], required: false },
-    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.FIRE_SAFETY_PERMIT], required: false },
+    { ...DOCUMENT_CATALOG[DOCUMENT_TYPES.GOVERNMENT_ID], required: true },
   ];
 
   return {
     mandatory,
-    conditional,
-    supporting,
+    conditional: [],
+    supporting: [],
   };
 }
 

@@ -5,12 +5,14 @@
 
 export const RIDER_DOC_TYPES = {
   // Identity
+  GOV_ID: 'government_id',
   GOV_ID_FRONT: 'government_id_front',
   GOV_ID_BACK: 'government_id_back',
   SELFIE_PHOTO: 'selfie',
 
   // Vehicle (Motorcycle)
   DRIVER_LICENSE: 'driver_license',
+  LTO_OR_CR: 'lto_or_cr',
   LTO_OR: 'lto_or',
   LTO_CR: 'lto_cr',
   MOTORCYCLE_PHOTO: 'motorcycle_photo',
@@ -39,6 +41,14 @@ export const RIDER_DOC_TYPES = {
 
 export const RIDER_DOC_CATALOG = {
   // Identity
+  [RIDER_DOC_TYPES.GOV_ID]: {
+    id: RIDER_DOC_TYPES.GOV_ID,
+    title: 'Valid Government ID',
+    description: 'Clear photo or scan of your valid Government-Issued ID.',
+    category: 'Identity Verification',
+    acceptedFormats: 'JPG, PNG, PDF',
+    maxSizeMb: 10,
+  },
   [RIDER_DOC_TYPES.GOV_ID_FRONT]: {
     id: RIDER_DOC_TYPES.GOV_ID_FRONT,
     title: 'Government-Issued ID (Front)',
@@ -70,6 +80,14 @@ export const RIDER_DOC_CATALOG = {
     title: "Driver's License (Front & Back)",
     description: "Valid LTO Driver's License (Professional or Non-Professional) with Motorcycle Restriction Code (Code A / 1).",
     category: 'Driver Credentials',
+    acceptedFormats: 'JPG, PNG, PDF',
+    maxSizeMb: 10,
+  },
+  [RIDER_DOC_TYPES.LTO_OR_CR]: {
+    id: RIDER_DOC_TYPES.LTO_OR_CR,
+    title: 'OR / CR (Combined 1 File)',
+    description: 'Combined photo or PDF of your motorcycle LTO Official Receipt (OR) and Certificate of Registration (CR).',
+    category: 'Vehicle Registration',
     acceptedFormats: 'JPG, PNG, PDF',
     maxSizeMb: 10,
   },
@@ -216,28 +234,18 @@ export const RIDER_DOC_CATALOG = {
 /**
  * Returns conditional vehicle document requirements array based on delivery method and ownership.
  */
-export function getVehicleDocuments(deliveryMethod, ownership = 'Personally Owned') {
+export function getVehicleDocuments(deliveryMethod) {
   const docs = [];
 
   if (deliveryMethod === 'motorcycle') {
     docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.DRIVER_LICENSE], required: true });
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.LTO_OR], required: true });
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.LTO_CR], required: true });
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.MOTORCYCLE_PHOTO], required: true });
-
-    if (ownership !== 'Personally Owned') {
-      docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.VEHICLE_AUTHORIZATION], required: true });
-    }
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.MOTOR_INSURANCE], required: false });
+    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.LTO_OR_CR], required: true });
   } else if (deliveryMethod === 'bicycle') {
     docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.BICYCLE_PHOTO], required: true });
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.BICYCLE_PROOF], required: false });
   } else if (deliveryMethod === 'e_bike') {
     docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.EBIKE_PHOTO], required: true });
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.EBIKE_PROOF], required: false });
   } else if (deliveryMethod === 'e_scooter') {
     docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.ESCOOTER_PHOTO], required: true });
-    docs.push({ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.ESCOOTER_PROOF], required: false });
   }
 
   // Walking couriers require no vehicle documents
@@ -245,13 +253,8 @@ export function getVehicleDocuments(deliveryMethod, ownership = 'Personally Owne
 }
 
 /**
- * Returns the clearance documents list.
+ * Returns the clearance documents list (removed for simplified flow).
  */
 export function getClearanceDocuments() {
-  return [
-    { ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.NBI_CLEARANCE], required: false, note: 'Provide NBI or Police Clearance' },
-    { ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.POLICE_CLEARANCE], required: false, note: 'Provide NBI or Police Clearance' },
-    { ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.BARANGAY_CLEARANCE], required: false },
-    { ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.MEDICAL_CLEARANCE], required: false },
-  ];
+  return [];
 }

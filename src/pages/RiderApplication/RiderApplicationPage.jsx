@@ -2,17 +2,11 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Button from '../../components/common/Button';
+import { Input, Select } from '../../components/forms';
 import RiderApplicationHeader from './components/RiderApplicationHeader';
 import RiderApplicationProgress from './components/RiderApplicationProgress';
-import EmailVerificationStep from './components/EmailVerificationStep';
-import PersonalInformationStep from './components/PersonalInformationStep';
-import IdentityVerificationStep from './components/IdentityVerificationStep';
 import DeliveryMethodStep from './components/DeliveryMethodStep';
-import VehicleInformationStep from './components/VehicleInformationStep';
-import VehicleDocumentsStep from './components/VehicleDocumentsStep';
-import ClearanceDocumentsStep from './components/ClearanceDocumentsStep';
-import EmergencyContactStep from './components/EmergencyContactStep';
-import PayoutInformationStep from './components/PayoutInformationStep';
+import RiderDocumentUploadCard from './components/RiderDocumentUploadCard';
 import RiderAgreementStep from './components/RiderAgreementStep';
 import ApplicationSuccess from './components/ApplicationSuccess';
 import ExitConfirmModal from './components/ExitConfirmModal';
@@ -20,7 +14,7 @@ import {
   INITIAL_RIDER_APPLICATION_STATE,
   RIDER_APPLICATION_STEPS,
 } from './constants/riderApplicationDefaults';
-import { getVehicleDocuments, RIDER_DOC_TYPES } from './constants/riderDocumentMatrix';
+import { getVehicleDocuments, RIDER_DOC_CATALOG, RIDER_DOC_TYPES } from './constants/riderDocumentMatrix';
 import {
   saveRiderDraft,
   loadRiderDraft,
@@ -53,11 +47,11 @@ export default function RiderApplicationPage() {
     }
   });
 
-  // Wizard Step State: query param takes precedence, then saved draft step, default to 1
+  // Wizard Step State (3 steps)
   const [currentStep, setCurrentStep] = useState(() => {
     const stepQuery = parseInt(searchParams.get('step') || '', 10);
-    if (stepQuery >= 1 && stepQuery <= 10) return stepQuery;
-    if (initialDraft && initialDraft.currentStep >= 1 && initialDraft.currentStep <= 10) {
+    if (stepQuery >= 1 && stepQuery <= 3) return stepQuery;
+    if (initialDraft && initialDraft.currentStep >= 1 && initialDraft.currentStep <= 3) {
       return initialDraft.currentStep;
     }
     return 1;
@@ -271,193 +265,71 @@ export default function RiderApplicationPage() {
     }
   }, [formData, currentStep, completedSteps, savingDraft, user]);
 
-  // Step Validation Functions
+  // Auto-prefill personal name, phone, and verified email from account
+  useEffect(() => {
+    if (!user) return;
+    setFormData((prev) => ({
+      ...prev,
+      emailVerification: {
+        ...prev.emailVerification,
+        email: prev.emailVerification?.email || user.email || '',
+        isVerified: true,
+        verifiedEmail: prev.emailVerification?.verifiedEmail || user.email || '',
+      },
+      personal: {
+        ...prev.personal,
+        firstName: prev.personal?.firstName || user.first_name || '',
+        lastName: prev.personal?.lastName || user.last_name || '',
+        phone: prev.personal?.phone || user.phone || user.phone_number || '',
+        email: prev.personal?.email || user.email || '',
+      },
+    }));
+  }, [user]);
+
+  // Step Validation Functions (3-Step Flow)
   const validateStep = (stepNumber) => {
     const errors = {};
 
-    // Step 1: Company & Email OTP Verification (Mandatory Gate)
+    // Step 1: Personal & Vehicle Info
     if (stepNumber === 1) {
-      const email = (formData.emailVerification?.email || '').trim();
-      if (!email || !email.includes('@') || !email.includes('.')) {
-        errors.email = 'Please provide a valid company or rider contact email address.';
-      }
-      if (!formData.emailVerification?.isVerified) {
-        errors.verification = 'You must receive and verify the 6-digit email OTP before proceeding to Step 2.';
-      }
-    }
-
-    // Step 2: Personal & Contact Information
-    if (stepNumber === 2) {
       if (!formData.personal.firstName?.trim()) {
         errors.firstName = 'First name is required.';
       }
       if (!formData.personal.lastName?.trim()) {
         errors.lastName = 'Last name is required.';
       }
-      if (!formData.personal.dateOfBirth) {
-        errors.dateOfBirth = 'Date of birth is required.';
-      } else {
-        const birthDate = new Date(formData.personal.dateOfBirth);
-        const today = new Date();
-        let age = today.getFullYear() - birthDate.getFullYear();
-        const monthDiff = today.getMonth() - birthDate.getMonth();
-        if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-          age--;
-        }
-        if (age < 18) {
-          errors.dateOfBirth = 'You must be at least 18 years old to apply as a SALO delivery rider.';
-        }
-      }
       if (!formData.personal.phone?.trim()) {
         errors.phone = 'Mobile contact number is required.';
       }
-      if (!formData.personal.address?.street?.trim()) {
-        errors.street = 'Street address is required.';
-      }
-      if (!formData.personal.address?.postalCode?.trim()) {
-        errors.postalCode = 'Postal code is required.';
-      }
-    }
-
-    // Step 3: Identity Verification
-    if (stepNumber === 3) {
-      if (!formData.identity.idNumber?.trim()) {
-        errors.idNumber = 'Government ID number is required.';
-      }
-      if (!formData.identity.isPermanent && !formData.identity.expiryDate) {
-        errors.expiryDate = 'ID expiration date is required (or mark as permanent).';
-      }
-      if (!formData.identity.frontPhoto) {
-        errors.frontPhoto = 'Front image of your government ID is required.';
-      }
-      if (!formData.identity.selfiePhoto) {
-        errors.selfiePhoto = 'A clear verification selfie photo is required.';
-      }
-    }
-
-    // Step 4: Delivery Method
-    if (stepNumber === 4) {
       if (!formData.deliveryMethod) {
-        errors.deliveryMethod = 'Please choose your primary delivery vehicle/method.';
+        errors.deliveryMethod = 'Please choose your delivery method.';
       }
-    }
-
-    // Step 5: Vehicle Information
-    if (stepNumber === 5) {
-      const method = formData.deliveryMethod;
-      if (method === 'motorcycle') {
-        if (!formData.vehicleInfo.motoBrand?.trim()) {
-          errors.motoBrand = 'Motorcycle brand/make is required.';
-        }
-        if (!formData.vehicleInfo.motoModel?.trim()) {
-          errors.motoModel = 'Motorcycle model is required.';
-        }
-        const parsedYear = Number(formData.vehicleInfo.motoYear);
-        const maxYear = new Date().getFullYear() + 1;
-        if (!String(formData.vehicleInfo.motoYear ?? '').trim() || !Number.isInteger(parsedYear) || parsedYear < 1980 || parsedYear > maxYear) {
-          errors.motoYear = `Valid motorcycle model year (1980–${maxYear}) is required.`;
-        }
-        if (!formData.vehicleInfo.motoColor?.trim()) {
-          errors.motoColor = 'Motorcycle body color is required.';
-        }
+      if (formData.deliveryMethod === 'motorcycle') {
         if (!formData.vehicleInfo.plateNumber?.trim()) {
-          errors.plateNumber = 'License plate or MV file number is required.';
-        }
-        if (formData.vehicleInfo.ownership !== 'Personally Owned') {
-          if (!formData.vehicleInfo.ownerName?.trim()) {
-            errors.ownerName = 'Registered owner name is required for borrowed/rented vehicles.';
-          }
-          if (!formData.vehicleInfo.ownerRelationship?.trim()) {
-            errors.ownerRelationship = 'Relationship to the registered owner is required.';
-          }
-        }
-      } else if (method === 'bicycle') {
-        if (!formData.vehicleInfo.bikeBrand?.trim()) {
-          errors.bikeBrand = 'Bicycle brand / make is required.';
-        }
-      } else if (method === 'e_bike') {
-        if (!formData.vehicleInfo.ebikeBrand?.trim()) {
-          errors.ebikeBrand = 'E-bike brand is required.';
-        }
-      } else if (method === 'e_scooter') {
-        if (!formData.vehicleInfo.escooterBrand?.trim()) {
-          errors.escooterBrand = 'E-scooter brand is required.';
+          errors.plateNumber = 'Plate number is required for motorcycle delivery.';
         }
       }
     }
 
-    // Step 6: Vehicle Documents
-    if (stepNumber === 6) {
-      const requiredDocs = getVehicleDocuments(
-        formData.deliveryMethod,
-        formData.vehicleInfo.ownership
-      ).filter((d) => d.required);
-
+    // Step 2: Required Documents
+    if (stepNumber === 2) {
+      if (!formData.identity?.frontPhoto) {
+        errors[RIDER_DOC_TYPES.GOV_ID] = 'Valid Government ID is required.';
+      }
+      const requiredDocs = getVehicleDocuments(formData.deliveryMethod).filter((d) => d.required);
       for (const reqDoc of requiredDocs) {
-        const hasDoc = Boolean(
-          formData.vehicleDocuments[reqDoc.id]?.name ||
-          formData.vehicleDocuments[reqDoc.id]?.dataUrl ||
-          formData.vehicleDocuments[reqDoc.id]?.previewUrl
-        );
+        const entry = formData.vehicleDocuments?.[reqDoc.id];
+        const hasDoc = Boolean(entry?.name || entry?.dataUrl || entry?.previewUrl || entry?.file);
         if (!hasDoc) {
-          errors[reqDoc.id] = `${reqDoc.title} is required for ${formData.deliveryMethod.replace('_', ' ')} delivery.`;
+          errors[reqDoc.id] = `${reqDoc.title} is required.`;
         }
       }
     }
 
-    // Step 7: Clearances
-    if (stepNumber === 7) {
-      const hasNbi = Boolean(
-        formData.clearanceDocuments[RIDER_DOC_TYPES.NBI_CLEARANCE]?.name ||
-        formData.clearanceDocuments[RIDER_DOC_TYPES.NBI_CLEARANCE]?.dataUrl
-      );
-      const hasPolice = Boolean(
-        formData.clearanceDocuments[RIDER_DOC_TYPES.POLICE_CLEARANCE]?.name ||
-        formData.clearanceDocuments[RIDER_DOC_TYPES.POLICE_CLEARANCE]?.dataUrl
-      );
-      if (!hasNbi && !hasPolice) {
-        errors.primaryClearance = 'Either an NBI Clearance or a Police Clearance is required.';
-      }
-    }
-
-    // Step 8: Emergency & Preferences
-    if (stepNumber === 8) {
-      if (!formData.emergency.contactName?.trim()) {
-        errors.contactName = 'Emergency contact person is required.';
-      }
-      if (!formData.emergency.phone?.trim()) {
-        errors.phone = 'Emergency contact phone number is required.';
-      }
-      if (!formData.emergency.preferredCity?.trim()) {
-        errors.preferredCity = 'Please select your primary delivery city/zone.';
-      }
-    }
-
-    // Step 9: Payout
-    if (stepNumber === 9) {
-      if (!formData.payout.accountHolder?.trim()) {
-        errors.accountHolder = 'Account holder name is required.';
-      }
-      if (!formData.payout.accountNumber?.trim()) {
-        errors.accountNumber = 'Account or mobile number is required.';
-      } else if (formData.payout.accountNumber.length < 8) {
-        errors.accountNumber = 'Account number must be at least 8 digits.';
-      }
-    }
-
-    // Step 10: Agreement & Declarations
-    if (stepNumber === 10) {
-      if (!formData.declarations.infoConfirmed) {
-        errors.infoConfirmed = 'You must certify that all provided information is accurate.';
-      }
-      if (!formData.declarations.documentsGenuine) {
-        errors.documentsGenuine = 'You must confirm that all uploaded documents are genuine.';
-      }
-      if (!formData.declarations.safetyPolicyAgreed) {
-        errors.safetyPolicyAgreed = 'You must agree to SALO road safety and equipment standards.';
-      }
+    // Step 3: Agreement
+    if (stepNumber === 3) {
       if (!formData.declarations.termsAgreed) {
-        errors.termsAgreed = 'You must accept the SALO Independent Rider Agreement.';
+        errors.termsAgreed = 'You must accept the Rider Partner Agreement to submit.';
       }
     }
 
@@ -475,7 +347,7 @@ export default function RiderApplicationPage() {
       setCompletedSteps((prev) => [...prev, currentStep]);
     }
 
-    if (currentStep < 10) {
+    if (currentStep < 3) {
       setCurrentStep((prev) => prev + 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -489,16 +361,6 @@ export default function RiderApplicationPage() {
   };
 
   const handleDirectStepJump = (targetStep) => {
-    // Cannot skip forward past Step 1 without OTP verification
-    if (targetStep > 1 && !formData.emailVerification?.isVerified) {
-      setValidationErrors((prev) => ({
-        ...prev,
-        verification: 'Please complete email OTP verification before proceeding.',
-      }));
-      setCurrentStep(1);
-      return;
-    }
-
     setCurrentStep(targetStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -665,7 +527,7 @@ export default function RiderApplicationPage() {
 
   const handleSubmitApplication = async () => {
     if (submitting || submitInFlightRef.current) return;
-    if (!validateStep(10)) {
+    if (!validateStep(3)) {
       window.scrollTo({ top: 100, behavior: 'smooth' });
       return;
     }
@@ -736,27 +598,29 @@ export default function RiderApplicationPage() {
         user?.email ||
         '';
 
-      fd.append('legal_first_name', formData.personal.firstName || '');
+      fd.append('legal_first_name', formData.personal.firstName || user?.first_name || '');
       if (formData.personal.middleName) fd.append('legal_middle_name', formData.personal.middleName);
-      fd.append('legal_last_name', formData.personal.lastName || '');
+      fd.append('legal_last_name', formData.personal.lastName || user?.last_name || '');
       if (formData.personal.suffix) fd.append('legal_suffix', formData.personal.suffix);
-      fd.append('date_of_birth', formData.personal.dateOfBirth || '');
+      if (formData.personal.dateOfBirth) fd.append('date_of_birth', formData.personal.dateOfBirth);
       fd.append('gender', mapGender(formData.personal.gender));
       fd.append('contact_phone', formData.personal.phone || '');
       fd.append('contact_email', verifiedEmail);
       if (formData.emailVerification.companyName) fd.append('company_name', formData.emailVerification.companyName);
 
       fd.append('province', formData.personal.address?.province || 'Metro Manila');
-      fd.append('city', formData.personal.address?.city || 'Quezon City');
+      fd.append('city', formData.personal.address?.city || formData.emergency?.preferredCity || 'Quezon City');
       fd.append('barangay', formData.personal.address?.barangay || 'South Triangle');
       if (formData.personal.address?.street) fd.append('street', formData.personal.address.street);
       if (formData.personal.address?.postalCode) fd.append('postal_code', formData.personal.address.postalCode);
 
-      fd.append('gov_id_type', mapGovIdType(formData.identity.idType));
-      fd.append('gov_id_number', formData.identity.idNumber || '');
-      fd.append('gov_id_is_permanent', formData.identity.isPermanent ? '1' : '0');
-      if (!formData.identity.isPermanent && formData.identity.expiryDate) {
-        fd.append('gov_id_expires_on', formData.identity.expiryDate);
+      if (formData.identity.idNumber) {
+        fd.append('gov_id_type', mapGovIdType(formData.identity.idType));
+        fd.append('gov_id_number', formData.identity.idNumber);
+        fd.append('gov_id_is_permanent', formData.identity.isPermanent ? '1' : '0');
+        if (!formData.identity.isPermanent && formData.identity.expiryDate) {
+          fd.append('gov_id_expires_on', formData.identity.expiryDate);
+        }
       }
 
       const method = formData.deliveryMethod || 'motorcycle';
@@ -788,9 +652,9 @@ export default function RiderApplicationPage() {
         if (formData.vehicleInfo.escooterColor) fd.append('vehicle_color', formData.vehicleInfo.escooterColor);
       }
 
-      fd.append('emergency_contact_name', formData.emergency.contactName || '');
-      fd.append('emergency_contact_relationship', mapRelationship(formData.emergency.relationship));
-      fd.append('emergency_contact_phone', formData.emergency.phone || '');
+      if (formData.emergency.contactName) fd.append('emergency_contact_name', formData.emergency.contactName);
+      if (formData.emergency.relationship) fd.append('emergency_contact_relationship', mapRelationship(formData.emergency.relationship));
+      if (formData.emergency.phone) fd.append('emergency_contact_phone', formData.emergency.phone);
       if (formData.emergency.altPhone) fd.append('emergency_contact_alt_phone', formData.emergency.altPhone);
       fd.append('base_city', formData.emergency.preferredCity || formData.personal.address?.city || 'Quezon City');
       fd.append('base_province', formData.personal.address?.province || 'Metro Manila');
@@ -798,18 +662,17 @@ export default function RiderApplicationPage() {
       (formData.emergency.preferredShifts || []).forEach((s) => fd.append('preferred_shifts[]', s));
       (formData.emergency.availableDays || []).forEach((d) => fd.append('available_days[]', d));
 
-      fd.append('payout_provider', formData.payout.provider || 'GCash');
-      fd.append('payout_account_type', mapAccountTypeToEnum(formData.payout.accountType));
-      fd.append('payout_account_holder_name', formData.payout.accountHolder || '');
-      fd.append('payout_account_number', formData.payout.accountNumber || '');
+      if (formData.payout?.accountNumber) {
+        fd.append('payout_provider', formData.payout.provider || 'GCash');
+        fd.append('payout_account_type', mapAccountTypeToEnum(formData.payout.accountType));
+        fd.append('payout_account_holder_name', formData.payout.accountHolder || '');
+        fd.append('payout_account_number', formData.payout.accountNumber);
+      }
       fd.append('terms_accepted', '1');
       fd.append('terms_version', 'v1.0');
 
-      const frontIdFile = resolveUploadableFile(formData.identity.frontPhoto, 'government_id_front.jpg');
-      if (frontIdFile) fd.append('documents[government_id_front]', frontIdFile);
-
-      const backIdFile = resolveUploadableFile(formData.identity.backPhoto, 'government_id_back.jpg');
-      if (backIdFile) fd.append('documents[government_id_back]', backIdFile);
+      const govIdFile = resolveUploadableFile(formData.identity.frontPhoto, 'government_id.jpg');
+      if (govIdFile) fd.append('documents[government_id]', govIdFile);
 
       const selfieFile = resolveUploadableFile(formData.identity.selfiePhoto, 'selfie.jpg');
       if (selfieFile) fd.append('documents[selfie]', selfieFile);
@@ -1018,93 +881,131 @@ export default function RiderApplicationPage() {
             )}
             <div className="wizard-step-body animate-step-in" key={currentStep}>
               {currentStep === 1 && (
-                <EmailVerificationStep
-                  data={formData.emailVerification}
-                  onChange={handleEmailVerificationChange}
-                  errors={validationErrors}
-                  currentUser={user}
-                />
+                <div className="wizard-step-container">
+                  <div className="wizard-step-header">
+                    <h2 className="wizard-step-heading">Personal &amp; Vehicle Information</h2>
+                    <p className="wizard-step-subheading">
+                      Your verified SALO account email ({user?.email || formData.emailVerification?.email}) will be used automatically — no extra OTP needed.
+                    </p>
+                  </div>
+
+                  <div className="wizard-form-grid" style={{ marginBottom: 24 }}>
+                    <div className="grid-cols-2">
+                      <Input
+                        id="rider-first-name"
+                        label="First Name"
+                        value={formData.personal.firstName || ''}
+                        onChange={(e) => handlePersonalChange({ ...formData.personal, firstName: e.target.value })}
+                        error={validationErrors.firstName}
+                        required
+                      />
+                      <Input
+                        id="rider-last-name"
+                        label="Last Name"
+                        value={formData.personal.lastName || ''}
+                        onChange={(e) => handlePersonalChange({ ...formData.personal, lastName: e.target.value })}
+                        error={validationErrors.lastName}
+                        required
+                      />
+                    </div>
+                    <div className="grid-cols-2">
+                      <Input
+                        id="rider-phone"
+                        type="tel"
+                        label="Mobile Contact Number"
+                        placeholder="e.g. 0917-123-4567"
+                        value={formData.personal.phone || ''}
+                        onChange={(e) => handlePersonalChange({ ...formData.personal, phone: e.target.value })}
+                        error={validationErrors.phone}
+                        required
+                      />
+                      <Input
+                        id="rider-city"
+                        label="City / Delivery Area"
+                        placeholder="e.g. Quezon City"
+                        value={formData.emergency.preferredCity || formData.personal.address?.city || ''}
+                        onChange={(e) => handleEmergencyChange({ ...formData.emergency, preferredCity: e.target.value })}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <DeliveryMethodStep
+                    selectedMethod={formData.deliveryMethod}
+                    hasExistingVehicleData={hasVehicleDataEntered}
+                    onSelectMethod={handleSelectDeliveryMethod}
+                  />
+
+                  {formData.deliveryMethod === 'motorcycle' && (
+                    <div className="wizard-form-grid" style={{ marginTop: 24 }}>
+                      <div className="grid-cols-2">
+                        <Input
+                          id="rider-moto-brand"
+                          label="Motorcycle Brand / Model (Optional)"
+                          placeholder="e.g. Honda Click 125i"
+                          value={formData.vehicleInfo.motoBrand || ''}
+                          onChange={(e) => handleVehicleInfoChange({ ...formData.vehicleInfo, motoBrand: e.target.value })}
+                        />
+                        <Input
+                          id="rider-plate-number"
+                          label="License Plate Number"
+                          placeholder="e.g. 123ABC"
+                          value={formData.vehicleInfo.plateNumber || ''}
+                          onChange={(e) => handleVehicleInfoChange({ ...formData.vehicleInfo, plateNumber: e.target.value })}
+                          error={validationErrors.plateNumber}
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
 
               {currentStep === 2 && (
-                <PersonalInformationStep
-                  data={formData.personal}
-                  onChange={handlePersonalChange}
-                  errors={validationErrors}
-                  currentUser={user}
-                  verifiedEmail={formData.emailVerification?.verifiedEmail || formData.emailVerification?.email || ''}
-                  usingSavedAddress={usingSavedAddress}
-                  hasSavedAddresses={savedAddresses.length > 0}
-                  saveAddressToAccount={saveAddressToAccount}
-                  onToggleSaveAddressToAccount={setSaveAddressToAccount}
-                  onUseDifferentAddress={() => setUsingSavedAddress(false)}
-                />
+                <div className="wizard-step-container">
+                  <div className="wizard-step-header">
+                    <h2 className="wizard-step-heading">Required Documents</h2>
+                    <p className="wizard-step-subheading">
+                      Upload clear photos or PDFs of your required identification and vehicle documents.
+                    </p>
+                  </div>
+
+                  <div className="wizard-doc-cards-grid">
+                    <RiderDocumentUploadCard
+                      docConfig={{ ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.GOV_ID], required: true }}
+                      currentDoc={formData.identity?.frontPhoto || null}
+                      onUpload={(docId, fileData) => handleIdentityChange({ ...formData.identity, frontPhoto: fileData })}
+                      onRemove={() => handleIdentityChange({ ...formData.identity, frontPhoto: null })}
+                      error={validationErrors[RIDER_DOC_TYPES.GOV_ID]}
+                    />
+
+                    {getVehicleDocuments(formData.deliveryMethod).map((doc) => (
+                      <RiderDocumentUploadCard
+                        key={doc.id}
+                        docConfig={doc}
+                        currentDoc={formData.vehicleDocuments?.[doc.id] || null}
+                        onUpload={handleVehicleDocumentUpload}
+                        onRemove={handleVehicleDocumentRemove}
+                        error={validationErrors[doc.id]}
+                      />
+                    ))}
+
+                    <RiderDocumentUploadCard
+                      docConfig={{
+                        ...RIDER_DOC_CATALOG[RIDER_DOC_TYPES.SELFIE_PHOTO],
+                        title: 'Profile Photo (Optional)',
+                        description: 'Optional clear headshot for your rider profile.',
+                        required: false,
+                      }}
+                      currentDoc={formData.identity?.selfiePhoto || null}
+                      onUpload={(docId, fileData) => handleIdentityChange({ ...formData.identity, selfiePhoto: fileData })}
+                      onRemove={() => handleIdentityChange({ ...formData.identity, selfiePhoto: null })}
+                    />
+                  </div>
+                </div>
               )}
 
               {currentStep === 3 && (
-                <IdentityVerificationStep
-                  data={formData.identity}
-                  onChange={handleIdentityChange}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 4 && (
-                <DeliveryMethodStep
-                  selectedMethod={formData.deliveryMethod}
-                  hasExistingVehicleData={hasVehicleDataEntered}
-                  onSelectMethod={handleSelectDeliveryMethod}
-                />
-              )}
-
-              {currentStep === 5 && (
-                <VehicleInformationStep
-                  deliveryMethod={formData.deliveryMethod}
-                  data={formData.vehicleInfo}
-                  onChange={handleVehicleInfoChange}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 6 && (
-                <VehicleDocumentsStep
-                  deliveryMethod={formData.deliveryMethod}
-                  ownership={formData.vehicleInfo.ownership}
-                  documents={formData.vehicleDocuments}
-                  onDocumentUpload={handleVehicleDocumentUpload}
-                  onDocumentRemove={handleVehicleDocumentRemove}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 7 && (
-                <ClearanceDocumentsStep
-                  documents={formData.clearanceDocuments}
-                  onDocumentUpload={handleClearanceUpload}
-                  onDocumentRemove={handleClearanceRemove}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 8 && (
-                <EmergencyContactStep
-                  data={formData.emergency}
-                  onChange={handleEmergencyChange}
-                  errors={validationErrors}
-                  addressProvince={formData.personal?.address?.province || ''}
-                  addressCity={formData.personal?.address?.city || ''}
-                />
-              )}
-
-              {currentStep === 9 && (
-                <PayoutInformationStep
-                  data={formData.payout}
-                  onChange={handlePayoutChange}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 10 && (
                 <RiderAgreementStep
                   applicationData={formData}
                   onNavigateToStep={handleDirectStepJump}
@@ -1123,8 +1024,8 @@ export default function RiderApplicationPage() {
                 </div>
               )}
 
-              {/* Wizard Footer Navigation (Steps 1–9) */}
-              {currentStep < 10 && (
+              {/* Wizard Footer Navigation (Steps 1–2) */}
+              {currentStep < 3 && (
                 <div className="wizard-step-footer">
                   <Button
                     type="button"
@@ -1139,9 +1040,7 @@ export default function RiderApplicationPage() {
                     variant="primary"
                     onClick={handleNextStep}
                   >
-                    {currentStep === 1 && !formData.emailVerification?.isVerified
-                      ? 'Verify OTP to Continue →'
-                      : 'Continue →'}
+                    Continue →
                   </Button>
                 </div>
               )}

@@ -28,32 +28,10 @@ export const COMMON_PASSWORDS = new Set([
   'salo@123',
 ]);
 
-export function evaluatePasswordPolicy(password = '', { username = '', email = '' } = {}) {
+export function evaluatePasswordPolicy(password = '') {
   const pw = String(password || '');
-  const lowerPw = pw.toLowerCase();
-  const cleanUser = String(username || '').trim().toLowerCase();
-  const cleanEmail = String(email || '').trim().toLowerCase();
-
-  const containsUsername = cleanUser.length >= 2 && lowerPw.includes(cleanUser);
-  const containsEmail = cleanEmail.length >= 3 && lowerPw.includes(cleanEmail);
-  const isCommon = pw.length > 0 && COMMON_PASSWORDS.has(lowerPw);
-
   const checks = [
     { key: 'length', label: 'At least 8 characters', passed: pw.length >= 8 },
-    { key: 'uppercase', label: 'One uppercase letter (A-Z)', passed: /[A-Z]/.test(pw) },
-    { key: 'lowercase', label: 'One lowercase letter (a-z)', passed: /[a-z]/.test(pw) },
-    { key: 'number', label: 'One number (0-9)', passed: /[0-9]/.test(pw) },
-    { key: 'special', label: 'One special character (!@#$...)', passed: /[^A-Za-z0-9\s]/.test(pw) },
-    {
-      key: 'noPersonal',
-      label: 'Does not contain your username or email',
-      passed: pw.length > 0 && !containsUsername && !containsEmail,
-    },
-    {
-      key: 'notCommon',
-      label: 'Not a commonly used password',
-      passed: pw.length > 0 && !isCommon,
-    },
   ];
 
   const passedCount = checks.filter((c) => c.passed).length;

@@ -80,16 +80,11 @@ export default function DecisionPanel({
             <button
               type="button"
               className="admin-decision-btn admin-decision-btn--primary"
-              disabled={!allVerified || busy}
+              disabled={busy}
               onClick={onApprove}
             >
               Approve application
             </button>
-            {!allVerified && (
-              <p className="admin-decision-card__helper">
-                Verify all documents to approve.
-              </p>
-            )}
           </div>
 
           <button

@@ -150,14 +150,9 @@ export function createEmptyApplicationBranch() {
 }
 
 export const WIZARD_STEPS = [
-  { step: 1, id: 'verification', label: 'Email Verification', shortLabel: 'Email OTP' },
-  { step: 2, id: 'business', label: 'Business Information', shortLabel: 'Business' },
-  { step: 3, id: 'representative', label: 'Authorized Representative', shortLabel: 'Owner' },
-  { step: 4, id: 'documents', label: 'Documents & Permits', shortLabel: 'Docs' },
-  { step: 5, id: 'address', label: 'Business Address', shortLabel: 'Address' },
-  { step: 6, id: 'payout', label: 'Payout Details', shortLabel: 'Payout' },
-  { step: 7, id: 'config', label: 'Restaurant Setup', shortLabel: 'Setup' },
-  { step: 8, id: 'review', label: 'Review & Submit', shortLabel: 'Review' },
+  { step: 1, id: 'business', label: 'Business & Location', shortLabel: 'Business' },
+  { step: 2, id: 'documents', label: 'Required Documents', shortLabel: 'Documents' },
+  { step: 3, id: 'review', label: 'Review & Submit', shortLabel: 'Review' },
 ];
 
 export const INITIAL_APPLICATION_STATE = {

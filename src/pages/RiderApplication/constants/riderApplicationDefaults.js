@@ -126,16 +126,9 @@ export const RIDER_DAYS_OF_WEEK = [
 ];
 
 export const RIDER_APPLICATION_STEPS = [
-  { step: 1, id: 'email_otp', label: 'Email Verification', shortLabel: 'Email OTP' },
-  { step: 2, id: 'personal', label: 'Personal Information', shortLabel: 'Personal' },
-  { step: 3, id: 'identity', label: 'Identity Verification', shortLabel: 'Identity' },
-  { step: 4, id: 'delivery_method', label: 'Delivery Method', shortLabel: 'Method' },
-  { step: 5, id: 'vehicle_info', label: 'Vehicle Details', shortLabel: 'Vehicle' },
-  { step: 6, id: 'vehicle_docs', label: 'Vehicle Documents', shortLabel: 'Veh Docs' },
-  { step: 7, id: 'clearances', label: 'Background Clearances', shortLabel: 'Clearances' },
-  { step: 8, id: 'emergency', label: 'Coverage & Contact', shortLabel: 'Coverage' },
-  { step: 9, id: 'payout', label: 'Payout Details', shortLabel: 'Payout' },
-  { step: 10, id: 'agreement_review', label: 'Agreement & Review', shortLabel: 'Review' },
+  { step: 1, id: 'personal_vehicle', label: 'Personal & Vehicle Info', shortLabel: 'Info' },
+  { step: 2, id: 'documents', label: 'Required Documents', shortLabel: 'Documents' },
+  { step: 3, id: 'agreement_review', label: 'Review & Submit', shortLabel: 'Review' },
 ];
 
 export const INITIAL_RIDER_APPLICATION_STATE = {

@@ -53,11 +53,11 @@ export default function BusinessApplicationPage() {
 
   const [initialDraft] = useState(() => loadPartnerDraftMetadata(user));
 
-  // Wizard Step State
+  // Wizard Step State (3 steps)
   const initialStepParam = parseInt(searchParams.get('step') || '1', 10);
   const [currentStep, setCurrentStep] = useState(() => {
-    if (initialStepParam >= 1 && initialStepParam <= 8) return initialStepParam;
-    return initialDraft?._currentStep >= 1 && initialDraft?._currentStep <= 8
+    if (initialStepParam >= 1 && initialStepParam <= 3) return initialStepParam;
+    return initialDraft?._currentStep >= 1 && initialDraft?._currentStep <= 3
       ? initialDraft._currentStep
       : 1;
   });
@@ -251,76 +251,28 @@ export default function BusinessApplicationPage() {
     const errors = {};
 
     if (stepNumber === 1) {
-      if (!formData.emailVerification?.isVerified) {
-        errors.verification = 'Please verify your email address with the 6-digit code to continue.';
-      }
-    }
-
-    if (stepNumber === 2) {
       if (!formData.businessInfo.restaurantName?.trim()) {
         errors.restaurantName = 'Please enter your restaurant or business name.';
       }
       if (!formData.businessInfo.businessPhone?.trim()) {
         errors.businessPhone = 'Please provide a business contact number.';
       }
-    }
-
-    if (stepNumber === 3) {
-      if (!formData.representative.firstName?.trim()) {
-        errors.firstName = 'First name is required.';
+      if (!formData.emailVerification?.isVerified) {
+        errors.verification = 'Please verify your business email address with OTP.';
       }
-      if (!formData.representative.lastName?.trim()) {
-        errors.lastName = 'Last name is required.';
-      }
-      if (!formData.representative.dateOfBirth) {
-        errors.dateOfBirth = 'Date of birth is required.';
-      } else {
-        const birthYear = new Date(formData.representative.dateOfBirth).getFullYear();
-        const currentYear = new Date().getFullYear();
-        if (currentYear - birthYear < 18) {
-          errors.dateOfBirth = 'Applicant must be at least 18 years of age.';
-        }
-      }
-      if (!formData.representative.phone?.trim()) {
-        errors.phone = 'Mobile contact number is required.';
-      }
-      if (!formData.representative.isAuthorized) {
-        errors.isAuthorized = 'You must declare that you are authorized to submit this application.';
+      Object.assign(errors, validateAddressStep(formData.address));
+      const serviceError = validateRestaurantServices(formData.configuration.services);
+      if (serviceError) {
+        errors.services = serviceError;
       }
     }
 
-    if (stepNumber === 4) {
-      const requiredDocs = getRequiredDocuments(
-        formData.businessInfo.ownershipStructure,
-        formData.representative.position
-      ).filter((d) => d.required);
-
+    if (stepNumber === 2) {
+      const requiredDocs = getRequiredDocuments().filter((d) => d.required);
       for (const reqDoc of requiredDocs) {
         if (!hasUploadedEntry(formData.documents[reqDoc.id])) {
           errors[reqDoc.id] = `${reqDoc.title} is required.`;
         }
-      }
-    }
-
-    if (stepNumber === 5) {
-      Object.assign(errors, validateAddressStep(formData.address));
-    }
-
-    if (stepNumber === 6) {
-      if (!formData.payout.accountHolder?.trim()) {
-        errors.accountHolder = 'Account holder name is required.';
-      }
-      if (!formData.payout.accountNumber?.trim()) {
-        errors.accountNumber = 'Bank account number is required.';
-      } else if (formData.payout.accountNumber.length < 8) {
-        errors.accountNumber = 'Account number must be at least 8 digits.';
-      }
-    }
-
-    if (stepNumber === 7) {
-      const serviceError = validateRestaurantServices(formData.configuration.services);
-      if (serviceError) {
-        errors.services = serviceError;
       }
     }
 
@@ -338,7 +290,7 @@ export default function BusinessApplicationPage() {
       setCompletedSteps((prev) => [...prev, currentStep]);
     }
 
-    if (currentStep < 8) {
+    if (currentStep < 3) {
       setCurrentStep((prev) => prev + 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -463,16 +415,16 @@ export default function BusinessApplicationPage() {
         }
 
         fd.append('applicant_position', mapPosition(formData.representative.position));
-        fd.append('legal_first_name', formData.representative.firstName || user?.first_name || '');
+        fd.append('legal_first_name', formData.representative.firstName || user?.first_name || 'Owner');
         if (formData.representative.middleName) {
           fd.append('legal_middle_name', formData.representative.middleName);
         }
-        fd.append('legal_last_name', formData.representative.lastName || user?.last_name || '');
+        fd.append('legal_last_name', formData.representative.lastName || user?.last_name || 'Account');
         if (formData.representative.suffix) {
           fd.append('legal_suffix', formData.representative.suffix);
         }
-        fd.append('date_of_birth', formData.representative.dateOfBirth || '');
-        fd.append('contact_phone', formData.representative.phone || '');
+        fd.append('date_of_birth', formData.representative.dateOfBirth || '1990-01-01');
+        fd.append('contact_phone', formData.representative.phone || formData.businessInfo.businessPhone || '');
         fd.append('contact_email', verifiedEmail);
 
         fd.append('province', formData.address.province || 'Metro Manila');
@@ -509,10 +461,12 @@ export default function BusinessApplicationPage() {
           fd.append(`operating_hours[${idx}][is_closed]`, cfg.isOpen === false ? '1' : '0');
         });
 
-        fd.append('payout_provider', formData.payout.bankName || 'BPI');
-        fd.append('payout_account_type', mapAccountTypeToEnum(formData.payout.accountType));
-        fd.append('payout_account_holder_name', formData.payout.accountHolder || '');
-        fd.append('payout_account_number', formData.payout.accountNumber || '');
+        if (formData.payout?.accountNumber) {
+          fd.append('payout_provider', formData.payout.bankName || 'BPI');
+          fd.append('payout_account_type', mapAccountTypeToEnum(formData.payout.accountType));
+          fd.append('payout_account_holder_name', formData.payout.accountHolder || '');
+          fd.append('payout_account_number', formData.payout.accountNumber);
+        }
         fd.append('terms_accepted', '1');
         fd.append('terms_version', 'v1.0');
 
@@ -699,46 +653,91 @@ export default function BusinessApplicationPage() {
           <main className="wizard-main-content">
             <div className="wizard-step-body">
               {currentStep === 1 && (
-                <EmailVerificationStep
-                  data={formData.emailVerification}
-                  onChange={(next) => {
-                    updateUserFormData((prev) => ({
-                      ...prev,
-                      emailVerification: next,
-                      businessInfo: {
-                        ...prev.businessInfo,
-                        businessEmail: next.verifiedEmail || next.email || prev.businessInfo.businessEmail,
-                      },
-                    }));
-                    if (next.isVerified) {
-                      setValidationErrors((prev) => ({ ...prev, verification: null, email: null }));
-                    }
-                  }}
-                  currentUser={user}
-                  errors={validationErrors}
-                />
+                <>
+                  <BusinessInformationStep
+                    data={formData.businessInfo}
+                    onChange={(next) => updateUserFormData((prev) => ({ ...prev, businessInfo: next }))}
+                    emailVerification={formData.emailVerification}
+                    onEmailVerificationChange={(nextVerif) => {
+                      updateUserFormData((prev) => ({ ...prev, emailVerification: nextVerif }));
+                      if (nextVerif?.isVerified) {
+                        setValidationErrors((prev) => ({ ...prev, verification: null }));
+                      }
+                    }}
+                    currentUser={user}
+                    errors={validationErrors}
+                  />
+
+                  <div className="wizard-step-container" style={{ marginTop: 24 }}>
+                    <div className="wizard-step-header">
+                      <h2 className="wizard-step-heading">Service Options</h2>
+                      <p className="wizard-step-subheading">Choose how customers can order or dine with you.</p>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.configuration?.services?.delivery)}
+                          onChange={(e) => updateUserFormData((prev) => ({
+                            ...prev,
+                            configuration: {
+                              ...prev.configuration,
+                              services: { ...prev.configuration?.services, delivery: e.target.checked },
+                            },
+                          }))}
+                        />
+                        <span>Offers Delivery</span>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.configuration?.services?.pickup)}
+                          onChange={(e) => updateUserFormData((prev) => ({
+                            ...prev,
+                            configuration: {
+                              ...prev.configuration,
+                              services: { ...prev.configuration?.services, pickup: e.target.checked },
+                            },
+                          }))}
+                        />
+                        <span>Offers Pickup / Takeout</span>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.configuration?.services?.tableReservations)}
+                          onChange={(e) => updateUserFormData((prev) => ({
+                            ...prev,
+                            configuration: {
+                              ...prev.configuration,
+                              services: { ...prev.configuration?.services, tableReservations: e.target.checked },
+                            },
+                          }))}
+                        />
+                        <span>Accepts Table Reservations</span>
+                      </label>
+                    </div>
+                    {validationErrors.services && (
+                      <p style={{ color: '#dc2626', fontSize: 13, marginTop: 8 }}>{validationErrors.services}</p>
+                    )}
+                  </div>
+
+                  <div style={{ marginTop: 24 }}>
+                    <BusinessAddressStep
+                      data={formData.address}
+                      onChange={(next) => updateUserFormData((prev) => ({ ...prev, address: next }))}
+                      errors={validationErrors}
+                      usingSavedAddress={usingSavedAddress}
+                      hasSavedAddresses={savedAddresses.length > 0}
+                      saveAddressToAccount={saveAddressToAccount}
+                      onToggleSaveAddressToAccount={setSaveAddressToAccount}
+                      onUseDifferentAddress={() => setUsingSavedAddress(false)}
+                    />
+                  </div>
+                </>
               )}
 
               {currentStep === 2 && (
-                <BusinessInformationStep
-                  data={formData.businessInfo}
-                  onChange={(next) => updateUserFormData((prev) => ({ ...prev, businessInfo: next }))}
-                  verifiedEmail={formData.emailVerification?.verifiedEmail || formData.emailVerification?.email || ''}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 3 && (
-                <RepresentativeInformationStep
-                  data={formData.representative}
-                  onChange={(next) => updateUserFormData((prev) => ({ ...prev, representative: next }))}
-                  verifiedEmail={formData.emailVerification?.verifiedEmail || formData.emailVerification?.email || ''}
-                  errors={validationErrors}
-                  currentUser={user}
-                />
-              )}
-
-              {currentStep === 4 && (
                 <BusinessDocumentsStep
                   ownershipStructure={formData.businessInfo.ownershipStructure}
                   position={formData.representative.position}
@@ -750,36 +749,7 @@ export default function BusinessApplicationPage() {
                 />
               )}
 
-              {currentStep === 5 && (
-                <BusinessAddressStep
-                  data={formData.address}
-                  onChange={(next) => updateUserFormData((prev) => ({ ...prev, address: next }))}
-                  errors={validationErrors}
-                  usingSavedAddress={usingSavedAddress}
-                  hasSavedAddresses={savedAddresses.length > 0}
-                  saveAddressToAccount={saveAddressToAccount}
-                  onToggleSaveAddressToAccount={setSaveAddressToAccount}
-                  onUseDifferentAddress={() => setUsingSavedAddress(false)}
-                />
-              )}
-
-              {currentStep === 6 && (
-                <PayoutInformationStep
-                  data={formData.payout}
-                  onChange={(next) => updateUserFormData((prev) => ({ ...prev, payout: next }))}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 7 && (
-                <RestaurantConfigurationStep
-                  data={formData.configuration}
-                  onChange={(next) => updateUserFormData((prev) => ({ ...prev, configuration: next }))}
-                  errors={validationErrors}
-                />
-              )}
-
-              {currentStep === 8 && (
+              {currentStep === 3 && (
                 <ApplicationReviewStep
                   applicationData={formData}
                   onNavigateToStep={handleDirectStepJump}
@@ -837,16 +807,14 @@ export default function BusinessApplicationPage() {
                   ← Back
                 </Button>
 
-                {currentStep < 8 ? (
+                {currentStep < 3 ? (
                   <Button
                     type="button"
                     variant="primary"
                     size="md"
                     onClick={handleNextStep}
                   >
-                    {currentStep === 1 && !formData.emailVerification?.isVerified
-                      ? 'Verify OTP to Continue →'
-                      : 'Continue →'}
+                    Continue →
                   </Button>
                 ) : null}
               </div>

@@ -73,7 +73,7 @@ function Field({ label, children, error }) {
 
 export default function OwnerMenuPage() {
   const access = useRestaurantAccess();
-  const { selectedRestaurantId } = access;
+  const { selectedRestaurantId, selectedRestaurant, restaurants = [], hasMultipleBranches } = access;
   const location = useLocation();
   const navigate = useNavigate();
   const [menuItems, setMenuItems] = useState([]);
@@ -90,6 +90,12 @@ export default function OwnerMenuPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [formData, setFormData] = useState(EMPTY_ITEM);
+  const [selectedBranchIds, setSelectedBranchIds] = useState([]);
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [mainBranchItems, setMainBranchItems] = useState([]);
+  const [copySelectedIds, setCopySelectedIds] = useState([]);
+  const [copyLoading, setCopyLoading] = useState(false);
+  const [copySaving, setCopySaving] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [deleteId, setDeleteId] = useState(null);
   const [categoryName, setCategoryName] = useState('');
@@ -206,6 +212,46 @@ export default function OwnerMenuPage() {
     return categoryMatches && searchMatches && availabilityMatches && stockMatches;
   }), [availabilityFilter, menuItems, searchQuery, selectedCategory, stockFilter]);
 
+  const isChildBranch = Boolean(
+    selectedRestaurant?.parentRestaurantId
+    || selectedRestaurant?.parent_restaurant_id
+    || (hasMultipleBranches && restaurants.length > 1 && String(restaurants[0]?.id) !== String(selectedRestaurantId))
+  );
+
+  async function openCopyFromMainModal() {
+    setCopyModalOpen(true);
+    setCopyLoading(true);
+    try {
+      const mainItems = await ownerService.getMainBranchMenuItems(selectedRestaurantId);
+      setMainBranchItems(mainItems);
+      const existingNames = new Set(menuItems.map((i) => String(i.name || '').trim().toLowerCase()));
+      setCopySelectedIds(
+        mainItems
+          .filter((i) => !existingNames.has(String(i.name || '').trim().toLowerCase()))
+          .map((i) => i.id)
+      );
+    } catch (err) {
+      setError(err?.message || 'Unable to load main branch menu items.');
+    } finally {
+      setCopyLoading(false);
+    }
+  }
+
+  async function handleConfirmCopyFromMain() {
+    if (copySaving || copySelectedIds.length === 0) return;
+    setCopySaving(true);
+    setError('');
+    try {
+      await ownerService.copyMenuFromMainBranch(selectedRestaurantId, copySelectedIds);
+      setCopyModalOpen(false);
+      await loadMenu();
+    } catch (err) {
+      setError(err?.message || 'Unable to copy menu items from main branch.');
+    } finally {
+      setCopySaving(false);
+    }
+  }
+
   function openAddItem() {
     if (!categories.length) {
       setWarning('Create a menu category before adding an item.');
@@ -213,6 +259,7 @@ export default function OwnerMenuPage() {
     }
     setEditingItem(null);
     setFormData({ ...EMPTY_ITEM, category: categories[0].name });
+    setSelectedBranchIds(selectedRestaurantId ? [String(selectedRestaurantId)] : []);
     setFormErrors({});
     setModalOpen(true);
   }
@@ -282,6 +329,7 @@ export default function OwnerMenuPage() {
         description: nextItem.description.trim(),
         base_price: Number(nextItem.price),
         availability_status: nextItem.availability,
+        ...(editingItem ? {} : { target_branch_ids: selectedBranchIds }),
       };
 
       let savedItem = null;
@@ -534,6 +582,9 @@ export default function OwnerMenuPage() {
       <div className="owner-menu-page">
       {access.canAccess(['menu.items.create', 'menu.pricing.manage']) && (
         <div className="owner-menu-top-actions">
+          {isChildBranch && (
+            <Button variant="outline" size="md" onClick={openCopyFromMainModal}>Copy from Main Branch</Button>
+          )}
           {access.canAccess(['menu.items.create']) && categories.length > 0 && (
             <Button variant="outline" size="md" onClick={() => setBulkItemsOpen(true)}>Add multiple items</Button>
           )}
@@ -541,16 +592,22 @@ export default function OwnerMenuPage() {
         </div>
       )}
 
-      <MenuPublishBar
-        publishStatus={publishStatus}
-        canPublish={access.canAccess(['menu.publish'])}
-        busy={publishBusy}
-        onPublish={handlePublishMenu}
-        onUnpublish={handleUnpublishRestaurant}
-        onDiscard={handleDiscardChanges}
-        onPreview={handlePreviewMenu}
-        onOpenCustomerPreview={() => navigate(`/owner/preview/${selectedRestaurantId || ''}`)}
-      />
+      {!loading && menuItems.length === 0 && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 16,
+            padding: '12px 16px',
+            borderRadius: 10,
+            background: '#fffbeb',
+            border: '1px solid #fde68a',
+            color: '#92400e',
+            fontSize: 14,
+          }}
+        >
+          <strong>Not visible to customers yet:</strong> Add at least 1 menu item to make this restaurant automatically appear on the customer ordering page.
+        </div>
+      )}
 
       <section className="owner-cat-card" aria-label="Menu categories">
         <div className="owner-cat-card__header">
@@ -996,6 +1053,45 @@ export default function OwnerMenuPage() {
             </select>
           </Field>}
           {access.canAccess(['menu.photos.manage']) && <ImageUploader id="menu-item-photo" label="Menu item photo" value={formData.photo} onChange={handlePhotoChange} deferCleanup />}
+          {!editingItem && hasMultipleBranches && restaurants.length > 1 && (
+            <section style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <strong style={{ fontSize: 'var(--font-size-sm)' }}>Available at Branches</strong>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const allIds = restaurants.map((r) => String(r.id));
+                    setSelectedBranchIds(selectedBranchIds.length === allIds.length ? [String(selectedRestaurantId)] : allIds);
+                  }}
+                  style={{ background: 'none', border: 'none', color: 'var(--accent, #f36b2b)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {selectedBranchIds.length === restaurants.length ? 'Reset to current' : 'Select All'}
+                </button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8 }}>
+                {restaurants.map((branch) => {
+                  const idStr = String(branch.id);
+                  const checked = selectedBranchIds.includes(idStr);
+                  return (
+                    <label key={idStr} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedBranchIds((prev) => (prev.includes(idStr) ? prev : [...prev, idStr]));
+                          } else {
+                            setSelectedBranchIds((prev) => prev.filter((id) => id !== idStr));
+                          }
+                        }}
+                      />
+                      <span>{branch.branchName || branch.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
           {access.canAccess(['menu.addons.manage']) && (
             <section style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -1057,6 +1153,81 @@ export default function OwnerMenuPage() {
         </form>
       </Modal>
 
+      <Modal
+        open={copyModalOpen}
+        onClose={() => !copySaving && setCopyModalOpen(false)}
+        title="Copy Menu from Main Branch"
+        size="md"
+        footer={(
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, width: '100%' }}>
+            <Button variant="ghost" onClick={() => setCopyModalOpen(false)} disabled={copySaving}>Cancel</Button>
+            <Button variant="primary" onClick={handleConfirmCopyFromMain} loading={copySaving} disabled={copySelectedIds.length === 0}>
+              Copy Selected ({copySelectedIds.length})
+            </Button>
+          </div>
+        )}
+      >
+        {copyLoading ? (
+          <p style={{ color: 'var(--text-muted)' }}>Loading main branch menu...</p>
+        ) : mainBranchItems.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)' }}>Your main branch has no menu items yet.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Select items to include in this branch:</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const allIds = mainBranchItems.map((i) => i.id);
+                  setCopySelectedIds(copySelectedIds.length === allIds.length ? [] : allIds);
+                }}
+                style={{ background: 'none', border: 'none', color: 'var(--accent, #f36b2b)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              >
+                {copySelectedIds.length === mainBranchItems.length ? 'Unselect All' : 'Select All'}
+              </button>
+            </div>
+            <div style={{ maxHeight: 320, overflowY: 'auto', display: 'grid', gap: 8 }}>
+              {mainBranchItems.map((item) => {
+                const checked = copySelectedIds.includes(item.id);
+                return (
+                  <label
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 10,
+                      padding: '8px 12px',
+                      borderRadius: 8,
+                      border: '1px solid var(--border-primary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setCopySelectedIds((prev) => [...prev, item.id]);
+                          } else {
+                            setCopySelectedIds((prev) => prev.filter((id) => id !== item.id));
+                          }
+                        }}
+                      />
+                      <span>
+                        <strong>{item.name}</strong>
+                        <span style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>{item.category}</span>
+                      </span>
+                    </span>
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>₱{Number(item.price).toLocaleString('en-PH')}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Modal>
       <Modal open={Boolean(deleteCategory)} onClose={() => setDeleteCategory(null)} title="Remove menu category" size="sm" footer={
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, width: '100%' }}>
           <Button variant="ghost" onClick={() => setDeleteCategory(null)}>Cancel</Button>

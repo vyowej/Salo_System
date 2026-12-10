@@ -37,22 +37,8 @@ export default function RiderAgreementStep({
     onDeclarationChange?.(field, checked);
   };
 
-  const isAllDeclared = declarationFields.every((field) => Boolean(declarations[field]));
-  const isPartiallyDeclared = !isAllDeclared && declarationFields.some((field) => Boolean(declarations[field]));
-
-  const handleAgreeAllChange = (checked) => {
-    onDeclarationChange?.(
-      Object.fromEntries(declarationFields.map((field) => [field, checked])),
-    );
-  };
-
-  useEffect(() => {
-    if (agreeAllRef.current) {
-      agreeAllRef.current.indeterminate = isPartiallyDeclared;
-    }
-  }, [isPartiallyDeclared]);
-
-  const canSubmit = allRequiredValid && isAllDeclared && emailVerification.isVerified;
+  const isAllDeclared = Boolean(declarations.termsAgreed);
+  const canSubmit = allRequiredValid && isAllDeclared;
 
   const uploadedVehDocsCount = Object.keys(vehicleDocuments).filter((k) => vehicleDocuments[k]?.name).length;
   const uploadedClearancesCount = Object.keys(clearanceDocuments).filter((k) => clearanceDocuments[k]?.name).length;
@@ -417,67 +403,24 @@ export default function RiderAgreementStep({
         </div>
 
         <div className="agreement-checkboxes-stack">
-          <label className="agreement-check-row agreement-check-all">
-            <input
-              ref={agreeAllRef}
-              type="checkbox"
-              checked={isAllDeclared}
-              onChange={(e) => handleAgreeAllChange(e.target.checked)}
-              className="rider-checkbox-input"
-              aria-controls="declaration-info-confirmed declaration-documents-genuine declaration-safety-policy declaration-terms"
-            />
-            <span className="agreement-check-text">Agree to all declarations</span>
-          </label>
-
-          <label className="agreement-check-row">
-            <input
-              id="declaration-info-confirmed"
-              type="checkbox"
-              checked={Boolean(declarations.infoConfirmed)}
-              onChange={(e) => handleCheckboxChange('infoConfirmed', e.target.checked)}
-              className="rider-checkbox-input"
-            />
-            <span className="agreement-check-text">
-              I confirm that the personal, company, and vehicle information I provided is accurate and true.
-            </span>
-          </label>
-
-          <label className="agreement-check-row">
-            <input
-              id="declaration-documents-genuine"
-              type="checkbox"
-              checked={Boolean(declarations.documentsGenuine)}
-              onChange={(e) => handleCheckboxChange('documentsGenuine', e.target.checked)}
-              className="rider-checkbox-input"
-            />
-            <span className="agreement-check-text">
-              I confirm that the uploaded licenses, IDs, and clearances are genuine and legally valid.
-            </span>
-          </label>
-
-          <label className="agreement-check-row">
-            <input
-              id="declaration-safety-policy"
-              type="checkbox"
-              checked={Boolean(declarations.safetyPolicyAgreed)}
-              onChange={(e) => handleCheckboxChange('safetyPolicyAgreed', e.target.checked)}
-              className="rider-checkbox-input"
-            />
-            <span className="agreement-check-text">
-              I agree to adhere to SALO’s Rider Safety Policies, Food Handling Guidelines, and COD remittance rules.
-            </span>
-          </label>
-
           <label className="agreement-check-row">
             <input
               id="declaration-terms"
               type="checkbox"
               checked={Boolean(declarations.termsAgreed)}
-              onChange={(e) => handleCheckboxChange('termsAgreed', e.target.checked)}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                onDeclarationChange?.({
+                  infoConfirmed: checked,
+                  documentsGenuine: checked,
+                  safetyPolicyAgreed: checked,
+                  termsAgreed: checked,
+                });
+              }}
               className="rider-checkbox-input"
             />
             <span className="agreement-check-text">
-              I agree to the applicable SALO Rider Partner Terms and Platform Privacy Notice.
+              <strong>Rider Partner Agreement:</strong> I confirm that all entered details and uploaded documents are accurate, and I agree to the SALO Rider Partner Terms and Safety Guidelines.
             </span>
           </label>
         </div>
@@ -490,10 +433,8 @@ export default function RiderAgreementStep({
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
             <span>
-              {!emailVerification.isVerified
-                ? 'Please complete Step 1 (Email Verification) before submitting.'
-                : !isAllDeclared
-                ? 'Please check all four declaration boxes above to enable application submission.'
+              {!isAllDeclared
+                ? 'Please accept the Rider Partner Agreement above to enable submission.'
                 : missingRequirements.length > 0
                 ? `Missing required items: ${missingRequirements.map((m) => m.label).join(', ')}.`
                 : 'Please complete all required fields and documents.'}

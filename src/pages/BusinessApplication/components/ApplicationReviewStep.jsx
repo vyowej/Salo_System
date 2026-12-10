@@ -46,23 +46,7 @@ export default function ApplicationReviewStep({
     });
   };
 
-  const isAllDeclarationsConfirmed = REVIEW_DECLARATION_FIELDS.every((field) => Boolean(review[field]));
-  const isPartiallyDeclared =
-    !isAllDeclarationsConfirmed && REVIEW_DECLARATION_FIELDS.some((field) => Boolean(review[field]));
-
-  const handleAgreeAllChange = (checked) => {
-    onDeclarationChange?.({
-      ...review,
-      ...Object.fromEntries(REVIEW_DECLARATION_FIELDS.map((field) => [field, checked])),
-    });
-  };
-
-  useEffect(() => {
-    if (agreeAllRef.current) {
-      agreeAllRef.current.indeterminate = isPartiallyDeclared;
-    }
-  }, [isPartiallyDeclared]);
-
+  const isAllDeclarationsConfirmed = Boolean(review.termsAgreed);
   const isReadyToSubmit =
     isAllDeclarationsConfirmed && allRequiredValid && Boolean(emailVerification.isVerified) && !submitting;
 
@@ -509,54 +493,24 @@ export default function ApplicationReviewStep({
         </div>
 
         <div className="agreement-checkboxes-stack">
-          <label className="agreement-check-row agreement-check-all">
-            <input
-              ref={agreeAllRef}
-              type="checkbox"
-              checked={isAllDeclarationsConfirmed}
-              onChange={(e) => handleAgreeAllChange(e.target.checked)}
-              className="wizard-checkbox-input"
-              aria-controls="biz-decl-info biz-decl-auth biz-decl-terms"
-            />
-            <span className="agreement-check-text">Agree to all declarations</span>
-          </label>
-
-          <label className="agreement-check-row">
-            <input
-              id="biz-decl-info"
-              type="checkbox"
-              checked={Boolean(review.infoConfirmed)}
-              onChange={(e) => handleCheckboxChange('infoConfirmed', e.target.checked)}
-              className="wizard-checkbox-input"
-            />
-            <span className="agreement-check-text">
-              <strong>Accuracy of Information:</strong> I confirm that all submitted restaurant information, uploaded business permits, and banking details are genuine, accurate, and up-to-date.
-            </span>
-          </label>
-
-          <label className="agreement-check-row">
-            <input
-              id="biz-decl-auth"
-              type="checkbox"
-              checked={Boolean(review.authorizationConfirmed)}
-              onChange={(e) => handleCheckboxChange('authorizationConfirmed', e.target.checked)}
-              className="wizard-checkbox-input"
-            />
-            <span className="agreement-check-text">
-              <strong>Authority to Bind Establishment:</strong> I certify that I am legally authorized to bind this restaurant to the SALO Merchant Terms and manage operational payouts.
-            </span>
-          </label>
-
           <label className="agreement-check-row">
             <input
               id="biz-decl-terms"
               type="checkbox"
               checked={Boolean(review.termsAgreed)}
-              onChange={(e) => handleCheckboxChange('termsAgreed', e.target.checked)}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                onDeclarationChange?.({
+                  ...review,
+                  infoConfirmed: checked,
+                  authorizationConfirmed: checked,
+                  termsAgreed: checked,
+                });
+              }}
               className="wizard-checkbox-input"
             />
             <span className="agreement-check-text">
-              <strong>Terms of Service & Food Safety Agreement:</strong> I agree to the SALO Merchant Partner Terms of Service, Food Safety guidelines (RA 10611), and Platform Privacy Notice (RA 10173).
+              <strong>Terms &amp; Accuracy Declaration:</strong> I confirm that all submitted restaurant details and documents are accurate, and I agree to the SALO Merchant Partner Terms of Service.
             </span>
           </label>
         </div>

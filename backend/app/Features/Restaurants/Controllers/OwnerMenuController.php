@@ -109,6 +109,38 @@ class OwnerMenuController extends Controller
         );
     }
 
+    public function mainBranchItems(Request $request): JsonResponse
+    {
+        $restaurantId = $this->resolveRestaurantId($request);
+
+        return ApiResponse::success(
+            data: ['items' => $this->ownerMenuService->listMainBranchItems($request->user(), $restaurantId)],
+            message: 'Main branch menu items retrieved.',
+        );
+    }
+
+    public function copyFromMainBranch(Request $request): JsonResponse
+    {
+        $restaurantId = $this->resolveRestaurantId($request);
+        $validated = $request->validate([
+            'item_ids' => ['required', 'array', 'min:1'],
+            'item_ids.*' => ['integer'],
+        ]);
+
+        $result = $this->ownerMenuService->copyFromMainBranch(
+            user: $request->user(),
+            sourceItemIds: array_map('intval', $validated['item_ids']),
+            restaurantId: $restaurantId,
+            request: $request,
+        );
+
+        return ApiResponse::success(
+            data: $result,
+            message: 'Menu items copied from main branch.',
+            status: 201,
+        );
+    }
+
     public function storeItem(StoreMenuItemRequest $request): JsonResponse
     {
         $restaurantId = $this->resolveRestaurantId($request);
