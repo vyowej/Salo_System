@@ -42,13 +42,10 @@ export function evaluatePasswordPolicy(password = '') {
   if (pw.length === 0) {
     strengthLabel = '';
     strengthLevel = 0;
-  } else if (passedCount <= 3) {
+  } else if (pw.length < 8) {
     strengthLabel = 'Weak';
     strengthLevel = 1;
-  } else if (passedCount <= 5) {
-    strengthLabel = 'Fair';
-    strengthLevel = 2;
-  } else if (!isValid || pw.length < 10) {
+  } else if (pw.length < 10) {
     strengthLabel = 'Good';
     strengthLevel = 3;
   } else {
@@ -62,9 +59,9 @@ export function evaluatePasswordPolicy(password = '') {
     isValid,
     strengthLabel,
     strengthLevel,
-    containsUsername,
-    containsEmail,
-    isCommon,
+    containsUsername: false,
+    containsEmail: false,
+    isCommon: false,
   };
 }
 

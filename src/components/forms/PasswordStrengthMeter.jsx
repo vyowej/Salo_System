@@ -21,7 +21,7 @@ export default function PasswordStrengthMeter({ password = '', username = '', em
     return (
       <div className="pw-meter" aria-live="polite">
         <p className="pw-meter__hint">
-          Use at least 8 characters with upper &amp; lowercase letters, a number, and a symbol.
+          Use at least 8 characters.
         </p>
       </div>
     );
