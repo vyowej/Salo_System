@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import Modal from '../../../components/common/Modal';
 import Button from '../../../components/common/Button';
 import Badge from '../../../components/common/Badge';
+import ReceiptCard from '../../../components/common/ReceiptCard';
 import { useAuth } from '../../../hooks/useAuth';
 import customerService from '../../../services/customerService';
 import publicRestaurantService from '../../../services/publicRestaurantService';
@@ -18,11 +19,7 @@ const REASON_LABELS = {
   CLOSED: 'Outside operating hours',
 };
 
-const DURATION_OPTIONS = [
-  { minutes: 60, label: '1 hr' },
-  { minutes: 120, label: '2 hrs' },
-  { minutes: 180, label: '3 hrs (Max)' },
-];
+const MAX_STAY_MINUTES = 180;
 
 function localDateKey(date) {
   const year = date.getFullYear();
@@ -62,7 +59,7 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
   const [time, setTime] = useState('');
   const [selectedStartIso, setSelectedStartIso] = useState('');
   const [guests, setGuests] = useState(2);
-  const [durationMinutes, setDurationMinutes] = useState(120);
+  const durationMinutes = MAX_STAY_MINUTES;
   const [seatingArea, setSeatingArea] = useState('any');
   const [selectedTableId, setSelectedTableId] = useState('');
   const [specialRequests, setSpecialRequests] = useState('');
@@ -538,6 +535,96 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
     navigate('/customer/reservations');
   };
 
+  if (confirmedReservation) {
+    const rawTableName = confirmedReservation.tableName ? String(confirmedReservation.tableName).trim() : '';
+    const formattedTable = rawTableName
+      ? (/^table\s/i.test(rawTableName) ? rawTableName : `Table ${rawTableName}`)
+      : '';
+    const tableAndArea = [formattedTable, confirmedReservation.seatingArea || 'General Dining']
+      .filter(Boolean)
+      .join(' · ');
+    const partyCount = confirmedReservation.guests || guests;
+
+    return (
+      <ReceiptCard
+        asModal
+        open={open}
+        onClose={handleResetAndClose}
+        status="success"
+        eyebrow="Table Reservation Receipt"
+        title={`Table Confirmed at ${restaurant.name}`}
+        subtitle="Your reservation is approved immediately. Please arrive 15 minutes early once confirmed."
+        rows={[
+          { label: 'Booking Reference', value: confirmedReservation.reference || `#${confirmedReservation.id}` },
+          { label: 'Date & Time', value: `${confirmedReservation.date || date} · ${confirmedReservation.time || time}` },
+          { label: 'Stay Policy', value: 'Up to 3 hrs (Max Stay)' },
+          { label: 'Party Size', value: `${partyCount} ${partyCount === 1 ? 'Guest' : 'Guests'}` },
+          { label: 'Table & Area', value: tableAndArea },
+        ]}
+        note={
+          <>
+            <strong>What happens next:</strong> You will receive a confirmation notification{' '}
+            <strong>2 hours before</strong> your booking. You can confirm or cancel up to{' '}
+            <strong>1 hour before</strong> arrival.
+          </>
+        }
+        actions={
+          <>
+            <Button variant="outline" fullWidth onClick={handleResetAndClose}>
+              Close
+            </Button>
+            <Button variant="primary" fullWidth onClick={handleViewMyBookings}>
+              Done &amp; View My Bookings
+            </Button>
+          </>
+        }
+      >
+        {confirmedReservation.assignedDiningAreaDiffers && (
+          <div
+            role="status"
+            style={{
+              marginTop: 12,
+              padding: '8px 12px',
+              borderRadius: 10,
+              background: 'rgba(245, 158, 11, 0.12)',
+              color: '#92400e',
+              fontSize: 11.5,
+            }}
+          >
+            Your preferred dining area was full for this slot, so we assigned the best available table in{' '}
+            <strong>{confirmedReservation.diningArea}</strong>.
+          </div>
+        )}
+
+        {(totalUpfrontFee > 0 || confirmedReservation.preOrder) && (
+          <>
+            <div className="salo-receipt-card__divider" />
+            <div className="salo-receipt-card__rows">
+              {totalUpfrontFee > 0 && (
+                <div className="salo-receipt-card__row">
+                  <span className="salo-receipt-card__row-label">Paid Reservation Fee (Non-Refundable)</span>
+                  <span className="salo-receipt-card__row-value">
+                    ₱{totalUpfrontFee.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+              {confirmedReservation.preOrder && (
+                <div className="salo-receipt-card__row">
+                  <span className="salo-receipt-card__row-label">
+                    Pre-Order ({confirmedReservation.preOrder.itemCount} items · Pay at Restaurant)
+                  </span>
+                  <span className="salo-receipt-card__row-value">
+                    ₱{Number(confirmedReservation.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </ReceiptCard>
+    );
+  }
+
   return (
     <>
       <Modal
@@ -546,16 +633,7 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
         title=""
         size="lg"
         footer={
-          confirmedReservation ? (
-            <div style={{ display: 'flex', gap: 'var(--space-2)', width: '100%' }}>
-              <Button variant="outline" fullWidth onClick={handleResetAndClose}>
-                Close
-              </Button>
-              <Button variant="primary" fullWidth onClick={handleViewMyBookings}>
-                Done &amp; View My Bookings
-              </Button>
-            </div>
-          ) : !acceptingReservations ? (
+          !acceptingReservations ? (
             <Button variant="primary" fullWidth disabled>
               Reservations Unavailable
             </Button>
@@ -593,176 +671,7 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
           )
         }
       >
-        {confirmedReservation ? (
-          /* Ticket-Style Instant Confirmation Receipt */
-          <div style={{
-            padding: 'var(--space-2) 0',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 'var(--space-3)',
-          }}>
-            <div style={{
-              width: '100%',
-              maxWidth: 440,
-              background: 'var(--surface-primary, #ffffff)',
-              borderRadius: 16,
-              boxShadow: '0 8px 24px rgba(15, 23, 42, 0.08)',
-              border: '1px solid var(--border-secondary)',
-              padding: '28px 24px 22px',
-              position: 'relative',
-              textAlign: 'center',
-            }}>
-              <div style={{
-                width: 56,
-                height: 56,
-                borderRadius: '50%',
-                background: 'rgba(34, 197, 94, 0.14)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 auto 14px',
-              }}>
-                <div style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: '50%',
-                  background: '#22c55e',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 18,
-                  fontWeight: 800,
-                }}>
-                  ✓
-                </div>
-              </div>
-
-              <h3 style={{
-                fontSize: 'var(--font-size-lg)',
-                fontWeight: 800,
-                margin: '0 0 4px',
-                color: 'var(--text-primary)',
-              }}>
-                Table Confirmed at {restaurant.name}
-              </h3>
-
-              <p style={{
-                fontSize: 'var(--font-size-xs)',
-                color: 'var(--text-secondary)',
-                margin: '0 0 18px',
-              }}>
-                Your reservation is approved immediately. Please arrive 15 minutes early once confirmed.
-              </p>
-
-              {confirmedReservation.assignedDiningAreaDiffers && (
-                <div
-                  role="status"
-                  style={{
-                    marginBottom: 16,
-                    padding: '8px 12px',
-                    borderRadius: 10,
-                    background: 'rgba(245, 158, 11, 0.12)',
-                    color: '#92400e',
-                    fontSize: 11,
-                    textAlign: 'left',
-                  }}
-                >
-                  Your preferred dining area was full for this slot, so we assigned the best available table in{' '}
-                  <strong>{confirmedReservation.diningArea}</strong>.
-                </div>
-              )}
-
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 9,
-                fontSize: 'var(--font-size-xs)',
-                textAlign: 'left',
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Booking Reference:</span>
-                  <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                    {confirmedReservation.reference || `#${confirmedReservation.id}`}
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Date &amp; Time:</span>
-                  <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                    {confirmedReservation.date || date} · {confirmedReservation.time || time}
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Stay Duration:</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>
-                    {Math.round((confirmedReservation.durationMinutes || durationMinutes) / 60)} hr(s) (Max 3 hrs)
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Party Size:</span>
-                  <strong style={{ color: 'var(--text-primary)' }}>
-                    {confirmedReservation.guests || guests} {(confirmedReservation.guests || guests) === 1 ? 'Guest' : 'Guests'}
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                  <span style={{ color: 'var(--text-muted)' }}>Table &amp; Area:</span>
-                  <strong style={{ color: 'var(--text-primary)', textAlign: 'right' }}>
-                    {confirmedReservation.tableName ? `Table ${confirmedReservation.tableName} · ` : ''}
-                    {confirmedReservation.seatingArea || 'General Dining'}
-                  </strong>
-                </div>
-              </div>
-
-              <div style={{
-                position: 'relative',
-                margin: '16px 0',
-                height: 1,
-                borderTop: '2px dashed var(--border-primary)',
-              }} />
-
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                fontSize: 'var(--font-size-xs)',
-                textAlign: 'left',
-              }}>
-                {totalUpfrontFee > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>Paid Reservation Fee (Non-Refundable):</span>
-                    <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                      ₱{totalUpfrontFee.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </strong>
-                  </div>
-                )}
-                {confirmedReservation.preOrder && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-                    <span style={{ color: 'var(--text-muted)' }}>
-                      Pre-Order ({confirmedReservation.preOrder.itemCount} items · Pay at Restaurant):
-                    </span>
-                    <strong style={{ color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                      ₱{Number(confirmedReservation.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </strong>
-                  </div>
-                )}
-              </div>
-
-              <div style={{
-                marginTop: 14,
-                background: 'var(--surface-secondary)',
-                borderRadius: 10,
-                padding: '10px 12px',
-                textAlign: 'left',
-                fontSize: 11,
-                color: 'var(--text-secondary)',
-                lineHeight: 1.45,
-              }}>
-                <strong>What happens next:</strong> You will receive a confirmation notification <strong>2 hours before</strong> your booking. You can confirm or cancel up to <strong>1 hour before</strong> arrival.
-              </div>
-            </div>
-          </div>
-        ) : !acceptingReservations ? (
+        {!acceptingReservations ? (
           <div role="status" style={{ padding: 'var(--space-5)', borderRadius: 'var(--radius-lg)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', textAlign: 'center' }}>
             <h2 style={{ margin: '0 0 var(--space-2)', color: 'var(--text-primary)', fontSize: 'var(--font-size-lg)' }}>
               Reservations Currently Unavailable
@@ -782,7 +691,7 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
                 Reserve a Table at {restaurant.name}
               </h2>
               <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', margin: 0 }}>
-                {reservationInfo?.reservationNotes || 'Pick your party size, stay duration (1–3 hrs), date, and arrival time.'}
+                {reservationInfo?.reservationNotes || 'Pick your party size, date, and arrival time. Tables include up to a 3-hour max stay.'}
               </p>
             </div>
 
@@ -830,68 +739,41 @@ export default function ReservationModal({ open, onClose, restaurant, onReservat
               </div>
             )}
 
-            {/* 1. Party Size + Stay Duration Row */}
+            {/* 1. Party Size Row */}
             <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
               gap: 'var(--space-2)',
               padding: 'var(--space-3)',
               background: 'var(--surface-secondary)',
               borderRadius: 'var(--radius-md)',
               border: '1px solid var(--border-secondary)',
             }}>
-              <div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>
-                  <UiIcon name="users" size={13} /> Guests ({minPartySize}–{maxPartySize})
-                </span>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {partySizePresets.map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => setGuests(num)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        border: guests === num ? '1.5px solid var(--accent)' : '1px solid var(--border-primary)',
-                        background: guests === num ? 'var(--accent)' : 'var(--surface-primary)',
-                        color: guests === num ? '#ffffff' : 'var(--text-primary)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {num}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>
-                  <UiIcon name="timer" size={13} /> Stay Duration (Min 1 hr · Max 3 hrs)
-                </span>
-                <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                  {DURATION_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.minutes}
-                      type="button"
-                      onClick={() => setDurationMinutes(opt.minutes)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        border: durationMinutes === opt.minutes ? '1.5px solid var(--accent)' : '1px solid var(--border-primary)',
-                        background: durationMinutes === opt.minutes ? 'var(--accent)' : 'var(--surface-primary)',
-                        color: durationMinutes === opt.minutes ? '#ffffff' : 'var(--text-primary)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)' }}>
+                <UiIcon name="users" size={14} /> Party Size ({minPartySize}–{maxPartySize} Guests)
+              </span>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {partySizePresets.map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setGuests(num)}
+                    style={{
+                      padding: '4px 11px',
+                      borderRadius: 6,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      border: guests === num ? '1.5px solid var(--accent)' : '1px solid var(--border-primary)',
+                      background: guests === num ? 'var(--accent)' : 'var(--surface-primary)',
+                      color: guests === num ? '#ffffff' : 'var(--text-primary)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {num} {num === 1 ? 'Guest' : 'Guests'}
+                  </button>
+                ))}
               </div>
             </div>
 

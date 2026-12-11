@@ -112,7 +112,7 @@ class CustomerReservationService
         $partySize = (int) $validated['party_size'];
         $durationMinutes = isset($validated['duration_minutes']) && in_array((int) $validated['duration_minutes'], [60, 120, 180], true)
             ? (int) $validated['duration_minutes']
-            : 120;
+            : 180;
         $turnoverBufferMinutes = 15;
         $manilaEnd = $manilaStart->addMinutes($durationMinutes);
 

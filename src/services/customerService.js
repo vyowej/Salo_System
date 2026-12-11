@@ -483,7 +483,7 @@ export const customerService = {
       restaurant_id: Number(payload.restaurant_id ?? payload.restaurantId ?? 0),
       start: payload.start ?? '',
       party_size: Number(payload.party_size ?? payload.partySize ?? payload.guests ?? 0),
-      duration_minutes: Number(payload.duration_minutes ?? payload.durationMinutes ?? 120),
+      duration_minutes: Number(payload.duration_minutes ?? payload.durationMinutes ?? 180),
       idempotency_key: payload.idempotency_key ?? payload.idempotencyKey ?? '',
     };
 

@@ -354,13 +354,17 @@ export default function RestaurantDetailPage({ previewMode = false }) {
               </div>
               <div className="rdp-hero-text">
                 <div className="rdp-hero-title-row">
-                  <h1>{restaurant.displayName || restaurant.name}</h1>
-                  <Badge variant={restaurant.isOpen ? 'success' : 'default'} dot size="sm">
+                  <h1 className="rdp-hero-name">{restaurant.displayName || restaurant.name}</h1>
+                  <Badge variant={restaurant.isOpen ? 'success' : 'default'} dot size="md" style={{ fontSize: 13, fontWeight: 700, padding: '4px 12px' }}>
                     {restaurant.isOpen ? 'Open Now' : 'Closed'}
                   </Badge>
+                  {restaurant.cuisine && (
+                    <span className="rdp-hero-cuisine-pill">
+                      <UiIcon name="utensils" size={12} /> {restaurant.cuisine}
+                    </span>
+                  )}
                 </div>
 
-                <p className="rdp-hero-cuisine">{restaurant.cuisine}</p>
                 {(restaurant.description || restaurant.bio || restaurant.tagline) && (
                   <div className="rdp-hero-desc-wrap">
                     <p
@@ -381,15 +385,6 @@ export default function RestaurantDetailPage({ previewMode = false }) {
                     )}
                   </div>
                 )}
-
-                <p className="rdp-hero-meta-line">
-                  <UiIcon name="map-pin" size={13} /> {restaurant.address} · <UiIcon name="clock" size={13} /> {restaurant.operatingHours}
-                </p>
-                {(restaurant.contactEmail || restaurant.phone) && (
-                  <p className="rdp-hero-meta-line">
-                    {[restaurant.phone, restaurant.contactEmail].filter(Boolean).join(' · ')}
-                  </p>
-                )}
               </div>
             </div>
 
@@ -404,6 +399,7 @@ export default function RestaurantDetailPage({ previewMode = false }) {
                   menuEl?.scrollIntoView({ behavior: 'smooth' });
                 }}
               >
+                <UiIcon name="utensils" size={15} />{' '}
                 {previewMode
                   ? 'Ordering disabled in preview'
                   : canStartOrder && (offersDelivery || offersPickup)
@@ -412,11 +408,17 @@ export default function RestaurantDetailPage({ previewMode = false }) {
               </Button>
 
               <Button
-                variant="outline"
+                variant="primary"
                 size="md"
                 disabled={previewMode || !acceptingReservations}
                 onClick={() => !previewMode && setReservationOpen(true)}
+                style={
+                  !previewMode && acceptingReservations
+                    ? { background: '#0f766e', borderColor: '#0f766e', color: '#ffffff' }
+                    : undefined
+                }
               >
+                <UiIcon name="calendar" size={15} />{' '}
                 {previewMode
                   ? 'Reservations disabled in preview'
                   : acceptingReservations
@@ -476,20 +478,26 @@ export default function RestaurantDetailPage({ previewMode = false }) {
           )}
 
           <div className="rdp-hero-stats">
-            {isFeaturedThisWeek && (
-              <div className="rdp-hero-stat-pill">
-                <span>Recognition</span>
-                <strong>★ Featured Restaurant of the Week</strong>
+            {restaurant.address && (
+              <div className="rdp-hero-stat-pill rdp-hero-stat-pill--wide">
+                <span><UiIcon name="map-pin" size={12} /> Location</span>
+                <strong>{restaurant.address}</strong>
               </div>
             )}
-            {restaurant.rating != null && restaurant.reviewCount != null && (
+            {restaurant.operatingHours && (
               <div className="rdp-hero-stat-pill">
-                <span>Rating</span>
-                <strong>★ {restaurant.rating} ({restaurant.reviewCount} reviews)</strong>
+                <span><UiIcon name="clock" size={12} /> Hours</span>
+                <strong>{restaurant.operatingHours}</strong>
+              </div>
+            )}
+            {(restaurant.phone || restaurant.contactEmail) && (
+              <div className="rdp-hero-stat-pill">
+                <span><UiIcon name="phone" size={12} /> Contact</span>
+                <strong>{[restaurant.phone, restaurant.contactEmail].filter(Boolean).join(' · ')}</strong>
               </div>
             )}
             <div className="rdp-hero-stat-pill">
-              <span>Fulfillment</span>
+              <span><UiIcon name="bike" size={12} /> Services</span>
               <strong>
                 {[
                   restaurant.fulfillment?.delivery && 'Delivery',
@@ -498,9 +506,21 @@ export default function RestaurantDetailPage({ previewMode = false }) {
                 ].filter(Boolean).join(' · ') || 'Unavailable'}
               </strong>
             </div>
+            {isFeaturedThisWeek && (
+              <div className="rdp-hero-stat-pill rdp-hero-stat-pill--highlight">
+                <span><UiIcon name="star" size={12} /> Recognition</span>
+                <strong>Featured Restaurant of the Week</strong>
+              </div>
+            )}
+            {restaurant.rating != null && restaurant.reviewCount != null && (
+              <div className="rdp-hero-stat-pill">
+                <span><UiIcon name="star" size={12} /> Rating</span>
+                <strong>{restaurant.rating} ({restaurant.reviewCount} reviews)</strong>
+              </div>
+            )}
             {coverageText && (
               <div className="rdp-hero-stat-pill">
-                <span>Delivery Area</span>
+                <span><UiIcon name="compass" size={12} /> Delivery Area</span>
                 <strong>{coverageText}</strong>
               </div>
             )}
@@ -518,11 +538,13 @@ export default function RestaurantDetailPage({ previewMode = false }) {
             </div>
           )}
 
-          {restaurant.foodCategories?.length > 0 && (
+          {restaurant.foodCategories?.filter((c) => String(c).toLowerCase() !== String(restaurant.cuisine || '').toLowerCase()).length > 0 && (
             <div className="rdp-hero-categories" aria-label="Food categories">
-              {restaurant.foodCategories.map((category) => (
-                <Badge key={category} variant="default" size="sm">{category}</Badge>
-              ))}
+              {restaurant.foodCategories
+                .filter((c) => String(c).toLowerCase() !== String(restaurant.cuisine || '').toLowerCase())
+                .map((category) => (
+                  <Badge key={category} variant="default" size="sm">{category}</Badge>
+                ))}
             </div>
           )}
         </div>

@@ -15,6 +15,7 @@ import useDeliveryFeeQuotes from '../hooks/useDeliveryFeeQuotes';
 import { formatFormalAddress } from '../../../utils/addressFormatter';
 import ContactNumberFormModal from '../components/ContactNumberFormModal';
 import DemoPaymentModal from '../../../components/payments/DemoPaymentModal';
+import ReceiptCard from '../../../components/common/ReceiptCard';
 import './CheckoutPage.css';
 import {
   buildCheckoutPayload,
@@ -275,107 +276,121 @@ export default function CheckoutPage() {
     const isOnlinePaid = paymentObj && paymentObj.payment_status === 'paid';
     const isOnlineFailed = paymentObj && ['failed', 'expired', 'declined', 'cancelled', 'voided'].includes(paymentObj.payment_status);
 
+    const receiptStatus = isOnlineFailed ? 'error' : needsOnlineAction ? 'warning' : 'success';
+    const paymentLabel = paymentObj
+      ? `${String(paymentObj.payment_channel || confirmedCheckout.payment_method).toUpperCase()} (${paymentObj.payment_status})`
+      : 'Cash on Delivery (Pending collection)';
+
     return (
       <CustomerLayout>
-        <section style={{ maxWidth: 720, margin: '24px auto', padding: 'var(--space-6)', background: 'var(--surface-primary)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)' }}>
-          <Badge variant={needsOnlineAction ? 'warning' : 'success'} size="md">
-            {needsOnlineAction
-              ? `Payment Pending (${String(confirmedCheckout.payment_method || '').toUpperCase()})`
-              : isOnlinePaid
-                ? `Order & Payment Confirmed (${String(confirmedCheckout.payment_method || '').toUpperCase()})`
-                : 'Order Confirmed (COD)'}
-          </Badge>
-          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, margin: '12px 0 6px' }}>
-            {needsOnlineAction
-              ? 'Complete your online payment to finalize your order.'
-              : 'Maraming salamat! Your order has been placed.'}
-          </h1>
-          <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)', marginBottom: 'var(--space-5)' }}>
-            Total Confirmed Amount: <strong>₱{Number(confirmedCheckout.total_amount || 0).toFixed(2)}</strong> · Payment:{' '}
-            {paymentObj
-              ? `${String(paymentObj.payment_channel || confirmedCheckout.payment_method).toUpperCase()} (${paymentObj.payment_status})`
-              : 'Cash on Delivery (Pending collection)'}
-          </p>
-
-          {needsOnlineAction && (
-            <div style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-5)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-lg)', background: 'var(--surface-secondary)' }}>
-              <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, marginBottom: 6 }}>
-                Payment Reference: {paymentObj.payment_reference}
-              </div>
-              <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', marginBottom: 'var(--space-3)' }}>
-                Authorize your {String(paymentObj.payment_channel || '').toUpperCase()} payment of ₱{Number(paymentObj.amount || 0).toFixed(2)}.
-              </p>
-              {paymentActionError && (
-                <p role="alert" style={{ color: 'var(--status-error-text)', fontSize: 'var(--font-size-xs)', marginBottom: 8 }}>
-                  {paymentActionError}
+        <div style={{ padding: '24px 12px' }}>
+          <ReceiptCard
+            wide
+            status={receiptStatus}
+            eyebrow={
+              needsOnlineAction
+                ? `Payment Pending · ${String(confirmedCheckout.payment_method || '').toUpperCase()}`
+                : isOnlinePaid
+                  ? `Order & Payment Confirmed · ${String(confirmedCheckout.payment_method || '').toUpperCase()}`
+                  : 'Order Confirmed · COD'
+            }
+            title={
+              needsOnlineAction
+                ? 'Complete Your Online Payment'
+                : 'Maraming Salamat! Order Placed'
+            }
+            subtitle={
+              needsOnlineAction
+                ? 'Authorize your online payment below to finalize your order.'
+                : 'Your order has been received and sent to the restaurant.'
+            }
+            rows={[
+              { label: 'Total Confirmed Amount', value: `₱${Number(confirmedCheckout.total_amount || 0).toFixed(2)}` },
+              { label: 'Payment Method', value: paymentLabel },
+              { label: 'Restaurants', value: `${(confirmedCheckout.orders || []).length} order(s)` },
+            ]}
+            actions={
+              <>
+                <Link to="/customer/restaurants" style={{ textDecoration: 'none', display: 'flex' }}>
+                  <Button variant="outline" fullWidth>Browse More</Button>
+                </Link>
+                <Link to="/customer/orders" style={{ textDecoration: 'none', display: 'flex' }}>
+                  <Button variant="primary" fullWidth>View My Orders</Button>
+                </Link>
+              </>
+            }
+          >
+            {needsOnlineAction && (
+              <div style={{ marginTop: 14, padding: '12px 14px', border: '1px solid var(--border-primary)', borderRadius: 12, background: 'var(--surface-secondary)' }}>
+                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+                  Payment Reference: {paymentObj.payment_reference}
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px' }}>
+                  Authorize your {String(paymentObj.payment_channel || '').toUpperCase()} payment of ₱{Number(paymentObj.amount || 0).toFixed(2)}.
                 </p>
-              )}
-              <Button variant="primary" onClick={() => setDemoPaymentOpen(true)} disabled={paymentActionLoading}>
-                {paymentActionLoading ? 'Processing...' : `Pay ₱${Number(paymentObj.amount || 0).toFixed(2)} Now`}
-              </Button>
-              <DemoPaymentModal
-                open={demoPaymentOpen}
-                onClose={() => setDemoPaymentOpen(false)}
-                channel={paymentObj.payment_channel || confirmedCheckout.payment_method}
-                amount={paymentObj.amount}
-                reference={paymentObj.payment_reference}
-                defaultAccount={user?.phone_number || ''}
-                loading={paymentActionLoading}
-                error={paymentActionError}
-                onConfirm={handleConfirmOnlinePayment}
-                onFail={handleFailOnlinePayment}
+                {paymentActionError && (
+                  <p role="alert" style={{ color: 'var(--status-error-text)', fontSize: 12, margin: '0 0 8px' }}>
+                    {paymentActionError}
+                  </p>
+                )}
+                <Button variant="primary" fullWidth onClick={() => setDemoPaymentOpen(true)} disabled={paymentActionLoading}>
+                  {paymentActionLoading ? 'Processing...' : `Pay ₱${Number(paymentObj.amount || 0).toFixed(2)} Now`}
+                </Button>
+                <DemoPaymentModal
+                  open={demoPaymentOpen}
+                  onClose={() => setDemoPaymentOpen(false)}
+                  channel={paymentObj.payment_channel || confirmedCheckout.payment_method}
+                  amount={paymentObj.amount}
+                  reference={paymentObj.payment_reference}
+                  defaultAccount={user?.phone_number || ''}
+                  loading={paymentActionLoading}
+                  error={paymentActionError}
+                  onConfirm={handleConfirmOnlinePayment}
+                  onFail={handleFailOnlinePayment}
+                />
+              </div>
+            )}
+
+            {isOnlineFailed && (
+              <div style={{ marginTop: 14, padding: '10px 12px', border: '1px solid var(--status-error-border, #f5c2c7)', borderRadius: 10, background: '#fef2f2', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                Payment {paymentObj.payment_status}. Your order has not been confirmed for fulfillment.
+              </div>
+            )}
+
+            <div className="salo-receipt-card__divider" />
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {(confirmedCheckout.orders || []).map((ord) => (
+                <div key={ord.order_id} style={{ padding: '10px 12px', border: '1px solid var(--border-secondary)', borderRadius: 12, background: 'var(--surface-secondary)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <strong style={{ fontSize: 13 }}>{ord.restaurant_name}</strong>
+                    <Badge variant="warning" size="sm">{ord.order_status}</Badge>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    Ref: <strong>{ord.order_reference}</strong> · {ord.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}
+                  </div>
+                  <div style={{ fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span>Subtotal: ₱{Number(ord.subtotal_amount).toFixed(2)} · Fee: ₱{Number(ord.delivery_fee).toFixed(2)}</span>
+                    <strong>₱{Number(ord.total_amount).toFixed(2)}</strong>
+                  </div>
+                  <div style={{ marginTop: 6 }}>
+                    <Link to={`/customer/orders/${ord.order_id}`} style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent)' }}>
+                      View Order Details →
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ marginTop: 14 }}>
+              <ItemizedPaymentSummary
+                subOrders={confirmedCheckout.orders || []}
+                title="Confirmed Payment Summary"
+                grandTotalLabel="Total Confirmed"
               />
             </div>
-          )}
-
-          {isOnlineFailed && (
-            <div style={{ padding: 'var(--space-4)', marginBottom: 'var(--space-5)', border: '1px solid var(--status-error-border, #f5c2c7)', borderRadius: 'var(--radius-lg)', background: 'var(--surface-secondary)' }}>
-              <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--status-error-text)', margin: 0 }}>
-                Payment {paymentObj.payment_status}. Your order has not been confirmed for fulfillment.
-              </p>
-            </div>
-          )}
-
-          <div style={{ marginBottom: 'var(--space-5)' }}>
-            <ItemizedPaymentSummary
-              subOrders={confirmedCheckout.orders || []}
-              title="Confirmed Payment Summary"
-              grandTotalLabel="Total Confirmed"
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', marginBottom: 'var(--space-6)' }}>
-            {(confirmedCheckout.orders || []).map((ord) => (
-              <div key={ord.order_id} style={{ padding: 'var(--space-4)', border: '1px solid var(--border-secondary)', borderRadius: 'var(--radius-lg)', background: 'var(--surface-secondary)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <strong>{ord.restaurant_name}</strong>
-                  <Badge variant="warning" size="sm">{ord.order_status}</Badge>
-                </div>
-                <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', marginBottom: 8 }}>
-                  Ref: <strong>{ord.order_reference}</strong> · {ord.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}
-                </div>
-                <div style={{ fontSize: 'var(--font-size-xs)', display: 'flex', justifyContent: 'space-between' }}>
-                  <span>Subtotal: ₱{Number(ord.subtotal_amount).toFixed(2)} · Fee: ₱{Number(ord.delivery_fee).toFixed(2)}</span>
-                  <strong>Total: ₱{Number(ord.total_amount).toFixed(2)}</strong>
-                </div>
-                <div style={{ marginTop: 10 }}>
-                  <Link to={`/customer/orders/${ord.order_id}`} style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--accent)' }}>
-                    View Order Details →
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-            <Link to="/customer/orders" style={{ textDecoration: 'none' }}>
-              <Button variant="primary">View My Orders</Button>
-            </Link>
-            <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
-              <Button variant="outline">Browse More Restaurants</Button>
-            </Link>
-          </div>
-        </section>
+          </ReceiptCard>
+        </div>
       </CustomerLayout>
     );
   }

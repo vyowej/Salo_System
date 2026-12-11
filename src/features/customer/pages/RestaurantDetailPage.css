@@ -69,7 +69,7 @@
 }
 
 .rdp-hero-body {
-  padding: var(--space-6);
+  padding: 20px 24px 22px;
 }
 
 .rdp-hero-main {
@@ -83,23 +83,26 @@
 .rdp-hero-identity {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-4);
+  gap: 18px;
   flex: 1;
-  min-width: 240px;
+  min-width: 260px;
 }
 
 .rdp-hero-logo {
+  position: relative;
+  z-index: 2;
   display: flex;
-  flex: 0 0 64px;
-  width: 64px;
-  height: 64px;
+  flex: 0 0 84px;
+  width: 84px;
+  height: 84px;
+  margin-top: -50px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 2px solid var(--border-primary);
-  border-radius: var(--radius-xl);
+  border: 4px solid var(--surface-primary, #ffffff);
+  border-radius: 20px;
   background: var(--surface-secondary);
-  box-shadow: var(--shadow-xs);
+  box-shadow: 0 10px 24px rgba(28, 20, 16, 0.16);
 }
 
 .rdp-hero-logo img {
@@ -116,8 +119,9 @@
   justify-content: center;
   background: linear-gradient(135deg, var(--salo-terracotta, #D65A2E), var(--salo-brown, #5B3A29));
   color: #FFFFFF;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-extrabold);
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
 }
 
 .rdp-hero-text {
@@ -129,15 +133,31 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-bottom: var(--space-1);
+  gap: 10px;
+  margin-bottom: 6px;
 }
 
-.rdp-hero-title-row h1 {
+.rdp-hero-title-row h1,
+.rdp-hero-name {
   margin: 0;
-  color: var(--text-heading, var(--text-primary));
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-extrabold);
+  color: var(--text-heading, #1c1410);
+  font-family: var(--font-body, system-ui, -apple-system, sans-serif);
+  font-size: clamp(1.6rem, 2.4vw, 2.05rem);
+  font-weight: 900;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.rdp-hero-cuisine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(214, 90, 46, 0.1);
+  color: var(--salo-terracotta, #D65A2E);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .rdp-hero-cuisine {
@@ -199,32 +219,50 @@
 }
 
 .rdp-hero-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--border-secondary);
 }
 
 .rdp-hero-stat-pill {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
-  background: var(--bg-secondary);
+  gap: 3px;
+  padding: 10px 14px;
+  border: 1px solid rgba(214, 90, 46, 0.14);
+  border-radius: 12px;
+  background: rgba(214, 90, 46, 0.04);
   font-size: var(--font-size-xs);
 }
 
+.rdp-hero-stat-pill--wide {
+  grid-column: span 2;
+}
+
+.rdp-hero-stat-pill--highlight {
+  border-color: rgba(217, 119, 6, 0.3);
+  background: rgba(245, 158, 11, 0.08);
+}
+
 .rdp-hero-stat-pill span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--text-muted);
   font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .rdp-hero-stat-pill strong {
   color: var(--text-heading, var(--text-primary));
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
 .rdp-promo-strip {
