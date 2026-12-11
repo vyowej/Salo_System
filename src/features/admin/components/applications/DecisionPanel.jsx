@@ -39,7 +39,6 @@ export default function DecisionPanel({
   const totalCount = documents.length;
   const verifiedCount = documents.filter((doc) => doc.document_status === 'verified').length;
   const rejectedDocs = documents.filter((doc) => doc.document_status === 'rejected');
-  const allVerified = totalCount > 0 && verifiedCount === totalCount;
 
   return (
     <section className="admin-review-card admin-decision-card" aria-label="Application decision">

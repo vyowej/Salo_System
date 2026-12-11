@@ -798,7 +798,7 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
         )}
 
         {/* Compatible Table Combinations hidden in simplified SALO flow */}
-        {false && (
+        {Boolean(import.meta.env.VITE_ENABLE_TABLE_COMBINATIONS === 'true') && (
         <section
           aria-label="Table Combinations"
           style={{

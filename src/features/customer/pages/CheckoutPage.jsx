@@ -75,10 +75,7 @@ export default function CheckoutPage() {
   const [targetForNewAddress, setTargetForNewAddress] = useState(null);
   const [selectedContactId, setSelectedContactId] = useState(null);
   const [contactModalOpen, setContactModalOpen] = useState(false);
-  const [promoInput, setPromoInput] = useState('');
-  const [appliedPromo, setAppliedPromo] = useState(null);
-  const [promoLoading, setPromoLoading] = useState(false);
-  const [promoError, setPromoError] = useState('');
+  const [appliedPromo] = useState(null);
   const [availableDeliveryVouchers, setAvailableDeliveryVouchers] = useState([]);
   const [availableRestaurantVouchers, setAvailableRestaurantVouchers] = useState([]);
   const [selectedAdminPromoId, setSelectedAdminPromoId] = useState(null);
@@ -239,37 +236,6 @@ export default function CheckoutPage() {
     setError(null);
   };
 
-  const handleApplyPromo = async () => {
-    const code = promoInput.trim().toUpperCase();
-    if (!code) {
-      setPromoError('Enter a promo code first.');
-      return;
-    }
-    setPromoLoading(true);
-    setPromoError('');
-    try {
-      const uniqueRestIds = [...new Set(subOrders.map((s) => s.restaurantId))];
-      const singleRestId = uniqueRestIds.length === 1 ? uniqueRestIds[0] : null;
-      const result = await customerService.validatePromoCode({
-        promoCode: code,
-        subtotal: displayedItemsSubtotal,
-        restaurantId: singleRestId,
-      });
-      setAppliedPromo(result);
-    } catch (err) {
-      setAppliedPromo(null);
-      setPromoError(err?.message || 'Promo code is invalid or cannot be applied.');
-    } finally {
-      setPromoLoading(false);
-    }
-  };
-
-  const handleRemovePromo = () => {
-    setAppliedPromo(null);
-    setPromoInput('');
-    setPromoError('');
-  };
-
   const handleConfirmOnlinePayment = async () => {
     if (!confirmedCheckout?.payment?.payment_id) return;
     setPaymentActionLoading(true);
@@ -298,42 +264,6 @@ export default function CheckoutPage() {
       setDemoPaymentOpen(false);
     } catch (err) {
       setPaymentActionError(err?.message || 'Unable to update payment status.');
-    } finally {
-      setPaymentActionLoading(false);
-    }
-  };
-
-  const handleRefreshPaymentStatus = async () => {
-    if (!confirmedCheckout?.payment?.payment_id) return;
-    setPaymentActionLoading(true);
-    setPaymentActionError('');
-    try {
-      const updated = await customerService.getPayment(confirmedCheckout.payment.payment_id);
-      setConfirmedCheckout((prev) => (
-        prev
-          ? {
-            ...prev,
-            checkout_status: updated?.payment_status === 'paid' ? 'paid' : prev.checkout_status,
-            payment: updated,
-          }
-          : prev
-      ));
-    } catch (err) {
-      setPaymentActionError(err?.message || 'Unable to refresh payment status.');
-    } finally {
-      setPaymentActionLoading(false);
-    }
-  };
-
-  const handleRetryPaymentInitiation = async () => {
-    if (!confirmedCheckout?.payment?.payment_id || paymentActionLoading) return;
-    setPaymentActionLoading(true);
-    setPaymentActionError('');
-    try {
-      const updated = await customerService.initiatePayment(confirmedCheckout.payment.payment_id);
-      setConfirmedCheckout((prev) => (prev ? { ...prev, payment: updated } : prev));
-    } catch (err) {
-      setPaymentActionError(err?.message || 'Unable to generate payment link. Please try again.');
     } finally {
       setPaymentActionLoading(false);
     }

@@ -28,8 +28,12 @@ return new class extends Migration
                 $table->timestamp('expires_at')->nullable()->after('paid_at');
             }
 
-            $table->index(['provider_name', 'provider_payment_id'], 'idx_payments_provider_payment');
-            $table->index('provider_transaction_id', 'idx_payments_provider_tx');
+            if (! Schema::hasIndex('payments', 'idx_payments_provider_payment')) {
+                $table->index(['provider_name', 'provider_payment_id'], 'idx_payments_provider_payment');
+            }
+            if (! Schema::hasIndex('payments', 'idx_payments_provider_tx')) {
+                $table->index('provider_transaction_id', 'idx_payments_provider_tx');
+            }
         });
     }
 

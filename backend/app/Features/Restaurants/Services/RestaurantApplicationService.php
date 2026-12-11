@@ -590,6 +590,7 @@ class RestaurantApplicationService
                     'is_required_locally' => 0,
                     'exemption_reason' => 'Covered by main business permit',
                     'permit_status' => 'waived',
+                    'review_note' => 'Covered by main business permit',
                     'uploaded_by' => $applicantUserId,
                     'uploaded_at' => $now,
                     'created_at' => $now,

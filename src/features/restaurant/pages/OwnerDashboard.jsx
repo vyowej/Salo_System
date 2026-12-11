@@ -22,7 +22,6 @@ import OwnerDashboardReservationsSection from '../components/dashboard/OwnerDash
 import OwnerDashboardMenuHealthSection from '../components/dashboard/OwnerDashboardMenuHealthSection';
 import QuickHealthCheckDeck from '../components/dashboard/QuickHealthCheckDeck';
 import { BRANCH_WORKSPACE_COPY } from '../content/branchContent';
-import { getBranchPermitMeta } from '../utils/branchWorkspaceUtils';
 import './team/r7Dashboard.css';
 
 // ── Main Dashboard ───────────────────────────────────────────────

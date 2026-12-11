@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Button from '../../../components/common/Button';
-import { Input, Textarea, Select, FormGroup, Label, HelperText } from '../../../components/forms';
+import { Input, Textarea, Select, FormGroup, Label } from '../../../components/forms';
 import otpService from '../../../services/otpService';
 import {
   BUSINESS_TYPES,

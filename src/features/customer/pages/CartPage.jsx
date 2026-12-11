@@ -6,7 +6,6 @@ import { useCart } from '../../../hooks/useCart';
 import useAddresses from '../../../hooks/useAddresses';
 import Button from '../../../components/common/Button';
 import RestaurantImage from '../components/RestaurantImage';
-import { checkAddressCoverage } from '../utils/deliveryCoverage';
 import { expandRestaurantGroupsToSubOrders, findAddressBySelectionId } from '../utils/checkoutAddressValidation';
 import useDeliveryFeeQuotes from '../hooks/useDeliveryFeeQuotes';
 import ItemizedPaymentSummary from '../components/ItemizedPaymentSummary';
@@ -57,7 +56,6 @@ export default function CartPage() {
   restaurantGroups.forEach((group, gIdx) => {
     if (group.fulfillment !== 'delivery') return;
     const letter = String.fromCharCode(65 + gIdx);
-    const restaurant = group.restaurant || null;
 
     if (group.addressMode === 'multiple') {
       const missingItems = group.items.filter((i) => !i.deliveryAddress);

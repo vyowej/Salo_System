@@ -8,8 +8,11 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (! Schema::hasColumn('reviews', 'moderation_status')) {
-            DB::statement("
+        if (Schema::hasColumn('reviews', 'moderation_status')) {
+            return;
+        }
+
+        DB::statement("
                 ALTER TABLE reviews
                     ADD COLUMN moderation_status ENUM('published','flagged','hidden','removed') NOT NULL DEFAULT 'published' AFTER is_visible,
                     ADD COLUMN counts_toward_rating TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = eligible for rating and featured calculations; 0 = excluded' AFTER moderation_status,
@@ -21,7 +24,6 @@ return new class extends Migration
                     ADD COLUMN moderation_action ENUM('none','approved','flagged','hidden','restored','removed') NOT NULL DEFAULT 'none' AFTER moderated_at,
                     ADD COLUMN moderation_reason VARCHAR(500) NULL AFTER moderation_action
             ");
-        }
 
         // Preserve review history: replace ON DELETE CASCADE on restaurant FK with ON DELETE RESTRICT.
         DB::statement('ALTER TABLE reviews DROP FOREIGN KEY fk_reviews_restaurant');

@@ -7,7 +7,6 @@ import Badge from '../../../components/common/Badge';
 import Modal from '../../../components/common/Modal';
 import WarningDialog from '../../../components/common/WarningDialog';
 import { EmptyState, ErrorState, LoadingSpinner } from '../../../components/feedback';
-import { getVisiblePickupCode, isPickupCodeHandoffStage } from '../../../utils/handoffCodeVisibility';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
 
 const TABS = [

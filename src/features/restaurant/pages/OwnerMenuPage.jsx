@@ -9,7 +9,6 @@ import WarningDialog from '../../../components/common/WarningDialog';
 import ImageUploader from '../../../components/common/ImageUploader';
 import RestaurantImage from '../../customer/components/RestaurantImage';
 import { EmptyState, ErrorState, LoadingSpinner } from '../../../components/feedback';
-import MenuPublishBar from '../components/MenuPublishBar';
 import BulkAddCategoriesModal from '../components/BulkAddCategoriesModal';
 import BulkAddItemsModal from '../components/BulkAddItemsModal';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
@@ -102,8 +101,7 @@ export default function OwnerMenuPage() {
   const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [deleteCategory, setDeleteCategory] = useState(null);
   const [replacementCategoryId, setReplacementCategoryId] = useState('');
-  const [publishStatus, setPublishStatus] = useState(null);
-  const [publishBusy, setPublishBusy] = useState(false);
+  const [, setPublishStatus] = useState(null);
   const [bulkCategoriesOpen, setBulkCategoriesOpen] = useState(false);
   const [bulkItemsOpen, setBulkItemsOpen] = useState(false);
   const [openCategoryMenuId, setOpenCategoryMenuId] = useState(null);
@@ -536,40 +534,6 @@ export default function OwnerMenuPage() {
     } catch (restoreError) {
       setWarning(restoreError.message || 'Unable to restore the category.');
     }
-  }
-
-  async function handlePublishMenu() {
-    setPublishBusy(true);
-    try {
-      await ownerService.publishMenu(selectedRestaurantId);
-      await loadMenu();
-    } finally {
-      setPublishBusy(false);
-    }
-  }
-
-  async function handleUnpublishRestaurant(reason) {
-    setPublishBusy(true);
-    try {
-      await ownerService.unpublishRestaurant(selectedRestaurantId, reason);
-      await loadMenu();
-    } finally {
-      setPublishBusy(false);
-    }
-  }
-
-  async function handleDiscardChanges() {
-    setPublishBusy(true);
-    try {
-      await ownerService.discardMenuChanges(selectedRestaurantId);
-      await loadMenu();
-    } finally {
-      setPublishBusy(false);
-    }
-  }
-
-  async function handlePreviewMenu() {
-    return ownerService.getMenuPreview(selectedRestaurantId);
   }
 
   if (loading) return <OwnerLayout><LoadingSpinner size="lg" label="Loading menu..." /></OwnerLayout>;

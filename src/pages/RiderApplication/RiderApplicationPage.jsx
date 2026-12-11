@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import Button from '../../components/common/Button';
-import { Input, Select } from '../../components/forms';
+import { Input } from '../../components/forms';
 import RiderApplicationHeader from './components/RiderApplicationHeader';
 import RiderApplicationProgress from './components/RiderApplicationProgress';
 import DeliveryMethodStep from './components/DeliveryMethodStep';
@@ -122,8 +122,8 @@ export default function RiderApplicationPage() {
   const [submittedData, setSubmittedData] = useState(null);
   const [existingActiveApp, setExistingActiveApp] = useState(null);
   const [savedAddresses, setSavedAddresses] = useState([]);
-  const [usingSavedAddress, setUsingSavedAddress] = useState(false);
-  const [saveAddressToAccount, setSaveAddressToAccount] = useState(false);
+  const [, setUsingSavedAddress] = useState(false);
+  const [saveAddressToAccount] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -366,28 +366,6 @@ export default function RiderApplicationPage() {
   };
 
   // Updaters for state — each marks form dirty
-  const handleEmailVerificationChange = (nextVerification) => {
-    setIsDirty(true);
-    setFormData((prev) => ({
-      ...prev,
-      emailVerification: nextVerification,
-      personal: {
-        ...prev.personal,
-        email: nextVerification.verifiedEmail || nextVerification.email || prev.personal.email,
-      },
-    }));
-    if (nextVerification.isVerified) {
-      setCompletedSteps((prev) => (prev.includes(1) ? prev : [...prev, 1]));
-    } else {
-      setCompletedSteps((prev) => prev.filter((s) => s !== 1));
-    }
-    setValidationErrors((prev) => ({
-      ...prev,
-      verification: null,
-      email: null,
-    }));
-  };
-
   const handlePersonalChange = (nextPersonal) => {
     setIsDirty(true);
     setFormData((prev) => ({ ...prev, personal: nextPersonal }));
@@ -456,31 +434,6 @@ export default function RiderApplicationPage() {
     });
   };
 
-  const handleClearanceUpload = (docId, fileData) => {
-    setIsDirty(true);
-    setFormData((prev) => ({
-      ...prev,
-      clearanceDocuments: {
-        ...prev.clearanceDocuments,
-        [docId]: fileData,
-      },
-    }));
-    setValidationErrors((prev) => ({
-      ...prev,
-      [docId]: null,
-      primaryClearance: null,
-    }));
-  };
-
-  const handleClearanceRemove = (docId) => {
-    setIsDirty(true);
-    setFormData((prev) => {
-      const nextDocs = { ...prev.clearanceDocuments };
-      delete nextDocs[docId];
-      return { ...prev, clearanceDocuments: nextDocs };
-    });
-  };
-
   const handleEmergencyChange = (nextEmergency) => {
     setIsDirty(true);
     setFormData((prev) => ({ ...prev, emergency: nextEmergency }));
@@ -489,16 +442,6 @@ export default function RiderApplicationPage() {
       contactName: null,
       phone: null,
       preferredCity: null,
-    }));
-  };
-
-  const handlePayoutChange = (nextPayout) => {
-    setIsDirty(true);
-    setFormData((prev) => ({ ...prev, payout: nextPayout }));
-    setValidationErrors((prev) => ({
-      ...prev,
-      accountHolder: null,
-      accountNumber: null,
     }));
   };
 

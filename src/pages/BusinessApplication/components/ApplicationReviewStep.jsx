@@ -1,15 +1,9 @@
 import UiIcon from '../../../components/common/AppIcons';
-import { useMemo, useEffect, useRef } from 'react';
+import { useMemo } from 'react';
 import Badge from '../../../components/common/Badge';
 import Button from '../../../components/common/Button';
 import { getDocumentClassification } from '../constants/documentRequirements';
 import { formatBranchAddressSummary } from '../utils/branchHelpers';
-
-const REVIEW_DECLARATION_FIELDS = [
-  'infoConfirmed',
-  'authorizationConfirmed',
-  'termsAgreed',
-];
 
 export default function ApplicationReviewStep({
   applicationData,
@@ -37,15 +31,6 @@ export default function ApplicationReviewStep({
       representative.position || 'Business Owner'
     );
   }, [businessInfo.ownershipStructure, representative.position]);
-
-  const agreeAllRef = useRef(null);
-
-  const handleCheckboxChange = (field, checked) => {
-    onDeclarationChange?.({
-      ...review,
-      [field]: checked,
-    });
-  };
 
   const isAllDeclarationsConfirmed = Boolean(review.termsAgreed);
   const isReadyToSubmit =

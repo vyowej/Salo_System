@@ -11,7 +11,6 @@ import { RiderAvatarImage } from '../components/RiderAvatarControl';
 import riderService from '../../../services/riderService';
 import { useAuth } from '../../../hooks/useAuth';
 import { canFetchAvailableDeliveries, isRiderOnline } from '../utils/availability';
-import { buildCodExposureSummary } from '../utils/codExposure';
 import './RiderDashboardPage.css';
 
 const DAILY_TRIP_GOAL = 10;
@@ -245,7 +244,6 @@ export default function RiderDashboardPage() {
   const completedToday = Number(stats.completed_today ?? 0);
   const goalPercent = Math.min(100, Math.round((completedToday / DAILY_TRIP_GOAL) * 100));
   const activeTab = RIDER_DECK_TABS[deckIndex];
-  const codSummary = buildCodExposureSummary(dashboard?.cod_exposure, { loading, error });
 
   return (
     <div className="rider-page-shell rider-dashboard-page">

@@ -1,14 +1,6 @@
-import { useEffect, useRef } from 'react';
 import Button from '../../../components/common/Button';
 import Badge from '../../../components/common/Badge';
 import { formatFormalAddress } from '../../../utils/addressFormatter';
-
-const declarationFields = [
-  'infoConfirmed',
-  'documentsGenuine',
-  'safetyPolicyAgreed',
-  'termsAgreed',
-];
 
 export default function RiderAgreementStep({
   applicationData,
@@ -19,7 +11,6 @@ export default function RiderAgreementStep({
   allRequiredValid = false,
   missingRequirements = [],
 }) {
-  const agreeAllRef = useRef(null);
   const {
     personal = {},
     identity = {},
@@ -32,10 +23,6 @@ export default function RiderAgreementStep({
     emailVerification = {},
     declarations = {},
   } = applicationData;
-
-  const handleCheckboxChange = (field, checked) => {
-    onDeclarationChange?.(field, checked);
-  };
 
   const isAllDeclared = Boolean(declarations.termsAgreed);
   const canSubmit = allRequiredValid && isAllDeclared;
