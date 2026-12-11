@@ -1,3 +1,4 @@
+import UiIcon from './AppIcons';
 import React from 'react';
 import Button from './Button';
 
@@ -63,7 +64,7 @@ export default class ErrorBoundary extends React.Component {
               fontSize: 28,
               margin: '0 auto var(--space-4, 16px)',
             }}>
-              ⚠
+              <UiIcon name="alert" size={28} />
             </div>
 
             <h1 style={{

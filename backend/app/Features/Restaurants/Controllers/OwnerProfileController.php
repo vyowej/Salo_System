@@ -186,6 +186,7 @@ class OwnerProfileController extends Controller
             'reservation_deposit_required' => ['sometimes', 'boolean'],
             'reservation_deposit_amount' => ['sometimes', 'numeric', 'min:0', 'max:100000', 'regex:/^\d+(\.\d{1,2})?$/'],
             'reservation_service_fee' => ['sometimes', 'numeric', 'min:0', 'max:100000', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'reservation_overtime_fee_per_hour' => ['sometimes', 'numeric', 'min:0', 'max:10000', 'regex:/^\d+(\.\d{1,2})?$/'],
         ]);
 
         return ApiResponse::success(

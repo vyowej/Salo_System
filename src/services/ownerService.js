@@ -157,6 +157,7 @@ export function normalizeOwnerSettingsProfile(profile) {
     ),
     reservationDepositAmount: Number(profile.reservation_deposit_amount ?? profile.reservationDepositAmount ?? 0),
     reservationServiceFee: Number(profile.reservation_service_fee ?? profile.reservationServiceFee ?? 0),
+    reservationOvertimeFeePerHour: Number(profile.reservation_overtime_fee_per_hour ?? profile.reservationOvertimeFeePerHour ?? 100),
     reservationNotes: profile.reservation_notes ?? profile.reservationNotes ?? '',
   };
 }
@@ -174,6 +175,7 @@ export function mapOwnerSettingsPayload(payload = {}) {
     reservationDepositRequired: 'reservation_deposit_required',
     reservationDepositAmount: 'reservation_deposit_amount',
     reservationServiceFee: 'reservation_service_fee',
+    reservationOvertimeFeePerHour: 'reservation_overtime_fee_per_hour',
     reservationNotes: 'reservation_notes',
   };
 
@@ -217,6 +219,13 @@ export function normalizeOwnerReservation(raw) {
     restaurantId: Number(raw.restaurant_id ?? raw.restaurantId ?? 0),
     restaurantName: raw.restaurant_name ?? raw.restaurantName ?? '',
     customerId: Number(raw.customer_id ?? raw.customerId ?? 0),
+    customerIsFlagged: Boolean(raw.customer_is_flagged ?? raw.customerIsFlagged ?? false),
+    customerNoShowCount: Number(raw.customer_no_show_count ?? raw.customerNoShowCount ?? 0),
+    attendanceStatus: String(raw.attendance_status ?? raw.attendanceStatus ?? 'unconfirmed').toLowerCase(),
+    overtimeMinutes: Number(raw.overtime_minutes ?? raw.overtimeMinutes ?? 0),
+    overtimeFee: Number(raw.overtime_fee ?? raw.overtimeFee ?? 0),
+    overtimeFeePerHourSnapshot: Number(raw.overtime_fee_per_hour_snapshot ?? raw.overtimeFeePerHourSnapshot ?? 100),
+    hasUnpaidPreorderDefault: Boolean(raw.has_unpaid_preorder_default ?? raw.hasUnpaidPreorderDefault ?? false),
     guestName: raw.contact_name ?? raw.contactName ?? raw.customer?.contact_name ?? 'Guest',
     contactName: raw.contact_name ?? raw.contactName ?? raw.customer?.contact_name ?? 'Guest',
     guestPhone: raw.contact_phone ?? raw.contactPhone ?? raw.customer?.contact_phone ?? null,

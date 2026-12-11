@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useEffect, useState } from 'react';
 import {
   ConfirmModal,
@@ -448,7 +449,7 @@ export default function ApplicationReviewModal({
                         rel="noopener noreferrer"
                         className="admin-text-button"
                       >
-                        Open uploaded document in new tab ↗
+                        Open uploaded document in new tab <UiIcon name="external-link" size={13} />
                       </a>
                     </div>
                   </div>

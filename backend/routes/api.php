@@ -252,6 +252,7 @@ Route::prefix('customer')->middleware('auth')->group(function (): void {
     Route::get('/reservations', [CustomerReservationController::class, 'index']);
     Route::get('/reservations/{id}', [CustomerReservationController::class, 'show'])->whereNumber('id');
     Route::post('/reservations/{id}/cancel', [CustomerReservationController::class, 'cancel'])->whereNumber('id')->middleware('throttle:30,1');
+    Route::post('/reservations/{id}/confirm-attendance', [CustomerReservationController::class, 'confirmAttendance'])->whereNumber('id')->middleware('throttle:30,1');
     Route::post('/reservations/{id}/deposit/initiate', [CustomerReservationController::class, 'initiateDeposit'])->whereNumber('id')->middleware('throttle:20,1');
     Route::get('/reservations/{id}/checkout', [CustomerReservationController::class, 'checkoutSummary'])->whereNumber('id');
     Route::post('/reservations/{id}/checkout/initiate', [CustomerReservationController::class, 'initiateCheckout'])->whereNumber('id')->middleware('throttle:20,1');

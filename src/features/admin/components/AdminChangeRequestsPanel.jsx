@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useCallback, useEffect, useState } from 'react';
 import adminApiService from '../../../services/adminApiService';
 import Button from '../../../components/common/Button';
@@ -173,7 +174,7 @@ export default function AdminChangeRequestsPanel({ canApprove = true }) {
                           className="salo-partner-status-link"
                           style={{ fontSize: 'var(--font-size-xs)' }}
                         >
-                          📄 {doc.original_name}
+                          <UiIcon name="file-text" size={14} /> {doc.original_name}
                         </a>
                       ))}
                     </div>

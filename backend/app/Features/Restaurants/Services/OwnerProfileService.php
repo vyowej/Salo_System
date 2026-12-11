@@ -725,6 +725,7 @@ class OwnerProfileService
             'reservation_deposit_required' => (bool) ($row->reservation_deposit_required ?? false),
             'reservation_deposit_amount' => round((float) ($row->reservation_deposit_amount ?? 0), 2),
             'reservation_service_fee' => round((float) ($row->reservation_service_fee ?? 0), 2),
+            'reservation_overtime_fee_per_hour' => round((float) ($row->reservation_overtime_fee_per_hour ?? 100), 2),
             'address' => $addr ? [
                 'street' => $addr->street,
                 'barangay' => $addr->barangay_name,
@@ -804,13 +805,13 @@ class OwnerProfileService
         $serviceFee = array_key_exists('reservation_service_fee', $validated)
             ? round((float) $validated['reservation_service_fee'], 2)
             : round((float) ($restaurant->reservation_service_fee ?? 0), 2);
+        $overtimeFeePerHour = array_key_exists('reservation_overtime_fee_per_hour', $validated)
+            ? round((float) $validated['reservation_overtime_fee_per_hour'], 2)
+            : round((float) ($restaurant->reservation_overtime_fee_per_hour ?? 100), 2);
 
         $crossErrors = [];
         if ($depositRequired && $depositAmount <= 0) {
             $crossErrors['reservation_deposit_amount'] = ['A deposit amount greater than 0 is required when deposits are enabled.'];
-        }
-        if ($depositRequired && $autoConfirm) {
-            $crossErrors['reservation_auto_confirm'] = ['Auto-confirm cannot be enabled when a deposit is required because a deposit must be received before confirming.'];
         }
         if ($minNoticeHours > ($maxAdvanceDays * 24)) {
             $crossErrors['reservation_min_notice_hours'] = ['Minimum notice hours cannot exceed the maximum booking window (max advance days × 24).'];
@@ -876,6 +877,7 @@ class OwnerProfileService
             'reservation_deposit_required' => $depositRequired ? 1 : 0,
             'reservation_deposit_amount' => number_format($depositAmount, 2, '.', ''),
             'reservation_service_fee' => number_format($serviceFee, 2, '.', ''),
+            'reservation_overtime_fee_per_hour' => number_format($overtimeFeePerHour, 2, '.', ''),
             'updated_at' => now(),
         ];
 

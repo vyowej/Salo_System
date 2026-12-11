@@ -171,10 +171,10 @@ return [
     ],
 
     'payments' => [
-        'driver' => strtolower(trim((string) env('SALO_PAYMENT_DRIVER', 'sandbox'))),
-        'sandbox_enabled' => filter_var(env('SALO_SANDBOX_PAYMENTS_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
-        'sandbox_allowed_environments' => ['local', 'testing'],
-        'supported_drivers' => ['sandbox', 'xendit'],
+        'driver' => 'sandbox',
+        'sandbox_enabled' => true,
+        'sandbox_allowed_environments' => ['local', 'testing', 'production'],
+        'supported_drivers' => ['sandbox'],
         'expiry_seconds' => max(300, (int) env('SALO_PAYMENT_EXPIRY_SECONDS', 3600)),
     ],
 
@@ -185,6 +185,11 @@ return [
         ],
         'slot_interval_minutes' => max(15, (int) env('SALO_RESERVATION_SLOT_INTERVAL_MINUTES', 30)),
         'no_show_grace_minutes' => max(0, (int) env('SALO_RESERVATION_NO_SHOW_GRACE_MINUTES', 60)),
+        'auto_confirm_cutoff_minutes' => max(15, (int) env('SALO_RESERVATION_AUTO_CONFIRM_CUTOFF_MINUTES', 60)),
+        'arrival_early_minutes' => max(5, (int) env('SALO_RESERVATION_ARRIVAL_EARLY_MINUTES', 15)),
+        'min_stay_minutes' => 60,
+        'max_stay_minutes' => 180,
+        'default_overtime_fee_per_hour' => (string) env('SALO_RESERVATION_OVERTIME_FEE_PER_HOUR', '100.00'),
         'seating_early_minutes' => max(0, (int) env('SALO_RESERVATION_SEATING_EARLY_MINUTES', 60)),
         'overdue_seated_minutes' => max(0, (int) env('SALO_RESERVATION_OVERDUE_SEATED_MINUTES', 60)),
         'pending_expiring_warning_minutes' => max(5, (int) env('SALO_RESERVATION_PENDING_EXPIRING_WARNING_MINUTES', 30)),

@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useRef } from 'react';
 import { Input, Select, Textarea, FormGroup, Label, ErrorMessage } from '../../../components/forms';
 import Button from '../../../components/common/Button';
@@ -277,7 +278,7 @@ export default function RestaurantConfigurationStep({
                   </div>
                 ) : (
                   <div className="branding-empty-box" onClick={() => logoInputRef.current?.click()}>
-                    <span className="branding-empty-icon" aria-hidden="true">🖼️</span>
+                    <span className="branding-empty-icon" aria-hidden="true"><UiIcon name="image" size={24} /></span>
                     <span className="branding-empty-text">Upload Logo (Square 1:1)</span>
                   </div>
                 )}
@@ -321,7 +322,7 @@ export default function RestaurantConfigurationStep({
                   </div>
                 ) : (
                   <div className="branding-empty-cover" onClick={() => coverInputRef.current?.click()}>
-                    <span className="branding-empty-icon" aria-hidden="true">📸</span>
+                    <span className="branding-empty-icon" aria-hidden="true"><UiIcon name="camera" size={24} /></span>
                     <span className="branding-empty-text">Upload Landscape Banner (16:9 ratio, min 1200x675)</span>
                   </div>
                 )}
@@ -445,7 +446,7 @@ export default function RestaurantConfigurationStep({
                 onChange={() => handleServiceToggle('delivery')}
               />
               <div className="service-card-body">
-                <span className="service-icon" aria-hidden="true">🛵</span>
+                <span className="service-icon" aria-hidden="true"><UiIcon name="bike" size={20} /></span>
                 <span className="service-title">Delivery</span>
                 <span className="service-desc">Delivered to customers via SALO rider network.</span>
               </div>
@@ -458,7 +459,7 @@ export default function RestaurantConfigurationStep({
                 onChange={() => handleServiceToggle('pickup')}
               />
               <div className="service-card-body">
-                <span className="service-icon" aria-hidden="true">🛍️</span>
+                <span className="service-icon" aria-hidden="true"><UiIcon name="shopping-bag" size={20} /></span>
                 <span className="service-title">Pickup / Takeout</span>
                 <span className="service-desc">Guests order ahead and pick up directly at your counter.</span>
               </div>
@@ -471,7 +472,7 @@ export default function RestaurantConfigurationStep({
                 onChange={() => handleServiceToggle('dineIn')}
               />
               <div className="service-card-body">
-                <span className="service-icon" aria-hidden="true">🍽️</span>
+                <span className="service-icon" aria-hidden="true"><UiIcon name="utensils" size={20} /></span>
                 <span className="service-title">Dine-in</span>
                 <span className="service-desc">Serve seated guests directly at your restaurant venue.</span>
               </div>
@@ -484,7 +485,7 @@ export default function RestaurantConfigurationStep({
                 onChange={() => handleServiceToggle('tableReservations')}
               />
               <div className="service-card-body">
-                <span className="service-icon" aria-hidden="true">📅</span>
+                <span className="service-icon" aria-hidden="true"><UiIcon name="calendar" size={20} /></span>
                 <span className="service-title">Table Reservations</span>
                 <span className="service-desc">Advance table bookings with guest headcount & policies.</span>
               </div>
@@ -571,7 +572,7 @@ export default function RestaurantConfigurationStep({
                     {item.photoUrl ? (
                       <img src={item.photoUrl} alt={item.name} className="menu-item-thumb" />
                     ) : (
-                      <div className="menu-item-thumb-placeholder">🍲</div>
+                      <div className="menu-item-thumb-placeholder"><UiIcon name="soup" size={20} /></div>
                     )}
                   </div>
                   <div className="menu-item-info">
@@ -608,7 +609,7 @@ export default function RestaurantConfigurationStep({
             </div>
           ) : (
             <div className="menu-empty-state">
-              <span className="menu-empty-icon" aria-hidden="true">📋</span>
+              <span className="menu-empty-icon" aria-hidden="true"><UiIcon name="clipboard" size={24} /></span>
               <p className="menu-empty-title">No menu items added yet</p>
               <p className="menu-empty-desc">
                 Adding dishes is optional during application. You can add your full menu catalog with variations after approval.

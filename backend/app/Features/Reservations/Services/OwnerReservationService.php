@@ -949,6 +949,7 @@ class OwnerReservationService
         ?int $restaurantId,
         Request $request,
         ?CarbonInterface $now = null,
+        bool $waiveOvertime = false,
     ): array {
         $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForReservations(
             $user,
@@ -961,20 +962,46 @@ class OwnerReservationService
             reservationId: $reservationId,
             action: 'complete',
             toStatus: ReservationStatus::COMPLETED,
-            extraFields: static fn (object $row, CarbonImmutable $manilaNow): array => [
-                'completed_at' => $manilaNow->format('Y-m-d H:i:s'),
-            ],
+            extraFields: static function (object $row, CarbonImmutable $manilaNow) use ($waiveOvertime): array {
+                $endCarbon = CarbonImmutable::parse((string) $row->reservation_end, self::TIMEZONE);
+                $overtimeMinutes = $manilaNow->greaterThan($endCarbon)
+                    ? (int) $endCarbon->diffInMinutes($manilaNow)
+                    : 0;
+                $overtimeFee = '0.00';
+
+                if ($overtimeMinutes > 0 && ! $waiveOvertime) {
+                    $rate = (float) ($row->overtime_fee_per_hour_snapshot ?? 100.00);
+                    $overtimeHours = (int) ceil($overtimeMinutes / 60);
+                    $overtimeFee = number_format($overtimeHours * $rate, 2, '.', '');
+                }
+
+                return [
+                    'completed_at' => $manilaNow->format('Y-m-d H:i:s'),
+                    'overtime_minutes' => $overtimeMinutes,
+                    'overtime_fee' => $overtimeFee,
+                ];
+            },
             note: $note ?? 'Reservation completed.',
             actor: $user,
             request: $request,
             checks: static function (): void {},
-            notificationFactory: static function (object $row, object $rest): array {
+            notificationFactory: static function (object $row, object $rest, CarbonImmutable $start, CarbonImmutable $manilaNow) use ($waiveOvertime): array {
                 $ref = $row->reservation_reference ?: ('#' . $row->reservation_id);
+                $endCarbon = CarbonImmutable::parse((string) $row->reservation_end, self::TIMEZONE);
+                $overtimeMinutes = $manilaNow->greaterThan($endCarbon)
+                    ? (int) $endCarbon->diffInMinutes($manilaNow)
+                    : 0;
+                $overtimeSuffix = '';
+                if ($overtimeMinutes > 0 && ! $waiveOvertime) {
+                    $rate = (float) ($row->overtime_fee_per_hour_snapshot ?? 100.00);
+                    $fee = number_format(((int) ceil($overtimeMinutes / 60)) * $rate, 2);
+                    $overtimeSuffix = " An overtime charge of PHP {$fee} ({$overtimeMinutes} mins over reserved stay) was recorded.";
+                }
 
                 return [
                     'type' => 'reservation_completed',
                     'title' => "Thanks for Dining With Us ({$ref})",
-                    'body' => "Your dining reservation at {$rest->restaurant_name} is marked completed. We hope to see you again soon!",
+                    'body' => "Your dining reservation at {$rest->restaurant_name} is marked completed.{$overtimeSuffix} We hope to see you again soon!",
                 ];
             },
             now: $now,
@@ -1023,12 +1050,20 @@ class OwnerReservationService
             reservationId: $reservationId,
             action: 'no_show',
             toStatus: ReservationStatus::NO_SHOW,
-            extraFields: static fn (object $row, CarbonImmutable $manilaNow, User $actor): array => [
-                // DB constraint chk_reservations_no_show requires BOTH columns in the same UPDATE
-                'no_show_marked_at' => $manilaNow->format('Y-m-d H:i:s'),
-                'no_show_marked_by' => (int) $actor->user_id,
-            ],
-            note: $note ?? 'Guest marked as no-show after grace period.',
+            extraFields: static function (object $row, CarbonImmutable $manilaNow, User $actor) use ($reservationId): array {
+                $hasPreOrder = DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereNotIn('order_status', ['cancelled', 'rejected'])
+                    ->exists();
+
+                return [
+                    // DB constraint chk_reservations_no_show requires BOTH columns in the same UPDATE
+                    'no_show_marked_at' => $manilaNow->format('Y-m-d H:i:s'),
+                    'no_show_marked_by' => (int) $actor->user_id,
+                    'has_unpaid_preorder_default' => $hasPreOrder ? 1 : 0,
+                ];
+            },
+            note: $note ?? 'Guest marked as no-show after 1-hour grace period. Account flagged.',
             actor: $user,
             request: $request,
             checks: static function (object $row, CarbonImmutable $manilaNow) use ($graceMinutes): void {
@@ -1043,17 +1078,61 @@ class OwnerReservationService
                     );
                 }
             },
-            notificationFactory: static function (object $row, object $rest, CarbonImmutable $start): array {
+            notificationFactory: static function (object $row, object $rest, CarbonImmutable $start) use ($reservationId): array {
                 $ref = $row->reservation_reference ?: ('#' . $row->reservation_id);
+                $hasPreOrder = DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereNotIn('order_status', ['cancelled', 'rejected'])
+                    ->exists();
+
+                $legalSuffix = $hasPreOrder
+                    ? ' Because you had a pay-at-restaurant pre-order, your account has been flagged and legal/recovery measures may be taken between the restaurant and customer for unpaid prepared food.'
+                    : ' Your account has been flagged for no-show.';
 
                 return [
                     'type' => 'reservation_no_show',
-                    'title' => "Reservation Marked No-Show ({$ref})",
-                    'body' => "Your reservation at {$rest->restaurant_name} for {$start->format('M j, Y \a\t g:i A')} was marked as a no-show after the grace period.",
+                    'title' => "Reservation Marked No-Show & Account Flagged ({$ref})",
+                    'body' => "Your reservation at {$rest->restaurant_name} for {$start->format('M j, Y \a\t g:i A')} was marked as a no-show after the 1-hour grace period.{$legalSuffix}",
                 ];
             },
             now: $now,
-            afterUpdate: function (object $row, User $actor) use ($reservationId): void {
+            afterUpdate: function (object $row, User $actor, Request $req) use ($reservationId, $restaurant): void {
+                $nowStr = now('Asia/Manila')->format('Y-m-d H:i:s');
+                $ref = $row->reservation_reference ?: ('#' . $reservationId);
+
+                $hasPreOrder = DB::table('orders')
+                    ->where('reservation_id', $reservationId)
+                    ->whereNotIn('order_status', ['cancelled', 'rejected'])
+                    ->exists();
+
+                // Flag the customer's account on no-show
+                DB::table('users')
+                    ->where('user_id', (int) $row->customer_id)
+                    ->update([
+                        'is_reservation_flagged' => 1,
+                        'no_show_flag_count' => DB::raw('no_show_flag_count + 1'),
+                        'reservation_flagged_at' => $nowStr,
+                        'reservation_flag_reason' => mb_substr("No-show for reservation {$ref} at {$restaurant->restaurant_name}" . ($hasPreOrder ? ' (unpaid pre-order default)' : ''), 0, 255),
+                        'updated_at' => $nowStr,
+                    ]);
+
+                $this->auditLogService->record(
+                    actorUserId: (int) $actor->user_id,
+                    action: $hasPreOrder ? 'reservation_no_show_account_flagged_preorder_legal' : 'reservation_no_show_account_flagged',
+                    entityType: 'users',
+                    entityId: (int) $row->customer_id,
+                    oldValues: null,
+                    newValues: [
+                        'reservation_id' => $reservationId,
+                        'is_reservation_flagged' => true,
+                        'has_unpaid_preorder_default' => $hasPreOrder,
+                    ],
+                    reason: $hasPreOrder
+                        ? 'No-show with unpaid pre-order: account flagged and legal/recovery notice issued.'
+                        : 'No-show after 1-hour grace period: account flagged.',
+                    request: $req,
+                );
+
                 $this->preOrderService->syncPreOrderOnReservationTerminalState($reservationId, 'restaurant', 'Reservation marked as no-show.', (int) $actor->user_id);
 
                 if (! empty($row->checkout_id)) {
@@ -1524,7 +1603,7 @@ class OwnerReservationService
             $resolvedNote = is_callable($note) ? $note($row) : $note;
             $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
             $notificationSpec = $notificationFactory !== null
-                ? $notificationFactory($row, $restaurant, $startCarbon)
+                ? $notificationFactory($row, $restaurant, $startCarbon, $manilaNow)
                 : null;
 
             $this->recordSideEffects(
@@ -2075,6 +2154,9 @@ class OwnerReservationService
                 'u.last_name as customer_last_name',
                 'u.email as customer_email',
                 'u.phone_number as customer_phone',
+                'u.is_reservation_flagged as customer_is_flagged',
+                'u.no_show_flag_count as customer_no_show_count',
+                'u.reservation_flagged_at as customer_flagged_at',
                 'rt.table_name',
                 'rt.dining_area',
                 'rt.description as table_description',

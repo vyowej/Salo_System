@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -1401,7 +1402,7 @@ export default function OrderDetailPage() {
             <div className="customer-track-actions">
               <div className="customer-track-actions__row">
                 <Button variant="primary" size="sm" onClick={handleShareTracking}>
-                  {shareCopied ? '✓ Tracking Link Copied' : '🔗 Share Live Tracking'}
+                  {shareCopied ? '✓ Tracking Link Copied' : <><UiIcon name="link" size={14} /> Share Live Tracking</>}
                 </Button>
                 <Button variant="secondary" size="sm" onClick={handleReorder}>
                   Reorder Items

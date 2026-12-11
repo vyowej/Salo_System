@@ -174,7 +174,7 @@ export default function PersonalInformationStep({
               required
               helper={
                 age !== null && age < 18
-                  ? '⚠️ You are currently under 18 years old and ineligible to apply as a rider.'
+                  ? 'You are currently under 18 years old and ineligible to apply as a rider.'
                   : age !== null
                   ? `Applicant age: ${age} years old.`
                   : 'Must be 18 years old or older.'

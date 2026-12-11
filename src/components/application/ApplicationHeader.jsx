@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import BrandMark from '../common/BrandMark';
 import Button from '../common/Button';
 import './ApplicationHeader.css';
@@ -121,7 +122,7 @@ export default function ApplicationHeader({
 
       {saveError && (
         <div className="salo-app-header-error-banner" role="alert">
-          <span>⚠️ {saveError}</span>
+          <span><UiIcon name="alert" size={14} /> {saveError}</span>
         </div>
       )}
     </header>

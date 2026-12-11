@@ -1,3 +1,4 @@
+import UiIcon from '../components/common/AppIcons';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -320,7 +321,7 @@ export default function CustomerLayout({ children }) {
                   handleSearchSubmit(item);
                 }}
               >
-                <span aria-hidden="true">↩</span>
+                <span aria-hidden="true"><UiIcon name="arrow-return" size={14} /></span>
                 <span>{item}</span>
               </button>
             ))}

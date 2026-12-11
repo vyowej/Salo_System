@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useMemo, useEffect } from 'react';
 import Modal from '../../../components/common/Modal';
 import Button from '../../../components/common/Button';
@@ -187,7 +188,7 @@ export default function ItemModal({
           }}>
             {menuItem.photo ? (
               <RestaurantImage image={menuItem.photo} alt={menuItem.photo.alt || menuItem.name} style={{ position: 'absolute', inset: 0, borderRadius: 'var(--radius-lg)' }} />
-            ) : (menuItem.image || '🍲')}
+            ) : (menuItem.image || <UiIcon name="soup" size={28} />)}
           </div>
 
           <div>

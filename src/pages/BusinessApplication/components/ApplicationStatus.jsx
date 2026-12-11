@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
@@ -149,7 +150,7 @@ export default function ApplicationStatus({
       {currentStatus === 'Additional Documents Required' && (
         <div className="status-correction-card" role="alert" style={{ borderColor: 'var(--salo-warning, #f59e0b)' }}>
           <div className="correction-icon-wrap" aria-hidden="true" style={{ background: '#fef3c7', color: '#b45309' }}>
-            📋
+            <UiIcon name="clipboard" size={24} />
           </div>
           <div className="correction-body">
             <h3 className="correction-title">Action Required: Additional Supporting Documents Requested</h3>
@@ -196,7 +197,7 @@ export default function ApplicationStatus({
               {uploadedFile ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'var(--surface-secondary, #f8f9fa)', borderRadius: '8px', border: '1px solid var(--border-secondary, #e5e7eb)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '20px' }} aria-hidden="true">📄</span>
+                    <span style={{ display: 'inline-flex' }} aria-hidden="true"><UiIcon name="file-text" size={20} /></span>
                     <div>
                       <strong style={{ fontSize: '13px', display: 'block' }}>{uploadedFile.name}</strong>
                       <small style={{ color: 'var(--text-muted)' }}>{(uploadedFile.size / 1024).toFixed(1)} KB • Ready to submit</small>
@@ -277,7 +278,7 @@ export default function ApplicationStatus({
       {/* 2. Needs Correction State */}
       {currentStatus === 'Needs Correction' && (
         <div className="status-correction-card" role="alert">
-          <div className="correction-icon-wrap" aria-hidden="true">⚠️</div>
+          <div className="correction-icon-wrap" aria-hidden="true"><UiIcon name="alert" size={24} /></div>
           <div className="correction-body">
             <h3 className="correction-title">Action Required: Correction Requested by Compliance</h3>
             {applicationData?.reviewerNote && (
@@ -312,7 +313,7 @@ export default function ApplicationStatus({
       {currentStatus === 'Approved' && (
         <div className="status-approved-card">
           <div className="approved-banner">
-            <div className="approved-icon" aria-hidden="true">🎉</div>
+            <div className="approved-icon" aria-hidden="true"><UiIcon name="party" size={28} /></div>
             <div className="approved-copy">
               <h3 className="approved-title">Congratulations! Your Application is Approved!</h3>
               {applicationData?.reviewerNote && (

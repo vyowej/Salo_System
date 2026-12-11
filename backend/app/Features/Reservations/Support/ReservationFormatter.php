@@ -34,11 +34,7 @@ class ReservationFormatter
 
         $status = (string) ($data->reservation_status ?? ReservationStatus::PENDING);
 
-        $cutoff = $cancellationCutoffMinutes;
-        if ($cutoff === null && isset($data->reservation_cancellation_cutoff_minutes)) {
-            $cutoff = max(0, (int) $data->reservation_cancellation_cutoff_minutes);
-        }
-        $cutoff = $cutoff ?? 0;
+        $cutoff = (int) config('salo.reservations.auto_confirm_cutoff_minutes', 60);
 
         $isUpcoming = ReservationStatus::isBlocking($status)
             && $endCarbon !== null
@@ -168,11 +164,27 @@ class ReservationFormatter
                         ->diffInMinutes(CarbonImmutable::parse((string) $data->reservation_end, 'Asia/Manila')))
                     : 90),
             'turnover_buffer_minutes' => isset($data->turnover_buffer_minutes) ? (int) $data->turnover_buffer_minutes : 0,
-            'no_show_grace_minutes' => max(0, (int) config('salo.reservations.no_show_grace_minutes', 15)),
+            'overtime_minutes' => (int) ($data->overtime_minutes ?? 0),
+            'overtime_fee' => number_format((float) ($data->overtime_fee ?? 0), 2, '.', ''),
+            'overtime_fee_per_hour_snapshot' => number_format((float) ($data->overtime_fee_per_hour_snapshot ?? 100), 2, '.', ''),
+            'confirmation_prompt_sent_at' => OrderTimestampFormatter::toManilaIso($data->confirmation_prompt_sent_at ?? null),
+            'attendance_status' => (string) ($data->attendance_status ?? 'unconfirmed'),
+            'attendance_confirmed_at' => OrderTimestampFormatter::toManilaIso($data->attendance_confirmed_at ?? null),
+            'arrival_reminder_sent_at' => OrderTimestampFormatter::toManilaIso($data->arrival_reminder_sent_at ?? null),
+            'has_unpaid_preorder_default' => (bool) ($data->has_unpaid_preorder_default ?? false),
+            'pre_order_payment_mode' => 'pay_at_restaurant',
+            'can_confirm_attendance' => $status === ReservationStatus::CONFIRMED
+                && ((string) ($data->attendance_status ?? 'unconfirmed')) === 'unconfirmed'
+                && $startCarbon !== null
+                && $referenceNow->greaterThanOrEqualTo($startCarbon->subMinutes(max(15, (int) config('salo.reservations.reminder_lead_minutes', 120))))
+                && $referenceNow->lessThan($startCarbon->subMinutes($cutoff)),
+            'customer_is_flagged' => (bool) ($data->customer_is_flagged ?? false),
+            'customer_no_show_count' => (int) ($data->customer_no_show_count ?? 0),
+            'no_show_grace_minutes' => max(0, (int) config('salo.reservations.no_show_grace_minutes', 60)),
             'grace_expires_at' => isset($data->reservation_start)
                 ? OrderTimestampFormatter::toManilaIso(
                     CarbonImmutable::parse((string) $data->reservation_start, 'Asia/Manila')
-                        ->addMinutes(max(0, (int) config('salo.reservations.no_show_grace_minutes', 15)))
+                        ->addMinutes(max(0, (int) config('salo.reservations.no_show_grace_minutes', 60)))
                 )
                 : null,
             'pricing_snapshot' => isset($data->pricing_snapshot) && is_string($data->pricing_snapshot)

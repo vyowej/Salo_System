@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import OwnerLayout from '../../../layouts/OwnerLayout';
 import { ownerService } from '../../../services/ownerService';
@@ -900,7 +901,7 @@ export default function OwnerReservationsPage() {
                 setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending');
               }}
             >
-              <div className="owner-stat-box__icon-wrap icon-badge--orange">⏳</div>
+              <div className="owner-stat-box__icon-wrap icon-badge--orange"><UiIcon name="hourglass" size={18} /></div>
               <div className="owner-stat-box__content">
                 <span className="owner-stat-box__label">Pending</span>
                 <p className="owner-stat-box__count">{summary.pending}</p>
@@ -1348,11 +1349,43 @@ export default function OwnerReservationsPage() {
                                       {res.durationMinutes ? ` · ${res.durationMinutes} min` : ''}
                                       {Number(res.turnoverBufferMinutes || 0) > 0 ? ` (+${res.turnoverBufferMinutes}m turnover)` : ''}
                                     </span>
+                                    {(res.attendanceStatus === 'confirmed' || res.attendanceStatus === 'auto_confirmed') && (
+                                      <>
+                                        <span>·</span>
+                                        <Badge variant="success" size="xs">
+                                          {res.attendanceStatus === 'auto_confirmed' ? 'Auto-Confirmed (1hr)' : 'Guest Confirmed'}
+                                        </Badge>
+                                      </>
+                                    )}
+                                    {res.customerIsFlagged && (
+                                      <>
+                                        <span>·</span>
+                                        <Badge variant="error" size="xs">
+                                          Flagged Guest ({res.customerNoShowCount} no-show)
+                                        </Badge>
+                                      </>
+                                    )}
+                                    {res.overtimeFee > 0 && (
+                                      <>
+                                        <span>·</span>
+                                        <Badge variant="warning" size="xs">
+                                          Overtime: ₱{Number(res.overtimeFee).toFixed(2)}
+                                        </Badge>
+                                      </>
+                                    )}
+                                    {res.hasUnpaidPreorderDefault && (
+                                      <>
+                                        <span>·</span>
+                                        <Badge variant="error" size="xs">
+                                          Unpaid Pre-Order Default (Legal Notice)
+                                        </Badge>
+                                      </>
+                                    )}
                                     {res.preOrder && (
                                       <>
                                         <span>·</span>
                                         <Badge variant={res.preOrder.orderStatus === 'ready' || res.preOrder.orderStatus === 'completed' ? 'success' : res.preOrder.orderStatus === 'cancelled' || res.preOrder.orderStatus === 'rejected' ? 'default' : 'info'}>
-                                          Pre-Order: {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · {res.preOrder.statusLabel}
+                                          Pre-Order (Pay at Restaurant): {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · {res.preOrder.statusLabel}
                                         </Badge>
                                       </>
                                     )}

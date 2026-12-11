@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -361,7 +362,7 @@ export default function LocationPicker({
         <div>{formattedSummary || 'Enter your Philippine address details above.'}</div>
         {serviceAreaStatus && (
           <div className={`salo-loc-status-banner ${serviceAreaStatus.supported ? 'is-success' : 'is-warning'}`}>
-            {serviceAreaStatus.supported ? '✓ ' : '⚠ '}
+            {serviceAreaStatus.supported ? '✓ ' : <><UiIcon name="alert" size={14} /> </>}
             {serviceAreaStatus.reason}
           </div>
         )}

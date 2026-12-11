@@ -110,7 +110,9 @@ class CustomerReservationService
         $settings = $this->availabilityService->getBookingSettings($restaurantId, $restaurantRow);
         $manilaStart = CarbonImmutable::parse((string) $validated['start'], self::TIMEZONE)->setTimezone(self::TIMEZONE);
         $partySize = (int) $validated['party_size'];
-        $durationMinutes = 120;
+        $durationMinutes = isset($validated['duration_minutes']) && in_array((int) $validated['duration_minutes'], [60, 120, 180], true)
+            ? (int) $validated['duration_minutes']
+            : 120;
         $turnoverBufferMinutes = 15;
         $manilaEnd = $manilaStart->addMinutes($durationMinutes);
 
@@ -325,16 +327,18 @@ class CustomerReservationService
 
                 $preorderCents = $preparedPreOrder !== null ? (int) $preparedPreOrder['total_cents'] : 0;
                 $preorderAmount = Money::fromCents($preorderCents);
-                $checkoutTotalCents = $bookingFeeCents + $depositCents + $preorderCents;
+                // Pre-ordered food is paid at the restaurant, not during online reservation checkout
+                $checkoutTotalCents = $bookingFeeCents + $depositCents;
                 $checkoutTotalAmount = Money::fromCents($checkoutTotalCents);
+                $overtimeFeePerHour = number_format((float) ($settings['reservation_overtime_fee_per_hour'] ?? 100), 2, '.', '');
 
                 $holdMinutes = (int) $platformPricing['payment_hold_minutes'];
                 $requiresImmediateCheckout = false;
 
-                $autoConfirm = (bool) $settings['reservation_auto_confirm'];
-                $initialStatus = $autoConfirm ? ReservationStatus::CONFIRMED : ReservationStatus::PENDING;
+                $autoConfirm = true;
+                $initialStatus = ReservationStatus::CONFIRMED;
                 $nowStr = $manilaNow->format('Y-m-d H:i:s');
-                $confirmedAt = $autoConfirm ? $nowStr : null;
+                $confirmedAt = $nowStr;
                 $holdExpiresAt = null;
 
                 $checkoutId = null;
@@ -354,10 +358,12 @@ class CustomerReservationService
                     'booking_fee_amount' => $bookingFeeAmount,
                     'deposit_amount' => $depositAmount,
                     'preorder_amount' => $preorderAmount,
+                    'pre_order_payment_mode' => 'pay_at_restaurant',
+                    'overtime_fee_per_hour' => $overtimeFeePerHour,
                     'checkout_total_amount' => $checkoutTotalAmount,
                     'hold_minutes' => $requiresImmediateCheckout ? $holdMinutes : null,
                     'snapshot_at' => $nowStr,
-                    'version' => 1,
+                    'version' => 2,
                 ];
 
                 $defaultContactName = trim(sprintf(
@@ -397,7 +403,11 @@ class CustomerReservationService
                     'reservation_start' => $manilaStart->format('Y-m-d H:i:s'),
                     'reservation_end' => $manilaEnd->format('Y-m-d H:i:s'),
                     'duration_minutes' => $durationMinutes,
+                    'overtime_minutes' => 0,
+                    'overtime_fee' => '0.00',
+                    'overtime_fee_per_hour_snapshot' => $overtimeFeePerHour,
                     'turnover_buffer_minutes' => $turnoverBufferMinutes,
+                    'attendance_status' => 'unconfirmed',
                     'number_of_guests' => $partySize,
                     'reservation_status' => $initialStatus,
                     'deposit_amount' => $depositAmount,
@@ -577,9 +587,10 @@ class CustomerReservationService
     {
         $customerId = (int) $user->user_id;
         $manilaNow = $this->toManilaImmutable($now);
-        $nowStr = $manilaNow->format('Y-m-d H:i:s');
 
-        $summary = $this->computeCustomerSummary($customerId, $nowStr);
+        app(ReservationReminderService::class)->syncForCustomer($customerId, $manilaNow);
+
+        $summary = $this->computeCustomerSummary($customerId, $nowStr = $manilaNow->format('Y-m-d H:i:s'));
 
         $query = $this->baseCustomerReservationQuery($customerId);
 
@@ -686,6 +697,8 @@ class CustomerReservationService
             reservationId: $reservationId,
         );
 
+        app(ReservationReminderService::class)->syncSingle($reservationId, $manilaNow);
+
         $row = $this->baseCustomerReservationQuery($customerId)
             ->where('res.reservation_id', $reservationId)
             ->first();
@@ -726,6 +739,8 @@ class CustomerReservationService
             now: $manilaNow,
             reservationId: $reservationId,
         );
+
+        app(ReservationReminderService::class)->syncSingle($reservationId, $manilaNow);
 
         DB::transaction(function () use (
             $customerId,
@@ -782,9 +797,7 @@ class CustomerReservationService
             $restaurantId = (int) $row->restaurant_id;
             $cutoffMinutes = max(
                 0,
-                (int) (DB::table('restaurants')
-                    ->where('restaurant_id', $restaurantId)
-                    ->value('reservation_cancellation_cutoff_minutes') ?? 120)
+                (int) config('salo.reservations.auto_confirm_cutoff_minutes', 60)
             );
 
             $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
@@ -818,6 +831,7 @@ class CustomerReservationService
                 ->where('reservation_id', $reservationId)
                 ->update([
                     'reservation_status' => ReservationStatus::CANCELLED,
+                    'attendance_status' => 'cancelled',
                     'cancelled_by' => 'customer',
                     'cancelled_at' => $nowStr,
                     'cancellation_reason' => $cleanReason,
@@ -887,7 +901,7 @@ class CustomerReservationService
                     workspace: 'customer',
                     type: 'reservation_cancelled',
                     title: "Reservation Cancelled ({$reference})",
-                    body: 'Your reservation was cancelled. The reservation fee of PHP '.number_format((float) ($row->deposit_amount ?? 0), 2).' is non-refundable. Any pre-ordered food payment will be refunded.',
+                    body: 'Your reservation was cancelled. The reservation fee of PHP '.number_format((float) ($row->deposit_amount ?? 0), 2).' is non-refundable. Your table and any pre-order have been released.',
                     relatedEntityType: 'reservation',
                     relatedEntityId: $reservationId,
                 );
@@ -909,6 +923,103 @@ class CustomerReservationService
                     type: 'reservation_cancelled_by_customer',
                     title: "Reservation Cancelled ({$reference})",
                     body: "{$guestName} cancelled their reservation for {$row->number_of_guests} guest(s) on {$formattedWhen}.{$reasonSuffix}{$depositSuffix}",
+                    relatedEntityType: 'reservation',
+                    relatedEntityId: $reservationId,
+                );
+            }
+        });
+
+        return $this->getDetail($user, $reservationId, $manilaNow);
+    }
+
+    /**
+     * Confirm customer attendance inside the 2-hour pre-arrival window and send the
+     * 15-minute early arrival instruction.
+     *
+     * @return array<string, mixed>
+     */
+    public function confirmAttendance(
+        User $user,
+        int $reservationId,
+        Request $request,
+        ?CarbonInterface $now = null,
+    ): array {
+        $customerId = (int) $user->user_id;
+        $manilaNow = $this->toManilaImmutable($now);
+        $earlyMinutes = max(5, (int) config('salo.reservations.arrival_early_minutes', 15));
+
+        DB::transaction(function () use ($customerId, $reservationId, $request, $manilaNow, $earlyMinutes): void {
+            $row = DB::table('reservations as res')
+                ->join('restaurants as rest', 'rest.restaurant_id', '=', 'res.restaurant_id')
+                ->leftJoin('restaurant_tables as rt', 'rt.table_id', '=', 'res.table_id')
+                ->where('res.reservation_id', $reservationId)
+                ->select(['res.*', 'rest.restaurant_name', 'rt.dining_area'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $row || (int) $row->customer_id !== $customerId) {
+                throw new NotFoundHttpException('Reservation not found.');
+            }
+
+            if ((string) $row->reservation_status !== ReservationStatus::CONFIRMED) {
+                throw new ReservationBookingException(
+                    errorCode: 'INVALID_STATUS_TRANSITION',
+                    message: 'Only confirmed reservations can confirm attendance.',
+                    statusCode: 409,
+                );
+            }
+
+            $attendance = (string) ($row->attendance_status ?? 'unconfirmed');
+            if ($attendance === 'confirmed' || $attendance === 'auto_confirmed') {
+                return;
+            }
+
+            $nowStr = $manilaNow->format('Y-m-d H:i:s');
+            $startCarbon = CarbonImmutable::parse((string) $row->reservation_start, self::TIMEZONE);
+            $ref = $row->reservation_reference ?: ('#' . $reservationId);
+            $timeStr = $startCarbon->format('g:i A');
+            $earlyTimeStr = $startCarbon->subMinutes($earlyMinutes)->format('g:i A');
+            $areaSuffix = ! empty($row->dining_area) ? " ({$row->dining_area})" : '';
+
+            DB::table('reservations')
+                ->where('reservation_id', $reservationId)
+                ->update([
+                    'confirmation_prompt_sent_at' => $row->confirmation_prompt_sent_at ?? $nowStr,
+                    'attendance_status' => 'confirmed',
+                    'attendance_confirmed_at' => $nowStr,
+                    'arrival_reminder_sent_at' => $nowStr,
+                    'updated_at' => $nowStr,
+                ]);
+
+            $this->auditLogService->record(
+                actorUserId: $customerId,
+                action: 'customer_reservation_attendance_confirmed',
+                entityType: 'reservations',
+                entityId: $reservationId,
+                oldValues: ['attendance_status' => $attendance],
+                newValues: ['attendance_status' => 'confirmed', 'attendance_confirmed_at' => $nowStr],
+                request: $request,
+            );
+
+            $this->notificationService->notifyUser(
+                userId: $customerId,
+                workspace: 'customer',
+                type: 'reservation_arrival_reminder',
+                title: "Confirmed — Arrive {$earlyMinutes} mins early ({$ref})",
+                body: "Thank you for confirming your reservation at {$row->restaurant_name}{$areaSuffix} for {$timeStr}. Please arrive {$earlyMinutes} minutes before your reservation time ({$earlyTimeStr}).",
+                relatedEntityType: 'reservation',
+                relatedEntityId: $reservationId,
+            );
+
+            $handlerUserIds = $this->notificationService->resolveRestaurantReservationHandlerUserIds((int) $row->restaurant_id);
+            if ($handlerUserIds !== []) {
+                $guestName = $row->contact_name ?: 'Guest';
+                $this->notificationService->notifyUsers(
+                    userIds: $handlerUserIds,
+                    workspace: 'restaurant',
+                    type: 'reservation_attendance_confirmed',
+                    title: "Guest Confirmed ({$ref})",
+                    body: "{$guestName} confirmed they are coming for {$timeStr} ({$row->number_of_guests} guest(s)).",
                     relatedEntityType: 'reservation',
                     relatedEntityId: $reservationId,
                 );

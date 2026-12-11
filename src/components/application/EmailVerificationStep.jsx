@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { useState, useEffect, useRef } from 'react';
 import Button from '../common/Button';
 import Badge from '../common/Badge';
@@ -315,14 +316,14 @@ export default function EmailVerificationStep({
       <div className="salo-email-verify-card">
         {statusMessage && (
           <div className={`wizard-status-banner ${statusMessage.type}`} role="alert">
-            <span>{statusMessage.type === 'error' ? '⚠️' : statusMessage.type === 'success' ? '✓' : 'ℹ️'}</span>
+            <span>{statusMessage.type === 'error' ? <UiIcon name="alert" size={15} /> : statusMessage.type === 'success' ? '✓' : <UiIcon name="info" size={15} />}</span>
             <span>{statusMessage.text}</span>
           </div>
         )}
 
         {errors.verification && (
           <div className="wizard-status-banner error" role="alert">
-            <span>⚠️</span>
+            <span><UiIcon name="alert" size={15} /></span>
             <span>{errors.verification}</span>
           </div>
         )}

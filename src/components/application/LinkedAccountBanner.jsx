@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { Link } from 'react-router-dom';
 import Badge from '../common/Badge';
 import './LinkedAccountBanner.css';
@@ -18,7 +19,7 @@ export default function LinkedAccountBanner({
     <div className="salo-linked-account-card" role="region" aria-label="Linked SALO Account Information">
       <div className="salo-linked-account-header">
         <div className="salo-linked-account-title-group">
-          <span className="salo-linked-account-icon" aria-hidden="true">👤</span>
+          <span className="salo-linked-account-icon" aria-hidden="true"><UiIcon name="user" size={18} /></span>
           <div>
             <h3 className="salo-linked-account-title">SALO Account Information</h3>
             <p className="salo-linked-account-subtitle">

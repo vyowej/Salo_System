@@ -1,3 +1,4 @@
+import UiIcon from './AppIcons';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import restaurantService, { buildRestaurantStoragePath } from '../../services/restaurantService';
 import Button from './Button';
@@ -407,7 +408,7 @@ function ImageUploader({
         ) : (
           <div className="image-uploader-prompt">
             <span className="image-uploader-prompt-icon" aria-hidden="true">
-              {variant === 'logo' ? '🏷️' : variant === 'cover' ? '🖼️' : '📷'}
+              {variant === 'logo' ? <UiIcon name="tag" size={24} /> : variant === 'cover' ? <UiIcon name="image" size={24} /> : <UiIcon name="camera" size={24} />}
             </span>
             <strong className="image-uploader-prompt-title">
               Choose {label.toLowerCase()} or drag & drop here
@@ -517,7 +518,7 @@ function ImageUploader({
 
       {error && (
         <div className="image-uploader-error-banner" role="alert">
-          <span className="image-uploader-error-icon" aria-hidden="true">⚠️</span>
+          <span className="image-uploader-error-icon" aria-hidden="true"><UiIcon name="alert" size={15} /></span>
           <p className="image-uploader-error">{error}</p>
         </div>
       )}
@@ -667,7 +668,7 @@ export function ImageGalleryUploader({
         </div>
       ) : (
         <div className="image-gallery-empty" onClick={() => inputRef.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}>
-          <span>📸 Drop gallery photos here or click &ldquo;Add images&rdquo; below</span>
+          <span><UiIcon name="camera" size={15} /> Drop gallery photos here or click &ldquo;Add images&rdquo; below</span>
         </div>
       )}
 
@@ -702,7 +703,7 @@ export function ImageGalleryUploader({
       </div>
       {error && (
         <div className="image-uploader-error-banner" role="alert">
-          <span className="image-uploader-error-icon" aria-hidden="true">⚠️</span>
+          <span className="image-uploader-error-icon" aria-hidden="true"><UiIcon name="alert" size={15} /></span>
           <p className="image-uploader-error">{error}</p>
         </div>
       )}

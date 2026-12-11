@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { useEffect, useMemo, useState } from 'react';
 import SharedMap from './SharedMap';
 
@@ -116,11 +117,11 @@ export default function DeliverySimulationMap({
         <span style={{ color: 'var(--text-muted)' }}>
           {isOutForDelivery
             ? progress < 1
-              ? `🛵 Rider en route (${Math.round(progress * 100)}%)`
-              : '🛵 Rider arrived at drop-off'
+              ? <><UiIcon name="bike" size={14} /> Rider en route ({Math.round(progress * 100)}%)</>
+              : <><UiIcon name="bike" size={14} /> Rider arrived at drop-off</>
             : isDelivered
               ? '✓ Delivered at drop-off'
-              : '📍 Route ready for pickup'}
+              : <><UiIcon name="map-pin" size={14} /> Route ready for pickup</>}
         </span>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           {isOutForDelivery && (
@@ -146,7 +147,7 @@ export default function DeliverySimulationMap({
             rel="noopener noreferrer"
             style={{ color: 'var(--accent, #f36b2b)', fontWeight: 600, textDecoration: 'underline' }}
           >
-            Open in Google Maps ↗
+            Open in Google Maps <UiIcon name="external-link" size={13} />
           </a>
         </div>
       </div>

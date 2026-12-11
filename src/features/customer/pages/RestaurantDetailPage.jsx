@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -382,7 +383,7 @@ export default function RestaurantDetailPage({ previewMode = false }) {
                 )}
 
                 <p className="rdp-hero-meta-line">
-                  📍 {restaurant.address} · 🕒 {restaurant.operatingHours}
+                  <UiIcon name="map-pin" size={13} /> {restaurant.address} · <UiIcon name="clock" size={13} /> {restaurant.operatingHours}
                 </p>
                 {(restaurant.contactEmail || restaurant.phone) && (
                   <p className="rdp-hero-meta-line">

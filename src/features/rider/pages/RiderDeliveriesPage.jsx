@@ -285,7 +285,7 @@ export default function RiderDeliveriesPage() {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12, borderTop: '1px solid var(--border-secondary)', paddingTop: 14 }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-                  {activeDelivery.requires_cod_collection && (
+                  {activeDelivery.requires_cod_collection ? (
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
                       <strong>COD Cash to Collect (Pre-filled)</strong>
                       <input
@@ -296,6 +296,10 @@ export default function RiderDeliveriesPage() {
                         style={{ padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-primary)', fontWeight: 700 }}
                       />
                     </label>
+                  ) : (
+                    <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.35)', fontSize: 13, color: '#065f46', fontWeight: 600 }}>
+                      Paid Online — ₱0.00 COD to collect
+                    </div>
                   )}
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
                     <strong>Proof of Delivery Photo (Optional)</strong>

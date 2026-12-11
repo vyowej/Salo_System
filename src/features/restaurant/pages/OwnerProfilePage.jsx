@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import OwnerLayout from '../../../layouts/OwnerLayout';
@@ -75,7 +76,7 @@ function OwnerProfilePreview({ profile, restaurantId, stagedLogoPreview, stagedC
             <RestaurantImage image={effectiveLogo} alt="Restaurant logo" fallback={initials || 'Logo'} />
           ) : (
             <span className="owner-profile-preview-logo-fallback" aria-label="Default restaurant emblem">
-              {initials || '🍽️'}
+              {initials || <UiIcon name="utensils" size={24} />}
             </span>
           )}
         </div>
@@ -97,10 +98,10 @@ function OwnerProfilePreview({ profile, restaurantId, stagedLogoPreview, stagedC
 
         <p>{profile.description || 'Add a description to introduce your restaurant to customers.'}</p>
         <div className="owner-profile-preview-facts">
-          {address && <span>📍 {address}</span>}
-          {profile.operatingHours && <span>🕒 {profile.operatingHours}</span>}
-          {profile.phone && <span>☎ {profile.phone}</span>}
-          {profile.contactEmail && <span>✉ {profile.contactEmail}</span>}
+          {address && <span><UiIcon name="map-pin" size={13} /> {address}</span>}
+          {profile.operatingHours && <span><UiIcon name="clock" size={13} /> {profile.operatingHours}</span>}
+          {profile.phone && <span><UiIcon name="phone" size={13} /> {profile.phone}</span>}
+          {profile.contactEmail && <span><UiIcon name="mail" size={13} /> {profile.contactEmail}</span>}
           <span>
             {services.length ? services.join(' · ') : 'Ordering services not selected'}
           </span>
@@ -449,8 +450,8 @@ export default function OwnerProfilePage() {
                 </div>
                 <p>{formData.description || 'No public description has been provided.'}</p>
                 <p className="owner-profile-preview-facts">
-                  {formData.phone && <span>☎ {formData.phone}</span>}
-                  {formData.contactEmail && <span>✉ {formData.contactEmail}</span>}
+                  {formData.phone && <span><UiIcon name="phone" size={13} /> {formData.phone}</span>}
+                  {formData.contactEmail && <span><UiIcon name="mail" size={13} /> {formData.contactEmail}</span>}
                 </p>
                 {formData.foodCategories.length > 0 && (
                   <div className="owner-profile-preview-tags">

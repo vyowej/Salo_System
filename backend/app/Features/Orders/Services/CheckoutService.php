@@ -812,22 +812,6 @@ class CheckoutService
         }
 
         $checkoutId = (int) $txResult['checkout_id'];
-        $onlinePaymentId = $txResult['online_payment_id'] !== null ? (int) $txResult['online_payment_id'] : null;
-
-        if ($onlinePaymentId !== null && strtolower(trim((string) config('salo.payments.driver', 'sandbox'))) === 'xendit') {
-            try {
-                $this->paymentService->initiateProviderPayment(
-                    paymentId: $onlinePaymentId,
-                    context: ['payer_email' => $user->email ?? null],
-                );
-            } catch (\Throwable $e) {
-                Log::warning('Xendit payment initiation failed after checkout commit.', [
-                    'checkout_id' => $checkoutId,
-                    'payment_id' => $onlinePaymentId,
-                    'exception' => $e->getMessage(),
-                ]);
-            }
-        }
 
         $checkout = (object) [
             'checkout_id' => $checkoutId,

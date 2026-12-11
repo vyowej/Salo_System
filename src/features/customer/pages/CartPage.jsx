@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -165,7 +166,7 @@ export default function CartPage() {
             margin: '0 auto var(--space-4)',
             color: 'var(--text-muted)',
           }}>
-            🛒
+            <UiIcon name="shopping-cart" size={32} />
           </div>
           <h2 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, marginBottom: 'var(--space-2)' }}>
             Your Multi-Cart is Empty
@@ -199,7 +200,7 @@ export default function CartPage() {
         <RestaurantImage
           image={item.image}
           alt={`${item.name} photo`}
-          fallback={typeof item.image === 'string' ? item.image : '🍽️'}
+          fallback={typeof item.image === 'string' ? item.image : <UiIcon name="utensils" size={18} />}
           style={{
             width: 40,
             height: 40,
@@ -316,7 +317,7 @@ export default function CartPage() {
               })
             }
           >
-            📍 Use the same address for all restaurants
+            <UiIcon name="map-pin" size={14} /> Use the same address for all restaurants
           </button>
         </div>
       )}
@@ -392,7 +393,7 @@ export default function CartPage() {
                         boxShadow: group.fulfillment === 'delivery' ? 'var(--shadow-xs)' : 'none',
                       }}
                     >
-                      🛵 Delivery
+                      <UiIcon name="bike" size={14} /> Delivery
                     </button>
                     <button
                       type="button"
@@ -409,7 +410,7 @@ export default function CartPage() {
                         boxShadow: group.fulfillment === 'pickup' ? 'var(--shadow-xs)' : 'none',
                       }}
                     >
-                      🛍️ Pickup
+                      <UiIcon name="shopping-bag" size={14} /> Pickup
                     </button>
                   </div>
                 </div>
@@ -451,7 +452,7 @@ export default function CartPage() {
                         fontSize: 'var(--font-size-xs)',
                       }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                          <span style={{ color: 'var(--accent)', fontSize: 16 }}>📍</span>
+                          <span style={{ color: 'var(--accent)', display: 'inline-flex' }}><UiIcon name="map-pin" size={15} /></span>
                           <div>
                             <span style={{ color: 'var(--text-muted)' }}>Deliver this restaurant to: </span>
                             <strong>
@@ -503,7 +504,7 @@ export default function CartPage() {
                       <div key={addrGroup.addressId} className="salo-destination-group">
                         <div className="salo-destination-header">
                           <div className="salo-destination-info">
-                            <span style={{ color: 'var(--accent)', fontSize: 14 }}>📍</span>
+                            <span style={{ color: 'var(--accent)', display: 'inline-flex' }}><UiIcon name="map-pin" size={14} /></span>
                             <span className="salo-destination-badge">
                               {addrGroup.address?.label || 'Destination'}
                             </span>
@@ -606,7 +607,7 @@ export default function CartPage() {
                 className="salo-checkout-hint"
                 title="Click to scroll to this sub-order"
               >
-                ⚠️ {firstIssue.message} (Click to locate)
+                <UiIcon name="alert" size={14} /> {firstIssue.message} (Click to locate)
               </div>
             )}
           </div>

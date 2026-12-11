@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -30,17 +31,17 @@ const NAV_GROUPS = [
   {
     label: 'Account',
     items: [
-      { id: 'personal',      icon: '👤', label: 'Personal Info' },
-      { id: 'addresses',     icon: '📍', label: 'Addresses'     },
-      { id: 'contacts',      icon: '📱', label: 'Contact Numbers' },
-      { id: 'notifications', icon: '🔔', label: 'Notifications' },
+      { id: 'personal',      icon: 'user', label: 'Personal Info' },
+      { id: 'addresses',     icon: 'map-pin', label: 'Addresses'     },
+      { id: 'contacts',      icon: 'smartphone', label: 'Contact Numbers' },
+      { id: 'notifications', icon: 'bell', label: 'Notifications' },
     ],
   },
   {
     label: 'Privacy & Security',
     items: [
-      { id: 'security',  icon: '🔒', label: 'Security'     },
-      { id: 'danger',    icon: '⚠️', label: 'Danger Zone', variant: 'danger' },
+      { id: 'security',  icon: 'lock', label: 'Security'     },
+      { id: 'danger',    icon: 'alert', label: 'Danger Zone', variant: 'danger' },
     ],
   },
 ];
@@ -812,7 +813,7 @@ export default function ProfilePage() {
                   aria-current={activeTab === item.id ? 'page' : undefined}
                 >
                   <span className="profile-sidebar__item-icon" aria-hidden="true">
-                    {item.icon}
+                    <UiIcon name={item.icon} size={16} />
                   </span>
                   {item.label}
                 </button>

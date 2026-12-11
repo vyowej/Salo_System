@@ -1,3 +1,4 @@
+import UiIcon from '../../../../components/common/AppIcons';
 import { Link } from 'react-router-dom';
 import Badge from '../../../../components/common/Badge';
 import Button from '../../../../components/common/Button';
@@ -70,7 +71,7 @@ export default function OwnerDashboardReservationsSection({ upcomingReservations
                   {res.time}
                 </span>
                 <span style={{ color: 'var(--text-secondary)' }}>
-                  👥 {res.partySize}
+                  <UiIcon name="users" size={13} /> {res.partySize}
                 </span>
                 <span>
                   <Badge variant={getReservationStatusBadge(res.status)} size="sm" dot>

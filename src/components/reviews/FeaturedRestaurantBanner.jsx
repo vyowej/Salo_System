@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import Button from '../common/Button';
 import Badge from '../common/Badge';
 import { formatFeaturePeriod } from '../../utils/reviewDisplayUtils';
@@ -41,7 +42,7 @@ export default function FeaturedRestaurantBanner({
         </div>
 
         <p className="salo-featured-banner__meta">
-          {featured.address ? `📍 ${featured.address} · ` : ''}
+          {featured.address ? <><UiIcon name="map-pin" size={13} /> {featured.address} · </> : ''}
           Top-ranked kitchen this week based on verified 30-day customer ratings.
         </p>
 

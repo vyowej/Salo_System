@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import OwnerLayout from '../../../layouts/OwnerLayout';
@@ -305,7 +306,7 @@ export default function OwnerDashboard() {
           sub="From completed deliveries & pickups"
           trend="+12% vs yesterday"
           tone="gold"
-          icon="💰"
+          icon={<UiIcon name="coins" size={18} />}
           to="/owner/reports"
         />
         <StatCard
@@ -313,15 +314,15 @@ export default function OwnerDashboard() {
           value={stats.ordersToday}
           sub={`${stats.pendingOrders} pending · ${stats.preparingOrders} preparing · ${stats.completedToday} done`}
           tone="orange"
-          icon="🧾"
+          icon={<UiIcon name="receipt" size={18} />}
           to="/owner/orders"
         />
         <StatCard
           label="Pending Reservations"
           value={stats.pendingReservations}
-          sub={stats.pendingReservations > 0 ? '⚠ Needs attention' : 'All reservations handled'}
+          sub={stats.pendingReservations > 0 ? <><UiIcon name="alert" size={13} /> Needs attention</> : 'All reservations handled'}
           tone="green"
-          icon="📅"
+          icon={<UiIcon name="calendar" size={18} />}
           to="/owner/reservations"
         />
         <StatCard
@@ -329,7 +330,7 @@ export default function OwnerDashboard() {
           value={formatPeso(stats.avgOrderValue)}
           sub="Lifetime average per order"
           tone="brown"
-          icon="📊"
+          icon={<UiIcon name="bar-chart" size={18} />}
         />
       </div>
 

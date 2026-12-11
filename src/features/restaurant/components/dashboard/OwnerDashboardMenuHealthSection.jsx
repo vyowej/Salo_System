@@ -1,3 +1,4 @@
+import UiIcon from '../../../../components/common/AppIcons';
 import { Link } from 'react-router-dom';
 import Button from '../../../../components/common/Button';
 
@@ -108,7 +109,7 @@ export default function OwnerDashboardMenuHealthSection({ stats, publishStatus =
               fontWeight: 500,
             }}
           >
-            ⚠ {stats.unavailableItems} item{stats.unavailableItems !== 1 ? 's are' : ' is'} currently unavailable and hidden from customers.
+            <UiIcon name="alert" size={14} /> {stats.unavailableItems} item{stats.unavailableItems !== 1 ? 's are' : ' is'} currently unavailable and hidden from customers.
           </div>
         )}
       </div>

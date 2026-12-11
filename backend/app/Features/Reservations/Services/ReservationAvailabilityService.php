@@ -69,6 +69,7 @@ class ReservationAvailabilityService
                 'reservation_deposit_required',
                 'reservation_deposit_amount',
                 'reservation_service_fee',
+                'reservation_overtime_fee_per_hour',
             ]);
 
         if (! $restaurant) {
@@ -145,12 +146,13 @@ class ReservationAvailabilityService
             'reservation_duration_tiers' => $durationTiers,
             'reservation_turnover_buffer_minutes' => $turnoverBuffer,
             'reservation_max_advance_days' => max(1, (int) ($restaurant->reservation_max_advance_days ?? 30)),
-            'reservation_cancellation_cutoff_minutes' => max(0, (int) ($restaurant->reservation_cancellation_cutoff_minutes ?? 120)),
-            'reservation_auto_confirm' => (bool) ($restaurant->reservation_auto_confirm ?? false),
+            'reservation_cancellation_cutoff_minutes' => (int) config('salo.reservations.auto_confirm_cutoff_minutes', 60),
+            'reservation_auto_confirm' => true,
             'reservation_pending_expiry_minutes' => max(5, (int) ($restaurant->reservation_pending_expiry_minutes ?? 120)),
             'reservation_deposit_required' => (bool) ($restaurant->reservation_deposit_required ?? false),
             'reservation_deposit_amount' => number_format((float) ($restaurant->reservation_deposit_amount ?? 0), 2, '.', ''),
             'reservation_service_fee' => number_format((float) ($restaurant->reservation_service_fee ?? 0), 2, '.', ''),
+            'reservation_overtime_fee_per_hour' => number_format((float) ($restaurant->reservation_overtime_fee_per_hour ?? 100), 2, '.', ''),
             'slot_interval_minutes' => $slotInterval,
             'turnover_buffer_minutes' => $turnoverBuffer,
             'dining_areas' => $diningAreas,
@@ -229,6 +231,9 @@ class ReservationAvailabilityService
             'reservation_deposit_required' => $settings['reservation_deposit_required'],
             'reservation_deposit_amount' => $settings['reservation_deposit_amount'],
             'reservation_service_fee' => $settings['reservation_service_fee'],
+            'reservation_overtime_fee_per_hour' => $settings['reservation_overtime_fee_per_hour'],
+            'min_stay_minutes' => 60,
+            'max_stay_minutes' => 180,
             'reservation_booking_fee' => $platformResPricing['booking_fee'],
             'reservation_payment_hold_minutes' => $platformResPricing['payment_hold_minutes'],
             'allowed_payment_channels' => $platformResPricing['allowed_payment_channels'],
@@ -1394,6 +1399,7 @@ class ReservationAvailabilityService
                 'reservation_deposit_required',
                 'reservation_deposit_amount',
                 'reservation_service_fee',
+                'reservation_overtime_fee_per_hour',
             ]);
 
         if (! $restaurant) {

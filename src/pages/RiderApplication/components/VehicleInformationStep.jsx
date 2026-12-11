@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { Input, Select } from '../../../components/forms';
 import {
   MOTORCYCLE_OWNERSHIP_OPTIONS,
@@ -29,7 +30,7 @@ export default function VehicleInformationStep({
         </div>
 
         <div className="walker-overview-card">
-          <div className="walker-icon-wrap" aria-hidden="true">🚶</div>
+          <div className="walker-icon-wrap" aria-hidden="true"><UiIcon name="walk" size={22} /></div>
           <div className="walker-copy">
             <h3 className="walker-title">No Vehicle Registration Required</h3>
             <p className="walker-text">

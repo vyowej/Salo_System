@@ -19,6 +19,7 @@ class GetReservationAvailabilityRequest extends FormRequest
         return [
             'date' => ['required', 'date_format:Y-m-d'],
             'party_size' => ['required', 'integer', 'min:1', 'max:100'],
+            'duration_minutes' => ['nullable', 'integer', 'in:60,120,180'],
             'dining_area' => ['nullable', 'string', 'max:100'],
         ];
     }

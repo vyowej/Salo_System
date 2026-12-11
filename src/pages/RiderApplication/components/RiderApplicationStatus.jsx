@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
@@ -97,7 +98,7 @@ export default function RiderApplicationStatus({
       {/* 1. Needs Correction */}
       {currentStatus === 'Needs Correction' && (
         <div className="status-correction-card" role="alert">
-          <div className="correction-icon-wrap" aria-hidden="true">⚠️</div>
+          <div className="correction-icon-wrap" aria-hidden="true"><UiIcon name="alert" size={24} /></div>
           <div className="correction-body">
             <h3 className="correction-title">Action Required: Document Update Requested</h3>
             {applicationData?.reviewerNote && (
@@ -132,7 +133,7 @@ export default function RiderApplicationStatus({
       {currentStatus === 'Approved' && (
         <div className="status-approved-card">
           <div className="approved-banner">
-            <div className="approved-icon" aria-hidden="true">🎉</div>
+            <div className="approved-icon" aria-hidden="true"><UiIcon name="party" size={28} /></div>
             <div className="approved-copy">
               <h3 className="approved-title">Congratulations! Your Rider Application is Approved!</h3>
               {applicationData?.reviewerNote && (

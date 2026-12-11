@@ -248,10 +248,11 @@ export const publicRestaurantService = {
     return normalizeReservationMonthOverview(response?.data ?? null);
   },
 
-  async getReservationAvailability(restaurantId, date, partySize, diningArea = '') {
+  async getReservationAvailability(restaurantId, date, partySize, diningArea = '', durationMinutes = null) {
     const query = new URLSearchParams();
     if (date !== undefined && date !== null) query.set('date', String(date));
     if (partySize !== undefined && partySize !== null) query.set('party_size', String(partySize));
+    if (durationMinutes !== null && durationMinutes !== undefined) query.set('duration_minutes', String(durationMinutes));
     if (diningArea && String(diningArea).trim() && diningArea !== 'all') {
       query.set('dining_area', String(diningArea).trim());
     }
@@ -264,10 +265,11 @@ export const publicRestaurantService = {
     return normalizeReservationDayAvailability(response?.data ?? null);
   },
 
-  async getReservationTables(restaurantId, start, partySize, diningArea = '') {
+  async getReservationTables(restaurantId, start, partySize, diningArea = '', durationMinutes = null) {
     const query = new URLSearchParams();
     if (start !== undefined && start !== null) query.set('start', String(start));
     if (partySize !== undefined && partySize !== null) query.set('party_size', String(partySize));
+    if (durationMinutes !== null && durationMinutes !== undefined) query.set('duration_minutes', String(durationMinutes));
     if (diningArea && String(diningArea).trim() && diningArea !== 'all') {
       query.set('dining_area', String(diningArea).trim());
     }
@@ -326,8 +328,13 @@ export function normalizeReservationInfo(raw) {
     ),
     reservationMaxAdvanceDays: Number(raw.reservation_max_advance_days ?? raw.reservationMaxAdvanceDays ?? 30),
     reservationCancellationCutoffMinutes: Number(
-      raw.reservation_cancellation_cutoff_minutes ?? raw.reservationCancellationCutoffMinutes ?? 120,
+      raw.reservation_cancellation_cutoff_minutes ?? raw.reservationCancellationCutoffMinutes ?? 60,
     ),
+    reservationOvertimeFeePerHour: Number(
+      raw.reservation_overtime_fee_per_hour ?? raw.reservationOvertimeFeePerHour ?? 100,
+    ),
+    minStayMinutes: Number(raw.min_stay_minutes ?? raw.minStayMinutes ?? 60),
+    maxStayMinutes: Number(raw.max_stay_minutes ?? raw.maxStayMinutes ?? 180),
     reservationAutoConfirm: Boolean(raw.reservation_auto_confirm ?? raw.reservationAutoConfirm ?? false),
     reservationDepositRequired: Boolean(raw.reservation_deposit_required ?? raw.reservationDepositRequired ?? false),
     reservationDepositAmount: Number(raw.reservation_deposit_amount ?? raw.reservationDepositAmount ?? 0),

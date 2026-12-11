@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../../../hooks/useCart';
@@ -134,7 +135,7 @@ export default function OrderPanel({ restaurantId }) {
 
         {isEmpty ? (
           <div className="op-empty" role="status">
-            <span className="op-empty-icon" aria-hidden="true">🛒</span>
+            <span className="op-empty-icon" aria-hidden="true"><UiIcon name="shopping-cart" size={28} /></span>
             <p className="op-empty-title">Your order is empty</p>
             <p className="op-empty-hint">Tap + on an item to add it to your order.</p>
           </div>
@@ -238,10 +239,10 @@ function OrderLineItem({ lineItem, onUpdateQty, onRemove }) {
           <RestaurantImage
             image={lineItem.image}
             alt={`${lineItem.name} thumbnail`}
-            fallback={typeof lineItem.image === 'string' ? lineItem.image : '🍽️'}
+            fallback={typeof lineItem.image === 'string' ? lineItem.image : <UiIcon name="utensils" size={18} />}
           />
         ) : (
-          <span aria-hidden="true">🍽️</span>
+          <span aria-hidden="true"><UiIcon name="utensils" size={18} /></span>
         )}
       </div>
 

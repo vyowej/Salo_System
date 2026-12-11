@@ -50,6 +50,7 @@ class ReservationAvailabilityController extends Controller
             date: (string) $validated['date'],
             partySize: (int) $validated['party_size'],
             diningArea: $validated['dining_area'] ?? null,
+            durationMinutes: isset($validated['duration_minutes']) ? (int) $validated['duration_minutes'] : null,
             requirePublicRestaurant: true,
         );
 
@@ -67,6 +68,7 @@ class ReservationAvailabilityController extends Controller
             start: (string) $validated['start'],
             partySize: (int) $validated['party_size'],
             diningArea: $validated['dining_area'] ?? null,
+            durationMinutes: isset($validated['duration_minutes']) ? (int) $validated['duration_minutes'] : null,
             requirePublicRestaurant: true,
         );
 

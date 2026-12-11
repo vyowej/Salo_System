@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Button from '../common/Button';
 import Modal from '../common/Modal';
@@ -265,7 +266,7 @@ export default function CameraCaptureModal({
         {/* Clear Instruction Banner */}
         <div className="salo-camera-instructions">
           <span className="salo-camera-instruction-icon" aria-hidden="true">
-            {isSelfie ? '🤳' : '📄'}
+            {isSelfie ? <UiIcon name="camera" size={28} /> : <UiIcon name="file-text" size={28} />}
           </span>
           <p className="salo-camera-instruction-text">{instructionText}</p>
         </div>

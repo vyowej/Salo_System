@@ -214,7 +214,19 @@ export function normalizeReservation(raw) {
       : [],
     holdExpiresAt: raw.hold_expires_at ?? raw.holdExpiresAt ?? null,
     turnoverBufferMinutes: Number(raw.turnover_buffer_minutes ?? raw.turnoverBufferMinutes ?? 0),
-    noShowGraceMinutes: Number(raw.no_show_grace_minutes ?? raw.noShowGraceMinutes ?? 15),
+    overtimeMinutes: Number(raw.overtime_minutes ?? raw.overtimeMinutes ?? 0),
+    overtimeFee: Number(raw.overtime_fee ?? raw.overtimeFee ?? 0),
+    overtimeFeePerHourSnapshot: Number(raw.overtime_fee_per_hour_snapshot ?? raw.overtimeFeePerHourSnapshot ?? 100),
+    confirmationPromptSentAt: raw.confirmation_prompt_sent_at ?? raw.confirmationPromptSentAt ?? null,
+    attendanceStatus: String(raw.attendance_status ?? raw.attendanceStatus ?? 'unconfirmed').toLowerCase(),
+    attendanceConfirmedAt: raw.attendance_confirmed_at ?? raw.attendanceConfirmedAt ?? null,
+    arrivalReminderSentAt: raw.arrival_reminder_sent_at ?? raw.arrivalReminderSentAt ?? null,
+    hasUnpaidPreorderDefault: Boolean(raw.has_unpaid_preorder_default ?? raw.hasUnpaidPreorderDefault ?? false),
+    canConfirmAttendance: Boolean(raw.can_confirm_attendance ?? raw.canConfirmAttendance ?? false),
+    preOrderPaymentMode: String(raw.pre_order_payment_mode ?? raw.preOrderPaymentMode ?? 'pay_at_restaurant'),
+    customerIsFlagged: Boolean(raw.customer_is_flagged ?? raw.customerIsFlagged ?? false),
+    customerNoShowCount: Number(raw.customer_no_show_count ?? raw.customerNoShowCount ?? 0),
+    noShowGraceMinutes: Number(raw.no_show_grace_minutes ?? raw.noShowGraceMinutes ?? 60),
     graceExpiresAt: raw.grace_expires_at ?? raw.graceExpiresAt ?? null,
     pricingSnapshot: raw.pricing_snapshot ?? raw.pricingSnapshot ?? null,
     fee: depositAmount > 0 ? depositAmount : serviceFee,
@@ -457,12 +469,12 @@ export const customerService = {
     return publicRestaurantService.getReservationMonthOverview(restaurantId, month, partySize);
   },
 
-  async getReservationAvailability(restaurantId, date, partySize, diningArea = '') {
-    return publicRestaurantService.getReservationAvailability(restaurantId, date, partySize, diningArea);
+  async getReservationAvailability(restaurantId, date, partySize, diningArea = '', durationMinutes = null) {
+    return publicRestaurantService.getReservationAvailability(restaurantId, date, partySize, diningArea, durationMinutes);
   },
 
-  async getReservationTables(restaurantId, start, partySize, diningArea = '') {
-    return publicRestaurantService.getReservationTables(restaurantId, start, partySize, diningArea);
+  async getReservationTables(restaurantId, start, partySize, diningArea = '', durationMinutes = null) {
+    return publicRestaurantService.getReservationTables(restaurantId, start, partySize, diningArea, durationMinutes);
   },
 
   // Customer Reservation Booking & Management (backed by /api/customer/reservations*)
@@ -471,6 +483,7 @@ export const customerService = {
       restaurant_id: Number(payload.restaurant_id ?? payload.restaurantId ?? 0),
       start: payload.start ?? '',
       party_size: Number(payload.party_size ?? payload.partySize ?? payload.guests ?? 0),
+      duration_minutes: Number(payload.duration_minutes ?? payload.durationMinutes ?? 120),
       idempotency_key: payload.idempotency_key ?? payload.idempotencyKey ?? '',
     };
 
@@ -574,6 +587,11 @@ export const customerService = {
   async cancelReservation(id, reason = '') {
     const body = reason && String(reason).trim() ? { reason: String(reason).trim() } : {};
     const res = await apiClient.post(`/customer/reservations/${encodeURIComponent(id)}/cancel`, body);
+    return normalizeReservation(res?.data?.reservation ?? null);
+  },
+
+  async confirmReservationAttendance(id) {
+    const res = await apiClient.post(`/customer/reservations/${encodeURIComponent(id)}/confirm-attendance`, {});
     return normalizeReservation(res?.data?.reservation ?? null);
   },
 

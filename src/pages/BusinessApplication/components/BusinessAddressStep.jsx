@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState } from 'react';
 import Button from '../../../components/common/Button';
 import { Input, FormGroup, Label, HelperText, ErrorMessage } from '../../../components/forms/FormElements';
@@ -185,7 +186,7 @@ export default function BusinessAddressStep({
         {/* Location Pin & Map Representation */}
         <div className="wizard-address-pin-card">
           <div className="pin-card-meta">
-            <div className="pin-icon-wrap" aria-hidden="true">📍</div>
+            <div className="pin-icon-wrap" aria-hidden="true"><UiIcon name="map-pin" size={18} /></div>
             <div className="pin-copy">
               <h4 className="pin-title">Map Pin &amp; Rider Dispatch Coordinates</h4>
               <p className="pin-desc">
@@ -374,7 +375,7 @@ export default function BusinessAddressStep({
 
                         <div className="wizard-address-pin-card">
                           <div className="pin-card-meta">
-                            <div className="pin-icon-wrap" aria-hidden="true">📍</div>
+                            <div className="pin-icon-wrap" aria-hidden="true"><UiIcon name="map-pin" size={18} /></div>
                             <div className="pin-copy">
                               <h4 className="pin-title">Branch Map Pin</h4>
                               <p className="pin-desc">

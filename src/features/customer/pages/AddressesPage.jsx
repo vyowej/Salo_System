@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useRef } from 'react';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import useAddresses from '../../../hooks/useAddresses';
@@ -81,7 +82,7 @@ export default function AddressesPage() {
         {/* Address Counter & Limit Warning */}
         {isLimitReached ? (
           <div className="salo-addresses-limit-banner" role="status">
-            <span>ℹ️</span>
+            <span><UiIcon name="info" size={15} /></span>
             <span>
               Address limit reached (10 of 10 saved addresses). To add a new location, please delete or edit an existing address.
             </span>
@@ -96,7 +97,7 @@ export default function AddressesPage() {
         {/* Address Cards List */}
         {addresses.length === 0 ? (
           <div className="salo-address-empty-state">
-            <div className="salo-address-empty-icon" aria-hidden="true">📍</div>
+            <div className="salo-address-empty-icon" aria-hidden="true"><UiIcon name="map-pin" size={28} /></div>
             <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 700, marginBottom: 'var(--space-2)' }}>
               No Saved Addresses Yet
             </h2>
@@ -126,10 +127,10 @@ export default function AddressesPage() {
                   <div className="salo-address-card-top">
                     <div className="salo-address-card-title-group">
                       <span className="salo-address-badge-label">
-                        {address.label === 'Home' && '🏠 '}
-                        {address.label === 'Work' && '💼 '}
-                        {address.label === 'School' && '🎓 '}
-                        {!['Home', 'Work', 'School'].includes(address.label) && '📍 '}
+                        {address.label === 'Home' && <UiIcon name="home" size={14} style={{ marginRight: 4 }} />}
+                        {address.label === 'Work' && <UiIcon name="briefcase" size={14} style={{ marginRight: 4 }} />}
+                        {address.label === 'School' && <UiIcon name="graduation-cap" size={14} style={{ marginRight: 4 }} />}
+                        {!['Home', 'Work', 'School'].includes(address.label) && <UiIcon name="map-pin" size={14} style={{ marginRight: 4 }} />}
                         {address.label}
                       </span>
                       {address.isDefault && (
@@ -162,7 +163,7 @@ export default function AddressesPage() {
 
                   {address.lat != null && address.lng != null && (
                     <div className="salo-address-coordinates">
-                      📍 GPS Coordinates: {Number(address.lat).toFixed(4)}, {Number(address.lng).toFixed(4)}
+                      <UiIcon name="map-pin" size={13} /> GPS Coordinates: {Number(address.lat).toFixed(4)}, {Number(address.lng).toFixed(4)}
                     </div>
                   )}
 
@@ -189,7 +190,7 @@ export default function AddressesPage() {
                       onClick={() => handleOpenEditModal(address)}
                       aria-label={`Edit ${address.label} address`}
                     >
-                      ✏️ Edit
+                      <UiIcon name="edit" size={13} /> Edit
                     </button>
 
                     <button
@@ -198,7 +199,7 @@ export default function AddressesPage() {
                       onClick={() => handlePromptDelete(address)}
                       aria-label={`Delete ${address.label} address`}
                     >
-                      🗑️ Delete
+                      <UiIcon name="trash" size={13} /> Delete
                     </button>
                   </div>
                 </div>

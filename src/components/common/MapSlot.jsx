@@ -1,3 +1,4 @@
+import UiIcon from './AppIcons';
 import { useCallback, useMemo, useState } from 'react';
 import SharedMap from '../location/SharedMap';
 import './MapSlot.css';
@@ -204,7 +205,7 @@ export default function MapSlot({
               {lastUpdatedAt && (
                 <span>
                   {(displayDistance || displayEta) ? ' · ' : ''}
-                  {isStale ? '⚠ Stale GPS · ' : 'GPS updated '}
+                  {isStale ? <><UiIcon name="alert" size={13} /> Stale GPS · </> : 'GPS updated '}
                   {formatAge(lastUpdatedAt)}
                 </span>
               )}
@@ -220,7 +221,7 @@ export default function MapSlot({
                   className={`map-focus-btn ${focusTarget === 'overview' ? 'is-active' : ''}`}
                   onClick={() => setFocusTarget('overview')}
                 >
-                  🗺️ Full Route
+                  <UiIcon name="map" size={14} /> Full Route
                 </button>
                 {pickupCoords && (
                   <button
@@ -228,7 +229,7 @@ export default function MapSlot({
                     className={`map-focus-btn ${focusTarget === 'kitchen' ? 'is-active' : ''}`}
                     onClick={() => setFocusTarget('kitchen')}
                   >
-                    🍽️ Kitchen
+                    <UiIcon name="utensils" size={14} /> Kitchen
                   </button>
                 )}
                 {riderCoords && (
@@ -237,7 +238,7 @@ export default function MapSlot({
                     className={`map-focus-btn ${focusTarget === 'rider' ? 'is-active' : ''}`}
                     onClick={() => setFocusTarget('rider')}
                   >
-                    🛵 Rider
+                    <UiIcon name="bike" size={14} /> Rider
                   </button>
                 )}
                 {dropoffCoords && (
@@ -246,7 +247,7 @@ export default function MapSlot({
                     className={`map-focus-btn ${focusTarget === 'home' ? 'is-active' : ''}`}
                     onClick={() => setFocusTarget('home')}
                   >
-                    🏠 Destination
+                    <UiIcon name="home" size={14} /> Destination
                   </button>
                 )}
               </>
@@ -259,7 +260,7 @@ export default function MapSlot({
                   className="map-focus-btn"
                   style={{ textDecoration: 'none' }}
                 >
-                  🧭 Open in OpenStreetMap
+                  <UiIcon name="compass" size={14} /> Open in OpenStreetMap
                 </a>
               )
             )}

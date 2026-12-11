@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { useEffect, useRef, useState } from 'react';
 import { getOsmTileUrl, loadLeaflet } from '../../services/leafletLoader';
 import { fetchOsmRoute } from '../../services/geocodingService';
@@ -427,7 +428,7 @@ export default function SharedMap({
           )}
           {showCoordsChip && pin && Number.isFinite(pinLat) && Number.isFinite(pinLng) && (
             <div className="salo-shared-map-coords-chip">
-              📍 {pinLat.toFixed(6)}, {pinLng.toFixed(6)}
+              <UiIcon name="map-pin" size={13} /> {pinLat.toFixed(6)}, {pinLng.toFixed(6)}
             </div>
           )}
         </>

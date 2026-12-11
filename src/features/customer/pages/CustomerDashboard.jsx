@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -325,7 +326,7 @@ export default function CustomerDashboard() {
                       {spotlightRestaurant.offers?.delivery && <span>Delivery</span>}
                       {spotlightRestaurant.offers?.pickup && <span>Pickup</span>}
                       {spotlightRestaurant.offers?.dine_in && <span>Dine-in</span>}
-                      {spotlightRestaurant.address && <span>📍 {spotlightRestaurant.address}</span>}
+                      {spotlightRestaurant.address && <span><UiIcon name="map-pin" size={13} /> {spotlightRestaurant.address}</span>}
                     </div>
                     <div className="customer-spotlight-card__actions">
                       <Button
@@ -370,9 +371,9 @@ export default function CustomerDashboard() {
             </div>
             <div className="customer-listings-controls">
               {[
-                { key: 'delivery', label: '🛵 Delivery' },
-                { key: 'pickup', label: '🛍️ Pickup' },
-                { key: 'dineIn', label: '🍽️ Dine-in' },
+                { key: 'delivery', label: <><UiIcon name="bike" size={14} /> Delivery</> },
+                { key: 'pickup', label: <><UiIcon name="shopping-bag" size={14} /> Pickup</> },
+                { key: 'dineIn', label: <><UiIcon name="utensils" size={14} /> Dine-in</> },
               ].map(({ key, label }) => (
                 <button
                   key={key}
@@ -413,7 +414,7 @@ export default function CustomerDashboard() {
             />
           ) : filteredRestaurants.length === 0 ? (
             <div className="customer-empty-filter">
-              <div className="customer-empty-filter__icon" aria-hidden="true">🍽️</div>
+              <div className="customer-empty-filter__icon" aria-hidden="true"><UiIcon name="utensils" size={28} /></div>
               <h3>
                 {search || activeCategory !== 'All' || fulfillmentFilter.delivery || fulfillmentFilter.pickup || fulfillmentFilter.dineIn
                   ? 'No kitchens match your current filter'
@@ -497,7 +498,7 @@ export default function CustomerDashboard() {
                         )}
 
                         <div className="customer-restaurant-card__metadata">
-                          {rest.address && <span>📍 {rest.address}</span>}
+                          {rest.address && <span><UiIcon name="map-pin" size={13} /> {rest.address}</span>}
                           {rest.offers?.delivery && <span>Delivery</span>}
                           {rest.offers?.pickup && <span>Pickup</span>}
                           {rest.offers?.dine_in && <span>Dine-in</span>}

@@ -1,3 +1,4 @@
+import UiIcon from '../../../../components/common/AppIcons';
 import { useState } from 'react';
 import StatCard from './OwnerDashboardStatCard';
 import { formatPeso } from '../../utils/ownerDashboardUtils';
@@ -280,7 +281,7 @@ export default function QuickHealthCheckDeck({ stats, summary, summaryWarnings =
             {activeSlide.id === 'sales' && (
               <>
                 <StatCard label="Today's Sales" value={formatPeso(stats.todayRevenue)} sub="Open sales reports" tone="gold" icon="₱" to="/owner/reports" />
-                <StatCard label="This Week" value={formatPeso(summary?.weeklyRevenue ?? 0)} sub="Sales total · open reports" tone="gold" icon="↗" to="/owner/reports" />
+                <StatCard label="This Week" value={formatPeso(summary?.weeklyRevenue ?? 0)} sub="Sales total · open reports" tone="gold" icon={<UiIcon name="external-link" size={16} />} to="/owner/reports" />
                 <StatCard label="This Month" value={formatPeso(summary?.monthlyRevenue ?? 0)} sub="Sales total · open reports" tone="gold" icon="▦" to="/owner/reports" />
               </>
             )}
@@ -293,7 +294,7 @@ export default function QuickHealthCheckDeck({ stats, summary, summaryWarnings =
             )}
             {activeSlide.id === 'inventory' && (
               <>
-                <StatCard label="Low-Stock Items" value={summary?.lowStockItems ?? '—'} sub={summary?.lowStockItems > 0 ? 'Review items needing attention' : 'Inventory summary'} tone="brown" icon="⚠" iconState="warning" to="/owner/inventory" />
+                <StatCard label="Low-Stock Items" value={summary?.lowStockItems ?? '—'} sub={summary?.lowStockItems > 0 ? 'Review items needing attention' : 'Inventory summary'} tone="brown" icon={<UiIcon name="alert" size={16} />} iconState="warning" to="/owner/inventory" />
                 <StatCard label="Sold-Out Items" value={summary?.soldOutItems ?? '—'} sub="Menu items with zero tracked stock" tone="brown" icon="∅" iconState="danger" to="/owner/menu" />
               </>
             )}

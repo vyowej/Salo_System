@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState } from 'react';
 import useContactNumbers, { MAX_SAVED_CONTACT_NUMBERS } from '../../../hooks/useContactNumbers';
 import Button from '../../../components/common/Button';
@@ -9,11 +10,11 @@ import './ContactNumbersManager.css';
 function getLabelIcon(label) {
   switch (String(label || '').toLowerCase()) {
     case 'personal':
-      return '👤';
+      return <UiIcon name="user" size={15} />;
     case 'work':
-      return '💼';
+      return <UiIcon name="briefcase" size={15} />;
     default:
-      return '📱';
+      return <UiIcon name="smartphone" size={15} />;
   }
 }
 
@@ -118,7 +119,7 @@ export default function ContactNumbersManager({ hideAddButton = false }) {
 
       {isLimitReached ? (
         <div className="salo-contacts-limit-banner" role="status">
-          <span aria-hidden="true">ℹ️</span>
+          <span aria-hidden="true"><UiIcon name="info" size={15} /></span>
           <span>
             Contact number limit reached ({MAX_SAVED_CONTACT_NUMBERS} of {MAX_SAVED_CONTACT_NUMBERS} saved numbers). Delete or edit an existing number to add a new one.
           </span>
@@ -147,7 +148,7 @@ export default function ContactNumbersManager({ hideAddButton = false }) {
         </div>
       ) : contactNumbers.length === 0 ? (
         <div className="salo-contacts-empty">
-          <div className="salo-contacts-empty__icon" aria-hidden="true">📱</div>
+          <div className="salo-contacts-empty__icon" aria-hidden="true"><UiIcon name="smartphone" size={28} /></div>
           <h3 className="salo-contacts-empty__title">No Saved Contact Numbers Yet</h3>
           <p className="salo-contacts-empty__text">
             Save your personal, work, or alternate mobile numbers so riders can reach you easily at checkout.
@@ -202,7 +203,7 @@ export default function ContactNumbersManager({ hideAddButton = false }) {
                   onClick={() => handleOpenEdit(contact)}
                   aria-label={`Edit ${contact.label} (${contact.phoneNumber})`}
                 >
-                  ✏️ Edit
+                  <UiIcon name="edit" size={13} /> Edit
                 </button>
 
                 <button
@@ -211,7 +212,7 @@ export default function ContactNumbersManager({ hideAddButton = false }) {
                   onClick={() => setDeleteTarget(contact)}
                   aria-label={`Delete ${contact.label} (${contact.phoneNumber})`}
                 >
-                  🗑️ Delete
+                  <UiIcon name="trash" size={13} /> Delete
                 </button>
               </div>
             </article>

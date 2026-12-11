@@ -157,6 +157,7 @@ export default function OwnerSettingsPage() {
           reservation_deposit_required: Boolean(profile.reservation_deposit_required ?? false),
           reservation_deposit_amount: Number(profile.reservation_deposit_amount ?? 0),
           reservation_service_fee: Number(profile.reservation_service_fee ?? 0),
+          reservation_overtime_fee_per_hour: Number(profile.reservation_overtime_fee_per_hour ?? 100),
           reservation_notes: profile.reservation_notes || '',
         };
         setSavedForm(initialRestForm);
@@ -259,6 +260,7 @@ export default function OwnerSettingsPage() {
               reservation_deposit_required: Boolean(form.reservation_deposit_required),
               reservation_deposit_amount: Number(form.reservation_deposit_amount || 0),
               reservation_service_fee: Number(form.reservation_service_fee || 0),
+              reservation_overtime_fee_per_hour: Number(form.reservation_overtime_fee_per_hour ?? 100),
             })
           : Promise.resolve(null),
         accountService.updateSettings(accountSettings),
@@ -719,6 +721,24 @@ export default function OwnerSettingsPage() {
                   disabled={!canEditBusiness}
                   value={form?.reservation_service_fee ?? 0}
                   onChange={(e) => updateField('reservation_service_fee', e.target.value)}
+                />
+              </SettingsField>
+
+              <SettingsField
+                id="owner-res-overtime-fee"
+                label="Overtime charge per hour (₱)"
+                hint="Additional hourly fee charged if a guest stays beyond their 1–3 hour reserved slot."
+                error={fieldErrors.reservation_overtime_fee_per_hour}
+              >
+                <input
+                  id="owner-res-overtime-fee"
+                  type="number"
+                  min="0"
+                  max="10000"
+                  step="0.01"
+                  disabled={!canEditBusiness}
+                  value={form?.reservation_overtime_fee_per_hour ?? 100}
+                  onChange={(e) => updateField('reservation_overtime_fee_per_hour', e.target.value)}
                 />
               </SettingsField>
             </div>

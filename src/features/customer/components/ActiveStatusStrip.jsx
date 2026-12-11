@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { Link } from 'react-router-dom';
 import './ActiveStatusStrip.css';
 
@@ -46,7 +47,7 @@ export default function ActiveStatusStrip({ activeOrder, activeOrders = [], rese
       {hasOrder && (
         <div className="status-card">
           <span className="status-card__icon status-card__icon--order" aria-hidden="true">
-            🛵
+            <UiIcon name="bike" size={18} />
           </span>
 
           <div className="status-card__body">
@@ -68,7 +69,7 @@ export default function ActiveStatusStrip({ activeOrder, activeOrders = [], rese
       {reservation && (
         <div className="status-card">
           <span className="status-card__icon status-card__icon--reservation" aria-hidden="true">
-            📅
+            <UiIcon name="calendar" size={18} />
           </span>
 
           <div className="status-card__body">

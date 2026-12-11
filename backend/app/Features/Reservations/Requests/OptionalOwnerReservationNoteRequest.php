@@ -29,6 +29,7 @@ class OptionalOwnerReservationNoteRequest extends FormRequest
     {
         return [
             'note' => ['nullable', 'string', 'max:255'],
+            'waive_overtime' => ['nullable', 'boolean'],
         ];
     }
 }

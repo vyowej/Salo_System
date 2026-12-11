@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -7,7 +8,6 @@ import ReservationPreOrderSection from '../components/ReservationPreOrderSection
 import Button from '../../../components/common/Button';
 import Badge from '../../../components/common/Badge';
 import Modal from '../../../components/common/Modal';
-import { formatTimeUntilExpiry } from '../../../utils/reservationExpiryUtils';
 import {
   AlertIcon,
   CalendarIcon,
@@ -68,6 +68,7 @@ export default function ReservationsPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
+  const [confirmingId, setConfirmingId] = useState(null);
 
   const [detailsRes, setDetailsRes] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -367,6 +368,25 @@ export default function ReservationsPage() {
       setDepositError(err?.message || 'Unable to update payment status.');
     } finally {
       setDepositBusy(false);
+    }
+  };
+
+  const handleConfirmAttendance = async (res) => {
+    const targetId = res?.reservationId || res?.id;
+    if (!targetId || confirmingId) return;
+    setConfirmingId(targetId);
+    try {
+      const updated = await customerService.confirmReservationAttendance(targetId);
+      const refLabel = updated?.reference || res.reference || targetId;
+      setSuccessBanner(`Attendance confirmed for ${refLabel}. Please arrive 15 minutes before your reservation time.`);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('salo:notificationsUpdated'));
+      }
+      await loadReservations();
+    } catch (err) {
+      setError(err?.message || 'Unable to confirm attendance.');
+    } finally {
+      setConfirmingId(null);
     }
   };
 
@@ -689,8 +709,8 @@ export default function ReservationsPage() {
                 </div>
 
                 <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
-                  <Button variant="outline" size="sm">
-                    Find a Restaurant Table
+                  <Button variant="primary" size="sm">
+                    + Find a Restaurant Table
                   </Button>
                 </Link>
               </div>
@@ -721,7 +741,7 @@ export default function ReservationsPage() {
                     return (
                       <article
                         key={res.reservationId || res.id}
-                        className="customer-res-card customer-reservation-card brand-card brand-card--green"
+                        className="customer-res-card customer-reservation-card"
                       >
                         <div className="customer-res-card__header customer-reservation-card__heading">
                           <div className="customer-res-card__title-area">
@@ -735,7 +755,12 @@ export default function ReservationsPage() {
                                     {res.restaurantName}
                                   </Link>
                                 </h2>
-                                <Badge variant={badgeVariant} dot size="sm">
+                                <Badge
+                                  variant={badgeVariant}
+                                  dot
+                                  size="md"
+                                  style={{ fontSize: 15, fontWeight: 700, padding: '4px 12px' }}
+                                >
                                   {res.status}
                                 </Badge>
                               </div>
@@ -760,8 +785,8 @@ export default function ReservationsPage() {
 
                           <div className="customer-res-card__header-right customer-reservation-card__actions">
                             {canRequestCancel && (
-                              <Button variant="danger-outline" size="sm" onClick={() => handleCancelClick(res)}>
-                                Cancel reservation
+                              <Button variant="danger" size="sm" onClick={() => handleCancelClick(res)}>
+                                Cancel Reservation
                               </Button>
                             )}
                           </div>
@@ -782,7 +807,10 @@ export default function ReservationsPage() {
                         <div className="customer-res-card__details customer-reservation-card__details">
                           <div className="customer-res-detail-item">
                             <span className="customer-res-detail-item__label"><CalendarIcon size={13} /> Date &amp; Time</span>
-                            <p className="customer-res-detail-item__value">{res.date} at {res.time}</p>
+                            <p className="customer-res-detail-item__value">
+                              {res.date} at {res.time}
+                              {res.durationMinutes ? ` · ${Math.round(res.durationMinutes / 60)} hr(s)` : ''}
+                            </p>
                           </div>
                           <div className="customer-res-detail-item">
                             <span className="customer-res-detail-item__label"><UsersIcon size={13} /> Party Size</span>
@@ -804,13 +832,98 @@ export default function ReservationsPage() {
                         </div>
 
                         {res.preOrder && (
-                          <div style={{ padding: '6px 20px', fontSize: 12, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <Badge variant={res.preOrder.orderStatus === 'ready' || res.preOrder.orderStatus === 'completed' ? 'success' : res.preOrder.orderStatus === 'cancelled' || res.preOrder.orderStatus === 'rejected' ? 'default' : 'info'}>
-                              Pre-Order: {res.preOrder.statusLabel}
-                            </Badge>
-                            <span>
-                              {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          <div style={{
+                            margin: '10px 18px 0',
+                            padding: '10px 14px',
+                            borderRadius: 10,
+                            background: 'rgba(15, 118, 110, 0.1)',
+                            border: '1px solid rgba(15, 118, 110, 0.28)',
+                            borderLeft: '4px solid #0f766e',
+                            fontSize: 13,
+                            color: 'var(--text-primary)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            flexWrap: 'wrap',
+                          }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                              <Badge variant={res.preOrder.orderStatus === 'ready' || res.preOrder.orderStatus === 'completed' ? 'success' : res.preOrder.orderStatus === 'cancelled' || res.preOrder.orderStatus === 'rejected' ? 'default' : 'info'}>
+                                Pre-Order: {res.preOrder.statusLabel}
+                              </Badge>
+                              <strong style={{ color: '#0f172a', fontWeight: 800 }}>
+                                {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </strong>
+                            </div>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: '#ffffff', background: '#0f766e', padding: '3px 10px', borderRadius: 999 }}>
+                              Pay at Restaurant
                             </span>
+                          </div>
+                        )}
+
+                        {res.canConfirmAttendance && (
+                          <div style={{
+                            margin: '8px 20px',
+                            padding: '10px 12px',
+                            borderRadius: 10,
+                            background: 'rgba(234, 88, 12, 0.08)',
+                            border: '1px solid rgba(234, 88, 12, 0.35)',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                            fontSize: 12,
+                          }}>
+                            <div>
+                              <strong style={{ color: 'var(--text-primary)' }}>2-Hour Confirmation Check:</strong>{' '}
+                              <span style={{ color: 'var(--text-secondary)' }}>
+                                Confirm you&apos;re coming or cancel before the 1-hour cutoff to free the table.
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                loading={confirmingId === (res.reservationId || res.id)}
+                                onClick={() => handleConfirmAttendance(res)}
+                              >
+                                Confirm I&apos;m Coming
+                              </Button>
+                              {canRequestCancel && (
+                                <Button variant="danger-outline" size="sm" onClick={() => handleCancelClick(res)}>
+                                  Cancel &amp; Free Table
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {res.statusCode === 'confirmed' && (res.attendanceStatus === 'confirmed' || res.attendanceStatus === 'auto_confirmed') && (
+                          <div style={{
+                            margin: '6px 20px',
+                            padding: '8px 12px',
+                            borderRadius: 8,
+                            background: '#ecfdf5',
+                            border: '1px solid #a7f3d0',
+                            color: '#065f46',
+                            fontSize: 12,
+                            fontWeight: 600,
+                          }}>
+                            ✓ {res.attendanceStatus === 'auto_confirmed' ? 'Auto-Confirmed' : 'Attendance Confirmed'} — Please arrive 15 minutes before your reservation time.
+                          </div>
+                        )}
+
+                        {res.overtimeFee > 0 && (
+                          <div style={{ margin: '6px 20px', padding: '8px 12px', borderRadius: 8, background: '#fff7ed', color: '#9a3412', fontSize: 12, fontWeight: 600 }}>
+                            Overtime Charge Recorded: ₱{Number(res.overtimeFee).toLocaleString('en-PH', { minimumFractionDigits: 2 })} ({res.overtimeMinutes} mins over stay)
+                          </div>
+                        )}
+
+                        {res.statusCode === 'no_show' && (
+                          <div style={{ margin: '6px 20px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12, fontWeight: 600 }}>
+                            Account Flagged for No-Show.
+                            {res.hasUnpaidPreorderDefault && ' Because this booking included a pay-at-restaurant pre-order, legal/recovery measures may be taken between the restaurant and customer.'}
                           </div>
                         )}
 
@@ -820,19 +933,16 @@ export default function ReservationsPage() {
                           </div>
                         )}
 
-                        {(res.statusCode === 'pending' || res.statusCode === 'awaiting_payment') && res.expiresAt && (() => {
-                          const expiryInfo = formatTimeUntilExpiry(res.expiresAt);
-                          if (!expiryInfo) return null;
-                          return (
-                            <div style={{ padding: '4px 20px 8px', fontSize: 12, color: expiryInfo.expired ? '#b91c1c' : '#92400e', fontWeight: 600 }}>
-                              {expiryInfo.expired
-                                ? 'Request expired'
-                                : res.statusCode === 'awaiting_payment'
-                                  ? `Deposit due — expires in ${expiryInfo.label}`
-                                  : `Waiting for the restaurant · request expires in ${expiryInfo.label}`}
-                            </div>
-                          );
-                        })()}
+                        {res.statusCode === 'confirmed' && res.attendanceStatus === 'unconfirmed' && !res.canConfirmAttendance && (
+                          <p style={{
+                            margin: '8px 18px 0',
+                            fontSize: 12,
+                            color: 'var(--text-muted, #64748b)',
+                            fontStyle: 'italic',
+                          }}>
+                            Note: You&apos;ll receive a confirmation check 2 hrs before arrival (free cancel up to 1 hr before).
+                          </p>
+                        )}
 
                         {res.statusCode === 'expired' && (
                           <div style={{ padding: '6px 20px', fontSize: 12, color: '#991b1b', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -844,10 +954,24 @@ export default function ReservationsPage() {
                         )}
 
                         <div className="customer-res-card__footer">
-                          <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
+                          <Button variant="primary" size="sm" onClick={() => handleOpenDetails(res)}>
                             View Full Details
                           </Button>
-                          <Link to={`/customer/restaurants/${res.restaurantId || ''}`} style={{ textDecoration: 'none', fontSize: 12, color: 'var(--accent)', fontWeight: 600 }}>
+                          <Link
+                            to={`/customer/restaurants/${res.restaurantId || ''}`}
+                            style={{
+                              textDecoration: 'none',
+                              fontSize: 12,
+                              color: '#ffffff',
+                              background: '#0f766e',
+                              padding: '7px 14px',
+                              borderRadius: 8,
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 4,
+                            }}
+                          >
                             Explore Restaurant Menu →
                           </Link>
                         </div>
@@ -989,6 +1113,16 @@ export default function ReservationsPage() {
                         </div>
 
                         <div className="customer-res-card__compact-actions">
+                          {res.canConfirmAttendance && (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              loading={confirmingId === (res.reservationId || res.id)}
+                              onClick={() => handleConfirmAttendance(res)}
+                            >
+                              Confirm I&apos;m Coming
+                            </Button>
+                          )}
                           <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
                             View Full Details
                           </Button>
@@ -1353,7 +1487,7 @@ export default function ReservationsPage() {
                               rel="noopener noreferrer"
                               style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)' }}
                             >
-                              Open Payment Page ↗
+                              Open Payment Page <UiIcon name="external-link" size={13} />
                             </a>
                           ) : (
                             <>

@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useMemo } from 'react';
 import Badge from '../../../components/common/Badge';
 import RiderDocumentUploadCard from './RiderDocumentUploadCard';
@@ -26,7 +27,7 @@ export default function VehicleDocumentsStep({
         </div>
 
         <div className="walker-docs-notice">
-          <div className="notice-icon" aria-hidden="true">🚶</div>
+          <div className="notice-icon" aria-hidden="true"><UiIcon name="walk" size={22} /></div>
           <div className="notice-copy">
             <h3 className="notice-title">No Driver’s License or Vehicle Registration Needed</h3>
             <p className="notice-desc">

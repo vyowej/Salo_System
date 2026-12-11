@@ -69,6 +69,20 @@ class CustomerReservationController extends Controller
         );
     }
 
+    public function confirmAttendance(Request $request, int $id): JsonResponse
+    {
+        $reservation = $this->customerReservationService->confirmAttendance(
+            user: $request->user(),
+            reservationId: $id,
+            request: $request,
+        );
+
+        return ApiResponse::success(
+            data: ['reservation' => $reservation],
+            message: 'Attendance confirmed. Please arrive 15 minutes before your reservation time.',
+        );
+    }
+
     public function initiateDeposit(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([

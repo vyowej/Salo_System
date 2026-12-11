@@ -25,6 +25,7 @@ class GetReservationSlotTablesRequest extends FormRequest
                 'regex:/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)?$/',
             ],
             'party_size' => ['required', 'integer', 'min:1', 'max:100'],
+            'duration_minutes' => ['nullable', 'integer', 'in:60,120,180'],
             'dining_area' => ['nullable', 'string', 'max:100'],
         ];
     }

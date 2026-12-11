@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useState, useEffect, useCallback } from 'react';
 import Button from '../../../components/common/Button';
 
@@ -12,8 +13,8 @@ const HERO_SLIDES = [
     image: '/promo/promo.png',
     imageAlt: 'SALO featured spread — order neighborhood favorites and reserve tables',
     badges: [
-      { id: 'rating', text: '⭐ 4.8 Top Rated', position: 'top-right' },
-      { id: 'delivery', text: '🕒 25 min delivery', position: 'bottom-left' },
+      { id: 'rating', icon: 'star', text: '4.8 Top Rated', position: 'top-right' },
+      { id: 'delivery', icon: 'clock', text: '25 min delivery', position: 'bottom-left' },
     ],
   },
   {
@@ -26,8 +27,8 @@ const HERO_SLIDES = [
     image: '/images/landing/restaurant-interior.png',
     imageAlt: 'Warmly lit Filipino restaurant dining room ready for reservations',
     badges: [
-      { id: 'confirm', text: '✨ Instant Confirmation', position: 'top-right' },
-      { id: 'rated', text: '⭐ 4.9 Host Rated', position: 'bottom-left' },
+      { id: 'confirm', icon: 'sparkles', text: 'Instant Confirmation', position: 'top-right' },
+      { id: 'rated', icon: 'star', text: '4.9 Host Rated', position: 'bottom-left' },
     ],
   },
   {
@@ -40,8 +41,8 @@ const HERO_SLIDES = [
     image: '/images/landing/hero-food.png',
     imageAlt: 'Authentic Filipino dishes freshly prepared by partner kitchens',
     badges: [
-      { id: 'top-rated', text: '⭐ 4.8 Top Rated', position: 'top-right' },
-      { id: 'fresh', text: '🌿 100% Local Kitchens', position: 'bottom-left' },
+      { id: 'top-rated', icon: 'star', text: '4.8 Top Rated', position: 'top-right' },
+      { id: 'fresh', icon: 'leaf', text: '100% Local Kitchens', position: 'bottom-left' },
     ],
   },
 ];
@@ -192,9 +193,10 @@ export default function HeroCarousel({ onExploreClick, onReserveClick }) {
               <span
                 key={badge.id}
                 className={`customer-glass-badge customer-glass-badge--${badge.position}`}
-                style={{ '--float-delay': `${bIdx * -1.8}s` }}
+                style={{ '--float-delay': `${bIdx * -1.8}s`, display: 'inline-flex', alignItems: 'center', gap: 5 }}
               >
-                {badge.text}
+                {badge.icon && <UiIcon name={badge.icon} size={13} />}
+                <span>{badge.text}</span>
               </span>
             ))}
           </div>

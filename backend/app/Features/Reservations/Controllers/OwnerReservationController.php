@@ -186,6 +186,7 @@ class OwnerReservationController extends Controller
                     note: $validated['note'] ?? null,
                     restaurantId: $restaurantId,
                     request: $request,
+                    waiveOvertime: (bool) ($validated['waive_overtime'] ?? false),
                 ),
             ],
             message: 'Reservation completed.',

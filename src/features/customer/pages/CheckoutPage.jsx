@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
@@ -13,6 +14,7 @@ import ItemizedPaymentSummary from '../components/ItemizedPaymentSummary';
 import useDeliveryFeeQuotes from '../hooks/useDeliveryFeeQuotes';
 import { formatFormalAddress } from '../../../utils/addressFormatter';
 import ContactNumberFormModal from '../components/ContactNumberFormModal';
+import DemoPaymentModal from '../../../components/payments/DemoPaymentModal';
 import './CheckoutPage.css';
 import {
   buildCheckoutPayload,
@@ -27,10 +29,10 @@ import {
 } from '../utils/checkoutAddressValidation';
 
 const PAYMENT_METHODS = [
-  { id: 'cod', name: 'Cash on Delivery (COD)', desc: 'Pay with cash upon arrival of each delivery', icon: '💵', enabled: true },
-  { id: 'gcash', name: 'GCash', desc: 'Pay instantly via GCash e-wallet', icon: '📱', enabled: true },
-  { id: 'maya', name: 'Maya', desc: 'Pay instantly via Maya e-wallet', icon: '💳', enabled: true },
-  { id: 'card', name: 'Credit or Debit Card', desc: 'Visa / Mastercard online card payment', icon: '💳', enabled: true },
+  { id: 'cod', name: 'Cash on Delivery (COD)', desc: 'Pay with cash upon arrival of each delivery', icon: 'banknote', enabled: true },
+  { id: 'gcash', name: 'GCash', desc: 'Pay instantly via GCash e-wallet', icon: 'smartphone', enabled: true },
+  { id: 'maya', name: 'Maya', desc: 'Pay instantly via Maya e-wallet', icon: 'credit-card', enabled: true },
+  { id: 'card', name: 'Credit or Debit Card', desc: 'Visa / Mastercard online card payment', icon: 'credit-card', enabled: true },
 ];
 
 function createIdempotencyKey() {
@@ -83,6 +85,7 @@ export default function CheckoutPage() {
   const [selectedRestPromosBySubOrder, setSelectedRestPromosBySubOrder] = useState({});
   const [paymentActionLoading, setPaymentActionLoading] = useState(false);
   const [paymentActionError, setPaymentActionError] = useState('');
+  const [demoPaymentOpen, setDemoPaymentOpen] = useState(false);
   const idempotencyKeyRef = useRef(createIdempotencyKey());
 
   const subOrders = useMemo(
@@ -274,8 +277,27 @@ export default function CheckoutPage() {
     try {
       const updated = await customerService.confirmPayment(confirmedCheckout.payment.payment_id);
       setConfirmedCheckout((prev) => (prev ? { ...prev, checkout_status: updated?.payment_status === 'paid' ? 'paid' : prev.checkout_status, payment: updated } : prev));
+      setDemoPaymentOpen(false);
     } catch (err) {
       setPaymentActionError(err?.message || 'Unable to confirm payment.');
+    } finally {
+      setPaymentActionLoading(false);
+    }
+  };
+
+  const handleFailOnlinePayment = async () => {
+    if (!confirmedCheckout?.payment?.payment_id) return;
+    setPaymentActionLoading(true);
+    setPaymentActionError('');
+    try {
+      const updated = await customerService.failPayment(
+        confirmedCheckout.payment.payment_id,
+        'Simulated failed payment in offline demo mode.',
+      );
+      setConfirmedCheckout((prev) => (prev ? { ...prev, payment: updated } : prev));
+      setDemoPaymentOpen(false);
+    } catch (err) {
+      setPaymentActionError(err?.message || 'Unable to update payment status.');
     } finally {
       setPaymentActionLoading(false);
     }
@@ -358,36 +380,21 @@ export default function CheckoutPage() {
                   {paymentActionError}
                 </p>
               )}
-              {paymentObj.checkout_url ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                  <a
-                    href={paymentObj.checkout_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ textDecoration: 'none' }}
-                  >
-                    <Button variant="primary" type="button">
-                      {`Proceed to Payment (₱${Number(paymentObj.amount || 0).toFixed(2)})`}
-                    </Button>
-                  </a>
-                  <Button variant="secondary" onClick={handleRefreshPaymentStatus} disabled={paymentActionLoading}>
-                    {paymentActionLoading ? 'Checking Status...' : 'Refresh Payment Status'}
-                  </Button>
-                </div>
-              ) : paymentObj.provider_name === 'xendit' ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                  <Button variant="primary" onClick={handleRetryPaymentInitiation} disabled={paymentActionLoading}>
-                    {paymentActionLoading ? 'Generating Payment Link...' : 'Retry Payment Link'}
-                  </Button>
-                  <Button variant="secondary" onClick={handleRefreshPaymentStatus} disabled={paymentActionLoading}>
-                    {paymentActionLoading ? 'Checking Status...' : 'Refresh Payment Status'}
-                  </Button>
-                </div>
-              ) : (
-                <Button variant="primary" onClick={handleConfirmOnlinePayment} disabled={paymentActionLoading}>
-                  {paymentActionLoading ? 'Confirming Payment...' : `Pay ₱${Number(paymentObj.amount || 0).toFixed(2)} Now`}
-                </Button>
-              )}
+              <Button variant="primary" onClick={() => setDemoPaymentOpen(true)} disabled={paymentActionLoading}>
+                {paymentActionLoading ? 'Processing...' : `Pay ₱${Number(paymentObj.amount || 0).toFixed(2)} Now`}
+              </Button>
+              <DemoPaymentModal
+                open={demoPaymentOpen}
+                onClose={() => setDemoPaymentOpen(false)}
+                channel={paymentObj.payment_channel || confirmedCheckout.payment_method}
+                amount={paymentObj.amount}
+                reference={paymentObj.payment_reference}
+                defaultAccount={user?.phone_number || ''}
+                loading={paymentActionLoading}
+                error={paymentActionError}
+                onConfirm={handleConfirmOnlinePayment}
+                onFail={handleFailOnlinePayment}
+              />
             </div>
           )}
 
@@ -530,6 +537,9 @@ export default function CheckoutPage() {
       setServerGroupTotals({});
       idempotencyKeyRef.current = createIdempotencyKey();
       setConfirmedCheckout(checkout);
+      if (checkout?.payment?.payment_status === 'requires_customer_action') {
+        setDemoPaymentOpen(true);
+      }
     } catch (err) {
       if (err?.status === 409 && Array.isArray(err?.data?.data?.groups)) {
         const nextTotals = {};
@@ -685,7 +695,7 @@ export default function CheckoutPage() {
                       </h3>
                     </div>
                     <Badge variant={group.fulfillment === 'delivery' ? 'primary' : 'info'} size="sm">
-                      {group.fulfillment === 'delivery' ? '🛵 Delivery' : '🛍️ Pickup'}
+                      {group.fulfillment === 'delivery' ? <><UiIcon name="bike" size={14} /> Delivery</> : <><UiIcon name="shopping-bag" size={14} /> Pickup</>}
                     </Badge>
                   </div>
 
@@ -756,10 +766,10 @@ export default function CheckoutPage() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 3, flexWrap: 'wrap' }}>
                             <strong style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-primary)' }}>
-                              {group.deliveryAddress.label === 'Home' && '🏠 '}
-                              {group.deliveryAddress.label === 'Work' && '💼 '}
-                              {group.deliveryAddress.label === 'School' && '🎓 '}
-                              {!['Home', 'Work', 'School'].includes(group.deliveryAddress.label) && '📍 '}
+                              {group.deliveryAddress.label === 'Home' && <UiIcon name="home" size={14} style={{ marginRight: 4 }} />}
+                              {group.deliveryAddress.label === 'Work' && <UiIcon name="briefcase" size={14} style={{ marginRight: 4 }} />}
+                              {group.deliveryAddress.label === 'School' && <UiIcon name="graduation-cap" size={14} style={{ marginRight: 4 }} />}
+                              {!['Home', 'Work', 'School'].includes(group.deliveryAddress.label) && <UiIcon name="map-pin" size={14} style={{ marginRight: 4 }} />}
                               {group.deliveryAddress.label}
                             </strong>
                             {group.deliveryAddress.isDefault && <Badge variant="success" size="sm">Default</Badge>}
@@ -1061,7 +1071,7 @@ export default function CheckoutPage() {
                             )}
                           </div>
                           <p style={{ margin: '2px 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                            📱 {contact.phoneNumber}
+                            <UiIcon name="smartphone" size={14} /> {contact.phoneNumber}
                           </p>
                         </div>
                       </label>
@@ -1122,7 +1132,7 @@ export default function CheckoutPage() {
                       disabled={!method.enabled}
                       onChange={() => method.enabled && setPaymentMethod(method.id)}
                     />
-                    <span style={{ fontSize: 20 }}>{method.icon}</span>
+                    <span style={{ display: 'inline-flex', color: 'var(--accent)' }}><UiIcon name={method.icon} size={20} /></span>
                     <div style={{ flex: 1 }}>
                       <p style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-primary)' }}>
                         {method.name}
@@ -1224,7 +1234,7 @@ export default function CheckoutPage() {
                                 }}
                               >
                                 <span>
-                                  <strong>🎟 {v.promo_name}</strong>
+                                  <strong><UiIcon name="ticket" size={14} /> {v.promo_name}</strong>
                                   {!eligible && (
                                     <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
                                       Spend ₱{(minSpend - deliverySubtotal).toFixed(0)} more to use
@@ -1275,7 +1285,7 @@ export default function CheckoutPage() {
                                   }}
                                 >
                                   <span>
-                                    <strong>🎟 {v.promo_name}</strong>
+                                    <strong><UiIcon name="ticket" size={14} /> {v.promo_name}</strong>
                                     {!eligible && (
                                       <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
                                         Spend ₱{(minSpend - subSubtotal).toFixed(0)} more to use
@@ -1356,7 +1366,7 @@ export default function CheckoutPage() {
             lineHeight: 1.4,
             textAlign: 'center',
           }}>
-            🛡️ Encrypted & trace-logged under authoritative SALO Business Rules.
+            <UiIcon name="shield" size={14} /> Encrypted & trace-logged under authoritative SALO Business Rules.
           </div>
         </div>
       </div>

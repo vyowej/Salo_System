@@ -1,29 +1,30 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useRef, useState, useEffect, useCallback, forwardRef } from 'react';
 
-const CATEGORY_EMOJI_MAP = [
-  { match: /^all$/i, emoji: '🍽️' },
-  { match: /filipino|lutong|pinoy|kapampangan|ilocano|bicol/i, emoji: '🍲' },
-  { match: /grill|bbq|inasal|barbecue|ihaw|roast/i, emoji: '🔥' },
-  { match: /seafood|fish|crab|shrimp/i, emoji: '🦐' },
-  { match: /noodle|ramen|pancit|lomi|mami|pasta/i, emoji: '🍜' },
-  { match: /cafe|coffee|bakery|bread|pastry|merienda/i, emoji: '🥐' },
-  { match: /dessert|sweet|halo|ice cream|cake/i, emoji: '🍧' },
-  { match: /pizza|italian/i, emoji: '🍕' },
-  { match: /japanese|sushi|korean|asian|chinese|thai/i, emoji: '🥢' },
-  { match: /healthy|salad|vegan|vegetarian|organic/i, emoji: '🥗' },
-  { match: /burger|fast|sandwich|chicken|wings/i, emoji: '🍔' },
-  { match: /drink|tea|boba|juice|beverage/i, emoji: '🧋' },
-  { match: /breakfast|silog|brunch/i, emoji: '🍳' },
+const CATEGORY_ICON_MAP = [
+  { match: /^all$/i, icon: 'utensils' },
+  { match: /filipino|lutong|pinoy|kapampangan|ilocano|bicol/i, icon: 'soup' },
+  { match: /grill|bbq|inasal|barbecue|ihaw|roast/i, icon: 'flame' },
+  { match: /seafood|fish|crab|shrimp/i, icon: 'fish' },
+  { match: /noodle|ramen|pancit|lomi|mami|pasta/i, icon: 'soup' },
+  { match: /cafe|coffee|bakery|bread|pastry|merienda/i, icon: 'croissant' },
+  { match: /dessert|sweet|halo|ice cream|cake/i, icon: 'ice-cream' },
+  { match: /pizza|italian/i, icon: 'pizza' },
+  { match: /japanese|sushi|korean|asian|chinese|thai/i, icon: 'utensils' },
+  { match: /healthy|salad|vegan|vegetarian|organic/i, icon: 'salad' },
+  { match: /burger|fast|sandwich|chicken|wings/i, icon: 'burger' },
+  { match: /drink|tea|boba|juice|beverage/i, icon: 'cup' },
+  { match: /breakfast|silog|brunch/i, icon: 'egg' },
 ];
 
-function getCategoryEmoji(label = '') {
+function getCategoryIconName(label = '') {
   const normalized = String(label).trim();
-  for (const entry of CATEGORY_EMOJI_MAP) {
+  for (const entry of CATEGORY_ICON_MAP) {
     if (entry.match.test(normalized)) {
-      return entry.emoji;
+      return entry.icon;
     }
   }
-  return '🍴';
+  return 'utensils';
 }
 
 const CategoryChips = forwardRef(function CategoryChips(
@@ -94,7 +95,7 @@ const CategoryChips = forwardRef(function CategoryChips(
               aria-pressed={isActive}
             >
               <span className="category-chip__icon" aria-hidden="true">
-                {getCategoryEmoji(label)}
+                <UiIcon name={getCategoryIconName(label)} size={15} />
               </span>
               <span className="category-chip__label">{label}</span>
             </button>

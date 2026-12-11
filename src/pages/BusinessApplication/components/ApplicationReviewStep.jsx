@@ -1,3 +1,4 @@
+import UiIcon from '../../../components/common/AppIcons';
 import { useMemo, useEffect, useRef } from 'react';
 import Badge from '../../../components/common/Badge';
 import Button from '../../../components/common/Button';
@@ -234,7 +235,7 @@ export default function ApplicationReviewStep({
               return (
                 <div key={doc.id} className="review-doc-row">
                   <div className="review-doc-left">
-                    <span className="review-doc-icon" aria-hidden="true">📄</span>
+                    <span className="review-doc-icon" aria-hidden="true"><UiIcon name="file-text" size={18} /></span>
                     <div>
                       <span className="review-doc-name">{doc.title}</span>
                       {uploaded?.name && <small style={{ display: 'block', color: 'var(--text-secondary, #525252)' }}>{uploaded.name}</small>}
@@ -259,7 +260,7 @@ export default function ApplicationReviewStep({
                   return (
                     <div key={doc.id} className="review-doc-row">
                       <div className="review-doc-left">
-                        <span className="review-doc-icon" aria-hidden="true">📄</span>
+                        <span className="review-doc-icon" aria-hidden="true"><UiIcon name="file-text" size={18} /></span>
                         <div>
                           <span className="review-doc-name">{doc.title}</span>
                           {uploaded?.name && <small style={{ display: 'block', color: 'var(--text-secondary, #525252)' }}>{uploaded.name}</small>}
@@ -286,7 +287,7 @@ export default function ApplicationReviewStep({
                   return (
                     <div key={doc.id} className="review-doc-row">
                       <div className="review-doc-left">
-                        <span className="review-doc-icon" aria-hidden="true">📄</span>
+                        <span className="review-doc-icon" aria-hidden="true"><UiIcon name="file-text" size={18} /></span>
                         <div>
                           <span className="review-doc-name">{doc.title}</span>
                           {uploaded?.name && <small style={{ display: 'block', color: 'var(--text-secondary, #525252)' }}>{uploaded.name}</small>}
@@ -445,10 +446,10 @@ export default function ApplicationReviewStep({
             <div className="review-item full-width">
               <span className="review-label">Activated Services</span>
               <div className="review-pill-tags">
-                {configuration.services?.delivery && <Badge variant="info" size="sm">🛵 Delivery</Badge>}
-                {configuration.services?.pickup && <Badge variant="info" size="sm">🛍️ Pickup</Badge>}
-                {configuration.services?.dineIn && <Badge variant="info" size="sm">🍽️ Dine-in</Badge>}
-                {configuration.services?.tableReservations && <Badge variant="info" size="sm">📅 Reservations</Badge>}
+                {configuration.services?.delivery && <Badge variant="info" size="sm"><UiIcon name="bike" size={13} /> Delivery</Badge>}
+                {configuration.services?.pickup && <Badge variant="info" size="sm"><UiIcon name="shopping-bag" size={13} /> Pickup</Badge>}
+                {configuration.services?.dineIn && <Badge variant="info" size="sm"><UiIcon name="utensils" size={13} /> Dine-in</Badge>}
+                {configuration.services?.tableReservations && <Badge variant="info" size="sm"><UiIcon name="calendar" size={13} /> Reservations</Badge>}
               </div>
             </div>
             <div className="review-item">

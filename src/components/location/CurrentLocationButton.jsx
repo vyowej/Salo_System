@@ -1,3 +1,4 @@
+import UiIcon from '../common/AppIcons';
 import { useState } from 'react';
 import Button from '../common/Button';
 
@@ -60,7 +61,7 @@ export default function CurrentLocationButton({
       onClick={handleLocate}
       className={className}
     >
-      {locating ? 'Detecting GPS…' : `📍 ${label}`}
+      {locating ? 'Detecting GPS…' : <><UiIcon name="map-pin" size={14} /> {label}</>}
     </Button>
   );
 }

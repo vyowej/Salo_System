@@ -361,10 +361,6 @@ export default function ReservationPreOrderSection({
         </div>
 
         <div className="rpo-summary-box">
-          <div className="rpo-summary-line">
-            <span>Delivery Fee (Dine-in)</span>
-            <span>{formatPeso(0)}</span>
-          </div>
           <div className="rpo-summary-total">
             <span>Pre-Order Subtotal</span>
             <span>{formatPeso(subtotal)}</span>
