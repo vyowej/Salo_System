@@ -49,9 +49,10 @@ class AccountService
             return true;
         }
 
-        $hasVerifiedRestaurant = DB::table('restaurants')
-            ->where('owner_user_id', $user->user_id)
-            ->whereIn('restaurant_status', ['approved', 'active'])
+        $hasVerifiedRestaurant = DB::table('restaurant_owners as ro')
+            ->join('restaurants as r', 'r.restaurant_id', '=', 'ro.restaurant_id')
+            ->where('ro.user_id', $user->user_id)
+            ->whereIn('r.restaurant_status', ['approved', 'active'])
             ->exists();
 
         return $hasVerifiedRestaurant || in_array($user->role, ['rider', 'restaurant_owner'], true);
