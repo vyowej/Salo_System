@@ -1,0 +1,279 @@
+.salo-popover.notification-center-popover {
+  width: min(420px, calc(100vw - 24px));
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-xl);
+}
+
+.salo-popover.notification-center-popover .salo-popover-header {
+  display: block;
+  padding: 18px 18px 14px;
+  border: 0;
+}
+
+.notification-center-header,
+.notification-center-header-actions,
+.notification-center-item-heading {
+  display: flex;
+  align-items: center;
+}
+
+.notification-center-header {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.notification-center-title {
+  margin: 0;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.notification-center-header-actions {
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.notification-center-mark-all,
+.notification-center-see-all,
+.notification-center-retry {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.notification-center-mark-all {
+  padding: 6px 4px;
+  white-space: nowrap;
+}
+
+.notification-center-mark-all:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.notification-center-see-all {
+  padding: 7px 12px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.notification-center-mark-all:hover:not(:disabled),
+.notification-center-retry:hover {
+  color: var(--accent-hover);
+}
+
+.notification-center-see-all:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+
+.salo-popover.notification-center-popover .salo-popover-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 18px 14px;
+  overflow: hidden;
+}
+
+.notification-center-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 4px;
+  margin-bottom: 8px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-secondary);
+}
+
+.notification-center-tab {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.notification-center-tab.is-active {
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.notification-center-tab:focus-visible,
+.notification-center-item:focus-visible,
+.notification-center-mark-all:focus-visible,
+.notification-center-see-all:focus-visible,
+.notification-center-retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.notification-center-results {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notification-center-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.notification-center-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border-secondary);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.notification-center-item:last-child {
+  border-bottom: 0;
+}
+
+.notification-center-item:hover {
+  background: var(--surface-hover);
+}
+
+.notification-center-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: 1px solid var(--border-secondary);
+  border-radius: var(--radius-full);
+  background: var(--surface-primary);
+  color: var(--accent);
+}
+
+.notification-center-icon svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notification-center-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.notification-center-item-heading {
+  gap: 7px;
+  min-width: 0;
+}
+
+.notification-center-item-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-center-item.is-read .notification-center-item-title {
+  font-weight: var(--font-weight-medium);
+}
+
+.notification-center-unread-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.notification-center-time {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.notification-center-description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notification-center-state {
+  padding: 24px 12px;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+  text-align: center;
+}
+
+.notification-center-state p {
+  margin: 0 0 var(--space-2);
+}
+
+.notification-center-retry {
+  padding: 6px 10px;
+}
+
+@media (max-width: 420px) {
+  .salo-popover.notification-center-popover .salo-popover-header {
+    padding: 14px 14px 12px;
+  }
+
+  .notification-center-title {
+    font-size: var(--font-size-md);
+  }
+
+  .notification-center-header-actions {
+    gap: 4px;
+  }
+
+  .notification-center-mark-all {
+    font-size: 11px;
+  }
+
+  .notification-center-see-all {
+    padding: 6px 9px;
+  }
+
+  .salo-popover.notification-center-popover .salo-popover-body {
+    padding: 0 14px 12px;
+  }
+}

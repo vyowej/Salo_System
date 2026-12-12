@@ -106,7 +106,7 @@ test('Customer notification components & pages are wired to customer workspace a
   assert.match(menuSrc, /useWorkspaceNotifications\(/);
   assert.match(menuSrc, /workspace:\s*'customer'/);
   assert.match(menuSrc, /markAsRead\(/);
-  assert.match(menuSrc, /markAllAsRead\(/);
+  assert.match(menuSrc, /onMarkAllAsRead=\{markAllAsRead\}/);
   assert.doesNotMatch(menuSrc, /customerService\.markAllNotificationsRead/);
 
   assert.match(pageSrc, /useWorkspaceNotifications\(/);

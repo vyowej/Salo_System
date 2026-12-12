@@ -16,6 +16,7 @@ import { AdminSearchProvider } from './features/admin/contexts/AdminSearchContex
 const LandingPage = lazy(() => import('./features/public/pages/LandingPage'));
 const ForgotPasswordPage = lazy(() => import('./features/auth/pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./features/auth/pages/ResetPasswordPage'));
+const VerifyEmailPage = lazy(() => import('./features/auth/pages/VerifyEmailPage'));
 
 // Customer Module (Phase 3)
 const CustomerDashboard = lazy(() => import('./features/customer/pages/CustomerDashboard'));
@@ -150,6 +151,10 @@ function AppShell() {
       '/forgot-password': {
         title: 'Reset your password | SALO',
         description: 'Recover your SALO password securely and get back to ordering.',
+      },
+      '/verify-email': {
+        title: 'Verify your email | SALO',
+        description: 'Enter the 6-digit verification code sent to your email to activate your SALO account.',
       },
       '/customer': {
         title: 'Explore & Feed | SALO Customer',
@@ -372,6 +377,7 @@ function AppShell() {
           {/* ── Authentication Flows (Phase 2) ── */}
           <Route path="/login" element={<LandingPage />} />
           <Route path="/register" element={<LandingPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 

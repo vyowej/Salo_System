@@ -21,6 +21,7 @@ export default function Modal({
   children,
   footer,
   hideClose = false,
+  panelClassName = '',
 }) {
   const isVisible = Boolean(open ?? isOpen);
   const panelRef = useRef(null);
@@ -59,7 +60,7 @@ export default function Modal({
       aria-label={title}
     >
       <div
-        className={`modal-panel modal-${size}`}
+        className={`modal-panel modal-${size}${panelClassName ? ` ${panelClassName}` : ''}`}
         ref={panelRef}
         tabIndex={-1}
         style={{ outline: 'none' }}

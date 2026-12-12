@@ -9,7 +9,7 @@ import { getDefaultWorkspace, getWorkspaceHomePath } from '../services/authServi
  * Redirects unauthenticated users to /login with state.from.
  */
 export default function ProtectedRoute({ children, allowedRoles = [] }) {
-  const { isAuthenticated, role, roles, loading } = useAuth();
+  const { user, isAuthenticated, role, roles, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -22,6 +22,10 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (user && !user.email_verified_at && location.pathname !== '/verify-email') {
+    return <Navigate to="/verify-email" state={{ from: location }} replace />;
   }
 
   const userRoles = Array.isArray(roles) && roles.length > 0 ? roles : [role].filter(Boolean);

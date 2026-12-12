@@ -56,12 +56,12 @@ test('RiderLayout, RiderNotificationsMenu, and RiderNotificationsPage are wired 
   assert.match(menuSrc, /useWorkspaceNotifications\(/);
   assert.match(menuSrc, /workspace:\s*'rider'/);
   assert.match(menuSrc, /markAsRead\(/);
-  assert.match(menuSrc, /markAllAsRead\(/);
+  assert.match(menuSrc, /onMarkAllAsRead=\{markAllAsRead\}/);
   assert.match(menuSrc, /getNotificationRoute\(/);
 
   assert.match(pageSrc, /useWorkspaceNotifications\(/);
   assert.match(pageSrc, /workspace:\s*'rider'/);
   assert.match(pageSrc, /state="error"/);
   assert.match(pageSrc, /markAllAsRead\(/);
-  assert.match(pageSrc, /Asia\/Manila/);
+  assert.match(pageSrc, /groupNotificationsByDateManila/);
 });

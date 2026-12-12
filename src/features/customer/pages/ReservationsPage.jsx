@@ -560,89 +560,85 @@ export default function ReservationsPage() {
         </section>
 
         {/* ── Primary Calendar Navigation Bar ────────────────────────── */}
-        <section className="customer-cal-nav" aria-label="Customer Calendar Controls">
-          <div className="customer-cal-nav__left">
-            <h2 className="customer-cal-nav__title">
-              {calendarDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
-            </h2>
-            <div className="customer-cal-nav__controls">
+        <div className="customer-cal-controls">
+          <section className="customer-cal-nav" aria-label="Customer Calendar Controls">
+            <div className="customer-cal-nav__left">
+              <h2 className="customer-cal-nav__title">
+                {calendarDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+              </h2>
+              <div className="customer-cal-nav__controls">
+                <button
+                  type="button"
+                  className="customer-cal-nav__btn"
+                  onClick={() => moveMonth(-1)}
+                  aria-label="Previous Month"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  className="customer-cal-nav__today-btn"
+                  onClick={jumpToToday}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className="customer-cal-nav__btn"
+                  onClick={() => moveMonth(1)}
+                  aria-label="Next Month"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+
+            {/* View Mode Switcher */}
+            <div className="customer-cal-nav__view-switcher" role="group" aria-label="View Switcher">
               <button
                 type="button"
-                className="customer-cal-nav__btn"
-                onClick={() => moveMonth(-1)}
-                aria-label="Previous Month"
+                className={`customer-cal-nav__tab ${viewMode === 'calendar' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('calendar')}
               >
-                ‹
+                <CalendarIcon size={15} /> Reservation Calendar
               </button>
               <button
                 type="button"
-                className="customer-cal-nav__today-btn"
-                onClick={jumpToToday}
+                className={`customer-cal-nav__tab ${viewMode === 'list' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('list')}
               >
-                Today
-              </button>
-              <button
-                type="button"
-                className="customer-cal-nav__btn"
-                onClick={() => moveMonth(1)}
-                aria-label="Next Month"
-              >
-                ›
+                <ClipboardIcon size={15} /> All Bookings List
               </button>
             </div>
-          </div>
+          </section>
 
-          {/* View Mode Switcher */}
-          <div className="customer-cal-nav__view-switcher" role="group" aria-label="View Switcher">
-            <button
-              type="button"
-              className={`customer-cal-nav__tab ${viewMode === 'calendar' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('calendar')}
-            >
-              <CalendarIcon size={15} /> Reservation Calendar
-            </button>
-            <button
-              type="button"
-              className={`customer-cal-nav__tab ${viewMode === 'list' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('list')}
-            >
-              <ClipboardIcon size={15} /> All Bookings List
-            </button>
-          </div>
-        </section>
+          {/* ── Visual Legend for Customer Calendar ─────────────────────── */}
+          {viewMode === 'calendar' && (
+            <div className="customer-cal-legend">
+              <span className="customer-cal-legend__item">
+                <span className="customer-cal-legend__dot customer-cal-legend__dot--confirmed" />
+                Confirmed Booking
+              </span>
+              <span className="customer-cal-legend__item">
+                <span className="customer-cal-legend__dot customer-cal-legend__dot--pending" />
+                Pending Host Approval
+              </span>
+              <span className="customer-cal-legend__item">
+                <span className="customer-cal-legend__dot customer-cal-legend__dot--completed" />
+                Completed Dining
+              </span>
+              <span className="customer-cal-legend__item">
+                <span className="customer-cal-legend__dot customer-cal-legend__dot--cancelled" />
+                Cancelled / Declined
+              </span>
+              <span className="customer-cal-legend__item">
+                <span className="customer-cal-legend__dot customer-cal-legend__dot--selected" />
+                Selected Date
+              </span>
+            </div>
+          )}
 
-        {/* ── Visual Legend for Customer Calendar ─────────────────────── */}
-        {viewMode === 'calendar' && (
-          <div className="customer-cal-legend">
-            <span className="customer-cal-legend__item">
-              <span className="customer-cal-legend__dot customer-cal-legend__dot--confirmed" />
-              Confirmed Booking
-            </span>
-            <span className="customer-cal-legend__item">
-              <span className="customer-cal-legend__dot customer-cal-legend__dot--pending" />
-              Pending Host Approval
-            </span>
-            <span className="customer-cal-legend__item">
-              <span className="customer-cal-legend__dot customer-cal-legend__dot--completed" />
-              Completed Dining
-            </span>
-            <span className="customer-cal-legend__item">
-              <span className="customer-cal-legend__dot customer-cal-legend__dot--cancelled" />
-              Cancelled / Declined
-            </span>
-            <span className="customer-cal-legend__item">
-              <span className="customer-cal-legend__dot customer-cal-legend__dot--selected" />
-              Selected Date
-            </span>
-          </div>
-        )}
-
-        {/* ── MAIN CONTENT BASED ON VIEW MODE ─────────────────────────── */}
-        {loading ? (
-          <p role="status">Loading reservations…</p>
-        ) : viewMode === 'calendar' ? (
-          /* ── 1. CALENDAR VIEW (Primary) ─────────────────────────────── */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+          {!loading && viewMode === 'calendar' && (
             <div className="customer-month-card">
               <div className="customer-month-header">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
@@ -693,299 +689,10 @@ export default function ReservationsPage() {
                 })}
               </div>
             </div>
+          )}
 
-            {/* Selected Date Schedule Panel */}
-            <div className="customer-date-schedule">
-              <div className="customer-date-schedule__header">
-                <div>
-                  <h3 className="customer-date-schedule__title">
-                    <CalendarIcon size={15} /> Schedule for {new Date(`${selectedCalendarDate}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-                  </h3>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {selectedDateBookings.length === 0
-                      ? 'No table reservations scheduled on this date.'
-                      : `${selectedDateBookings.length} ${selectedDateBookings.length === 1 ? 'reservation' : 'reservations'} scheduled.`}
-                  </span>
-                </div>
-
-                <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
-                  <Button variant="primary" size="sm">
-                    + Find a Restaurant Table
-                  </Button>
-                </Link>
-              </div>
-
-              {selectedDateBookings.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: 'var(--space-8) var(--space-4)', background: 'var(--surface-secondary)', borderRadius: 12 }}>
-                  <p style={{ margin: '0 0 var(--space-3)', color: 'var(--text-muted)', fontSize: 13 }}>
-                    You have no bookings for this date. Check availability at top Filipino restaurants!
-                  </p>
-                  <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
-                    <Button variant="primary" size="sm">
-                      Browse Restaurants &amp; Reserve
-                    </Button>
-                  </Link>
-                </div>
-              ) : (
-                <div className="customer-res-list">
-                  {selectedDateBookings.map((res) => {
-                    const isConfirmed = ['Approved', 'Confirmed', 'Arrived', 'Seated', 'Completed'].includes(res.status);
-                    const isPending = res.status === 'Pending' || res.status === 'Awaiting Payment';
-                    const isCancelledOrRejected = ['Cancelled', 'Rejected', 'No-Show', 'Expired'].includes(res.status);
-                    const badgeVariant = isConfirmed ? 'success' : isPending ? 'warning' : isCancelledOrRejected ? 'error' : 'default';
-
-                    const canRequestCancel = Boolean(res.canCancel);
-                    const refLabel = res.reference || res.id;
-                    const restaurantInitial = (res.restaurantName || 'R').charAt(0).toUpperCase();
-
-                    return (
-                      <article
-                        key={res.reservationId || res.id}
-                        className="customer-res-card customer-reservation-card"
-                      >
-                        <div className="customer-res-card__header customer-reservation-card__heading">
-                          <div className="customer-res-card__title-area">
-                            <div className="customer-res-card__avatar">
-                              {restaurantInitial}
-                            </div>
-                            <div className="customer-res-card__titles">
-                              <div className="customer-reservation-card__title-row">
-                                <h2 className="customer-res-card__restaurant-name">
-                                  <Link to={`/customer/restaurants/${res.restaurantId || ''}`}>
-                                    {res.restaurantName}
-                                  </Link>
-                                </h2>
-                                <Badge
-                                  variant={badgeVariant}
-                                  dot
-                                  size="md"
-                                  style={{ fontSize: 15, fontWeight: 700, padding: '4px 12px' }}
-                                >
-                                  {res.status}
-                                </Badge>
-                              </div>
-                              <div className="customer-res-card__meta-bar customer-reservation-card__meta">
-                                <span>Booking Ref:</span>
-                                <span className="customer-res-card__ref-pill">
-                                  {refLabel}
-                                  <button
-                                    type="button"
-                                    className="customer-res-card__copy-btn"
-                                    title="Copy booking reference"
-                                    onClick={() => copyRefToClipboard(refLabel)}
-                                  >
-                                    {copiedId === refLabel ? '✓' : '⧉'}
-                                  </button>
-                                </span>
-                                <span>·</span>
-                                <span>Area: <strong>{res.seatingArea}</strong></span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="customer-res-card__header-right customer-reservation-card__actions">
-                            {canRequestCancel && (
-                              <Button variant="danger" size="sm" onClick={() => handleCancelClick(res)}>
-                                Cancel Reservation
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-
-                        {res.status === 'Rejected' && (
-                          <div className="customer-res-card__alert customer-res-card__alert--danger" role="alert">
-                            <AlertIcon size={16} />
-                            <div>
-                              <strong>Reservation Declined by Restaurant</strong>
-                              <span style={{ display: 'block', marginTop: 2 }}>
-                                {res.rejectionReason || 'The restaurant was unable to accommodate this reservation request.'}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="customer-res-card__details customer-reservation-card__details">
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><CalendarIcon size={13} /> Date &amp; Time</span>
-                            <p className="customer-res-detail-item__value">
-                              {res.date} at {res.time}
-                              {res.durationMinutes ? ` · ${Math.round(res.durationMinutes / 60)} hr(s)` : ''}
-                            </p>
-                          </div>
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><UsersIcon size={13} /> Party Size</span>
-                            <p className="customer-res-detail-item__value">{res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</p>
-                          </div>
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><TableIcon size={13} /> Seating &amp; Table</span>
-                            <p className="customer-res-detail-item__value">
-                              {res.seatingArea}
-                              {res.assignedTable && ` · Table ${res.assignedTable.name || res.assignedTable.id}`}
-                            </p>
-                          </div>
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><CreditCardIcon size={13} /> Reservation fee / payment</span>
-                            <p className="customer-res-detail-item__value">
-                              ₱{Number(res.depositAmount > 0 ? res.depositAmount : res.serviceFee).toLocaleString('en-PH')} · {res.paymentStatus}
-                            </p>
-                          </div>
-                        </div>
-
-                        {res.preOrder && (
-                          <div style={{
-                            margin: '10px 18px 0',
-                            padding: '10px 14px',
-                            borderRadius: 10,
-                            background: 'rgba(15, 118, 110, 0.1)',
-                            border: '1px solid rgba(15, 118, 110, 0.28)',
-                            borderLeft: '4px solid #0f766e',
-                            fontSize: 13,
-                            color: 'var(--text-primary)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: 8,
-                            flexWrap: 'wrap',
-                          }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                              <Badge variant={res.preOrder.orderStatus === 'ready' || res.preOrder.orderStatus === 'completed' ? 'success' : res.preOrder.orderStatus === 'cancelled' || res.preOrder.orderStatus === 'rejected' ? 'default' : 'info'}>
-                                Pre-Order: {res.preOrder.statusLabel}
-                              </Badge>
-                              <strong style={{ color: '#0f172a', fontWeight: 800 }}>
-                                {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </strong>
-                            </div>
-                            <span style={{ fontSize: 11, fontWeight: 700, color: '#ffffff', background: '#0f766e', padding: '3px 10px', borderRadius: 999 }}>
-                              Pay at Restaurant
-                            </span>
-                          </div>
-                        )}
-
-                        {res.canConfirmAttendance && (
-                          <div style={{
-                            margin: '8px 20px',
-                            padding: '10px 12px',
-                            borderRadius: 10,
-                            background: 'rgba(234, 88, 12, 0.08)',
-                            border: '1px solid rgba(234, 88, 12, 0.35)',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 10,
-                            flexWrap: 'wrap',
-                            fontSize: 12,
-                          }}>
-                            <div>
-                              <strong style={{ color: 'var(--text-primary)' }}>2-Hour Confirmation Check:</strong>{' '}
-                              <span style={{ color: 'var(--text-secondary)' }}>
-                                Confirm you&apos;re coming or cancel before the 1-hour cutoff to free the table.
-                              </span>
-                            </div>
-                            <div style={{ display: 'flex', gap: 8 }}>
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                loading={confirmingId === (res.reservationId || res.id)}
-                                onClick={() => handleConfirmAttendance(res)}
-                              >
-                                Confirm I&apos;m Coming
-                              </Button>
-                              {canRequestCancel && (
-                                <Button variant="danger-outline" size="sm" onClick={() => handleCancelClick(res)}>
-                                  Cancel &amp; Free Table
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {res.statusCode === 'confirmed' && (res.attendanceStatus === 'confirmed' || res.attendanceStatus === 'auto_confirmed') && (
-                          <div style={{
-                            margin: '6px 20px',
-                            padding: '8px 12px',
-                            borderRadius: 8,
-                            background: '#ecfdf5',
-                            border: '1px solid #a7f3d0',
-                            color: '#065f46',
-                            fontSize: 12,
-                            fontWeight: 600,
-                          }}>
-                            ✓ {res.attendanceStatus === 'auto_confirmed' ? 'Auto-Confirmed' : 'Attendance Confirmed'} — Please arrive 15 minutes before your reservation time.
-                          </div>
-                        )}
-
-                        {res.overtimeFee > 0 && (
-                          <div style={{ margin: '6px 20px', padding: '8px 12px', borderRadius: 8, background: '#fff7ed', color: '#9a3412', fontSize: 12, fontWeight: 600 }}>
-                            Overtime Charge Recorded: ₱{Number(res.overtimeFee).toLocaleString('en-PH', { minimumFractionDigits: 2 })} ({res.overtimeMinutes} mins over stay)
-                          </div>
-                        )}
-
-                        {res.statusCode === 'no_show' && (
-                          <div style={{ margin: '6px 20px', padding: '8px 12px', borderRadius: 8, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: 12, fontWeight: 600 }}>
-                            Account Flagged for No-Show.
-                            {res.hasUnpaidPreorderDefault && ' Because this booking included a pay-at-restaurant pre-order, legal/recovery measures may be taken between the restaurant and customer.'}
-                          </div>
-                        )}
-
-                        {res.specialRequests && (
-                          <div className="customer-reservation-card__note" style={{ padding: '8px 20px', fontSize: 12, color: 'var(--text-secondary)' }}>
-                            <strong>Note to restaurant:</strong> {res.specialRequests}
-                          </div>
-                        )}
-
-                        {res.statusCode === 'confirmed' && res.attendanceStatus === 'unconfirmed' && !res.canConfirmAttendance && (
-                          <p style={{
-                            margin: '8px 18px 0',
-                            fontSize: 12,
-                            color: 'var(--text-muted, #64748b)',
-                            fontStyle: 'italic',
-                          }}>
-                            Note: You&apos;ll receive a confirmation check 2 hrs before arrival (free cancel up to 1 hr before).
-                          </p>
-                        )}
-
-                        {res.statusCode === 'expired' && (
-                          <div style={{ padding: '6px 20px', fontSize: 12, color: '#991b1b', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <span>Expired — the restaurant didn&apos;t confirm in time</span>
-                            <Link to={`/customer/restaurants/${res.restaurantId || ''}`} style={{ fontWeight: 700, color: 'var(--accent)', textDecoration: 'none' }}>
-                              Book another time →
-                            </Link>
-                          </div>
-                        )}
-
-                        <div className="customer-res-card__footer">
-                          <Button variant="primary" size="sm" onClick={() => handleOpenDetails(res)}>
-                            View Full Details
-                          </Button>
-                          <Link
-                            to={`/customer/restaurants/${res.restaurantId || ''}`}
-                            style={{
-                              textDecoration: 'none',
-                              fontSize: 12,
-                              color: '#ffffff',
-                              background: '#0f766e',
-                              padding: '7px 14px',
-                              borderRadius: 8,
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                            }}
-                          >
-                            Explore Restaurant Menu →
-                          </Link>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          /* ── 2. ALL BOOKINGS LIST VIEW (Supplementary) ──────────────── */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <section className="customer-res-toolbar" aria-label="Search and filter reservations">
+          {!loading && viewMode === 'list' && (
+            <section className="customer-res-toolbar customer-cal-controls__list-toolbar" aria-label="Search and filter reservations">
               <div className="customer-res-toolbar__row">
                 <div className="customer-res-search-box">
                   <span className="customer-res-search-box__icon"><SearchIcon size={15} /></span>
@@ -1060,7 +767,250 @@ export default function ReservationsPage() {
                 </button>
               </div>
             </section>
+          )}
+        </div>
 
+        {/* ── MAIN CONTENT BASED ON VIEW MODE ─────────────────────────── */}
+        {loading ? (
+          <p role="status">Loading reservations…</p>
+        ) : viewMode === 'calendar' ? (
+          /* ── 1. CALENDAR VIEW (Primary) ─────────────────────────────── */
+          <div className="customer-date-schedule">
+              <div className="customer-date-schedule__header">
+                <div>
+                  <h3 className="customer-date-schedule__title">
+                    <CalendarIcon size={15} /> Schedule for {new Date(`${selectedCalendarDate}T00:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                  </h3>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {selectedDateBookings.length === 0
+                      ? 'No table reservations scheduled on this date.'
+                      : `${selectedDateBookings.length} ${selectedDateBookings.length === 1 ? 'reservation' : 'reservations'} scheduled.`}
+                  </span>
+                </div>
+
+                <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
+                  <Button variant="primary" size="sm">
+                    + Find a Restaurant Table
+                  </Button>
+                </Link>
+              </div>
+
+              {selectedDateBookings.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 'var(--space-8) var(--space-4)', background: 'var(--surface-secondary)', borderRadius: 12 }}>
+                  <p style={{ margin: '0 0 var(--space-3)', color: 'var(--text-muted)', fontSize: 13 }}>
+                    You have no bookings for this date. Check availability at top Filipino restaurants!
+                  </p>
+                  <Link to="/customer/restaurants" style={{ textDecoration: 'none' }}>
+                    <Button variant="primary" size="sm">
+                      Browse Restaurants &amp; Reserve
+                    </Button>
+                  </Link>
+                </div>
+              ) : (
+                <div className="customer-res-list">
+                  {selectedDateBookings.map((res) => {
+                    const isConfirmed = ['Approved', 'Confirmed', 'Arrived', 'Seated', 'Completed'].includes(res.status);
+                    const isPending = res.status === 'Pending' || res.status === 'Awaiting Payment';
+                    const isCancelledOrRejected = ['Cancelled', 'Rejected', 'No-Show', 'Expired'].includes(res.status);
+                    const badgeVariant = isConfirmed ? 'success' : isPending ? 'warning' : isCancelledOrRejected ? 'error' : 'default';
+
+                    const canRequestCancel = Boolean(res.canCancel);
+                    const refLabel = res.reference || res.id;
+                    const restaurantInitial = (res.restaurantName || 'R').charAt(0).toUpperCase();
+
+                    return (
+                      <article
+                        key={res.reservationId || res.id}
+                        className="customer-res-card customer-reservation-card"
+                      >
+                        <div className="customer-res-card__header customer-reservation-card__heading">
+                          <div className="customer-res-card__title-area">
+                            <div className="customer-res-card__avatar">
+                              {restaurantInitial}
+                            </div>
+                            <div className="customer-res-card__titles">
+                              <div className="customer-reservation-card__title-row">
+                                <h2 className="customer-res-card__restaurant-name">
+                                  <Link to={`/customer/restaurants/${res.restaurantId || ''}`}>
+                                    {res.restaurantName}
+                                  </Link>
+                                </h2>
+                                <Badge variant={badgeVariant} dot size="sm" className="customer-res-status">
+                                  {res.status}
+                                </Badge>
+                              </div>
+                              <div className="customer-res-card__meta-bar customer-reservation-card__meta">
+                                <span>Booking Ref:</span>
+                                <span className="customer-res-card__ref-pill">
+                                  {refLabel}
+                                  <button
+                                    type="button"
+                                    className="customer-res-card__copy-btn"
+                                    title="Copy booking reference"
+                                    onClick={() => copyRefToClipboard(refLabel)}
+                                  >
+                                    {copiedId === refLabel ? '✓' : '⧉'}
+                                  </button>
+                                </span>
+                                <span>·</span>
+                                <span>Area: <strong>{res.seatingArea}</strong></span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="customer-res-card__header-right customer-reservation-card__actions">
+                            {canRequestCancel && (
+                              <Button variant="danger-outline" size="sm" onClick={() => handleCancelClick(res)}>
+                                Cancel Reservation
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+
+                        {res.status === 'Rejected' && (
+                          <div className="customer-res-card__alert customer-res-card__alert--danger" role="alert">
+                            <AlertIcon size={16} />
+                            <div>
+                              <strong>Reservation Declined by Restaurant</strong>
+                              <span style={{ display: 'block', marginTop: 2 }}>
+                                {res.rejectionReason || 'The restaurant was unable to accommodate this reservation request.'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="customer-res-card__details customer-reservation-card__details">
+                          <div className="customer-res-detail-item customer-res-detail-item--key">
+                            <span className="customer-res-detail-item__label"><CalendarIcon size={13} /> Date &amp; Time</span>
+                            <p className="customer-res-detail-item__value">
+                              {res.date} at {res.time}
+                              {res.durationMinutes ? ` · ${Math.round(res.durationMinutes / 60)} hr(s)` : ''}
+                            </p>
+                          </div>
+                          <div className="customer-res-detail-item">
+                            <span className="customer-res-detail-item__label"><UsersIcon size={13} /> Party Size</span>
+                            <p className="customer-res-detail-item__value">{res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</p>
+                          </div>
+                          <div className="customer-res-detail-item">
+                            <span className="customer-res-detail-item__label"><TableIcon size={13} /> Seating &amp; Table</span>
+                            <p className="customer-res-detail-item__value">
+                              {res.seatingArea}
+                              {res.assignedTable && ` · Table ${res.assignedTable.name || res.assignedTable.id}`}
+                            </p>
+                          </div>
+                          <div className="customer-res-detail-item">
+                            <span className="customer-res-detail-item__label"><CreditCardIcon size={13} /> Reservation fee / payment</span>
+                            <p className="customer-res-detail-item__value customer-res-detail-item__value--payment">
+                              <strong>₱{Number(res.depositAmount > 0 ? res.depositAmount : res.serviceFee).toLocaleString('en-PH')}</strong>
+                              <span>· {res.paymentStatus}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {res.preOrder && (
+                          <div className="customer-res-preorder" role="status">
+                            <div className="customer-res-preorder__details">
+                              <span className="customer-res-preorder__status">
+                                Pre-order · {res.preOrder.statusLabel}
+                              </span>
+                              <strong className="customer-res-preorder__total">
+                                {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </strong>
+                            </div>
+                            <span className="customer-res-preorder__payment">
+                              Pay at Restaurant
+                            </span>
+                          </div>
+                        )}
+
+                        {res.canConfirmAttendance && (
+                          <div className="customer-res-action-notice">
+                            <div className="customer-res-action-notice__copy">
+                              <strong>2-Hour Confirmation Check</strong>
+                              <span>
+                                Confirm you&apos;re coming or cancel before the 1-hour cutoff to free the table.
+                              </span>
+                            </div>
+                            <div className="customer-res-action-notice__actions">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                loading={confirmingId === (res.reservationId || res.id)}
+                                onClick={() => handleConfirmAttendance(res)}
+                              >
+                                Confirm I&apos;m Coming
+                              </Button>
+                              {canRequestCancel && (
+                                <Button variant="danger-outline" size="sm" onClick={() => handleCancelClick(res)}>
+                                  Cancel &amp; Free Table
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {res.statusCode === 'confirmed' && (res.attendanceStatus === 'confirmed' || res.attendanceStatus === 'auto_confirmed') && (
+                          <div className="customer-res-inline-status customer-res-inline-status--success" role="status">
+                            ✓ {res.attendanceStatus === 'auto_confirmed' ? 'Auto-Confirmed' : 'Attendance Confirmed'} — Please arrive 15 minutes before your reservation time.
+                          </div>
+                        )}
+
+                        {res.overtimeFee > 0 && (
+                          <div className="customer-res-inline-status customer-res-inline-status--warning">
+                            Overtime Charge Recorded: ₱{Number(res.overtimeFee).toLocaleString('en-PH', { minimumFractionDigits: 2 })} ({res.overtimeMinutes} mins over stay)
+                          </div>
+                        )}
+
+                        {res.statusCode === 'no_show' && (
+                          <div className="customer-res-inline-status customer-res-inline-status--danger" role="alert">
+                            Account Flagged for No-Show.
+                            {res.hasUnpaidPreorderDefault && ' Because this booking included a pay-at-restaurant pre-order, legal/recovery measures may be taken between the restaurant and customer.'}
+                          </div>
+                        )}
+
+                        {res.specialRequests && (
+                          <div className="customer-reservation-card__note">
+                            <strong>Note to restaurant:</strong> {res.specialRequests}
+                          </div>
+                        )}
+
+                        {res.statusCode === 'confirmed' && res.attendanceStatus === 'unconfirmed' && !res.canConfirmAttendance && (
+                          <p className="customer-reservation-card__hint">
+                            Note: You&apos;ll receive a confirmation check 2 hrs before arrival (free cancel up to 1 hr before).
+                          </p>
+                        )}
+
+                        {res.statusCode === 'expired' && (
+                          <div className="customer-res-inline-status customer-res-inline-status--danger customer-res-inline-status--expired">
+                            <span>Expired — the restaurant didn&apos;t confirm in time</span>
+                            <Link to={`/customer/restaurants/${res.restaurantId || ''}`}>
+                              Book another time →
+                            </Link>
+                          </div>
+                        )}
+
+                        <div className="customer-res-card__footer">
+                          <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
+                            View Full Details
+                          </Button>
+                          <Button
+                            as={Link}
+                            to={`/customer/restaurants/${res.restaurantId || ''}`}
+                            variant="primary"
+                            size="sm"
+                          >
+                            Explore Restaurant Menu →
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+          </div>
+        ) : (
+          /* ── 2. ALL BOOKINGS LIST VIEW (Supplementary) ──────────────── */
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
             {filteredReservations.length === 0 ? (
               <div style={{ textAlign: 'center', padding: 'var(--space-12) 0', background: 'var(--surface-primary)', borderRadius: 16, border: '1px solid var(--border-primary)' }}>
                 <p style={{ color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>
@@ -1084,7 +1034,7 @@ export default function ReservationsPage() {
                   return (
                     <article
                       key={res.reservationId || res.id}
-                      className="customer-res-card customer-res-card--compact customer-reservation-card brand-card brand-card--green"
+                      className="customer-res-card customer-res-card--compact customer-reservation-card"
                     >
                       <div className="customer-res-card__compact-row">
                         <div className="customer-res-card__title-area">
@@ -1135,18 +1085,7 @@ export default function ReservationsPage() {
                       </div>
 
                       {res.depositUnderReview && (
-                        <p
-                          role="status"
-                          style={{
-                            margin: '8px 0 0',
-                            padding: '8px 10px',
-                            borderRadius: 8,
-                            background: '#fffbeb',
-                            color: '#92400e',
-                            fontSize: 12,
-                            fontWeight: 600,
-                          }}
-                        >
+                        <p className="customer-res-inline-status customer-res-inline-status--warning" role="status">
                           Cancelled with paid deposit — not automatically refunded; currently under admin review.
                         </p>
                       )}
@@ -1163,9 +1102,10 @@ export default function ReservationsPage() {
           open={cancelModalOpen}
           onClose={() => !cancelling && setCancelModalOpen(false)}
           title="Cancel Table Reservation"
-          size="sm"
+          size="md"
+          panelClassName="reservation-cancel-modal"
           footer={
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)' }}>
+            <div className="reservation-cancel-actions">
               <Button variant="ghost" size="sm" onClick={() => setCancelModalOpen(false)} disabled={cancelling}>
                 Keep Reservation
               </Button>
@@ -1175,42 +1115,20 @@ export default function ReservationsPage() {
             </div>
           }
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+          <div className="reservation-cancel-content">
+            <p className="reservation-cancel-description">
               Cancel your reservation{selectedRes ? ` at ${selectedRes.restaurantName} (${selectedRes.reference || selectedRes.id})` : ''}?
               Your assigned table will be released immediately.
             </p>
 
             {cancelError && (
-              <div
-                role="alert"
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 8,
-                  background: '#fef2f2',
-                  color: '#b91c1c',
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
-              >
+              <div className="reservation-cancel-error" role="alert">
                 {cancelError}
               </div>
             )}
 
             {selectedRes?.depositStatus === 'paid' && (
-              <div
-                role="note"
-                style={{
-                  margin: 0,
-                  fontSize: 12,
-                  color: '#92400e',
-                  padding: '10px 12px',
-                  borderRadius: 8,
-                  background: '#fffbeb',
-                  border: '1px solid #fde68a',
-                  lineHeight: 1.5,
-                }}
-              >
+              <div className="reservation-cancel-policy" role="note">
                 <strong>Paid deposit policy:</strong> Your cancellation will be accepted and your table released,
                 but your paid deposit is <strong>not automatically refunded</strong>. Your request will be placed{' '}
                 <strong>under admin review</strong>.
@@ -1218,18 +1136,18 @@ export default function ReservationsPage() {
             )}
 
             <div>
-              <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              <label className="reservation-cancel-label" htmlFor="reservation-cancel-reason">
                 Reason for cancellation (optional):
               </label>
               <textarea
-                className="textarea"
-                rows={2}
+                id="reservation-cancel-reason"
+                className="reservation-cancel-textarea"
+                rows={4}
                 maxLength={255}
                 placeholder="Change of schedule, guest illness, etc..."
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
                 disabled={cancelling}
-                style={{ width: '100%' }}
               />
             </div>
           </div>
@@ -1240,94 +1158,153 @@ export default function ReservationsPage() {
           <Modal
             open={Boolean(detailsRes)}
             onClose={() => setDetailsRes(null)}
-            title={`Reservation Particulars · ${detailsRes.reference || detailsRes.id}`}
-            size="md"
+            title="Reservation Details"
+            size="lg"
+            panelClassName="reservation-details-modal"
             footer={
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                {detailsRes.canCancel ? (
-                  <Button
-                    variant="danger-outline"
-                    size="sm"
-                    onClick={() => {
-                      const target = detailsRes;
-                      setDetailsRes(null);
-                      handleCancelClick(target);
-                    }}
-                  >
-                    Cancel Reservation
-                  </Button>
-                ) : ['Pending', 'Confirmed'].includes(detailsRes.status) ? (
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              <div className="reservation-details-footer">
+                {!detailsRes.canCancel && ['Pending', 'Confirmed'].includes(detailsRes.status) && (
+                  <span className="reservation-details-footer__note">
                     Cancellation locked within 2 hours of arrival. Please contact the restaurant directly.
                   </span>
-                ) : <span />}
+                )}
 
-                <Button variant="primary" size="sm" onClick={() => setDetailsRes(null)}>
-                  Close
-                </Button>
+                <div className="reservation-details-footer__actions">
+                  {detailsRes.canCancel && (
+                    <Button
+                      variant="danger-outline"
+                      size="sm"
+                      onClick={() => {
+                        const target = detailsRes;
+                        setDetailsRes(null);
+                        handleCancelClick(target);
+                      }}
+                    >
+                      Cancel Reservation
+                    </Button>
+                  )}
+                  <Button variant="primary" size="sm" onClick={() => setDetailsRes(null)}>
+                    Close
+                  </Button>
+                </div>
               </div>
             }
           >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 'var(--space-3)', fontSize: 13 }}>
-                <div>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Restaurant</span>
-                  <strong>{detailsRes.restaurantName}</strong>
-                  {detailsRes.restaurantAddress && (
-                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)' }}>
-                      {detailsRes.restaurantAddress}
+            <div className="reservation-details-content">
+              <section className="reservation-details-hero" aria-label="Reservation summary">
+                <div className="reservation-details-hero__identity">
+                  <span className="reservation-details-hero__mark" aria-hidden="true">
+                    <TableIcon size={20} />
+                  </span>
+                  <div className="reservation-details-hero__restaurant">
+                    <span className="reservation-details-hero__eyebrow">YOUR TABLE IS AT</span>
+                    <h3>{detailsRes.restaurantName}</h3>
+                    {detailsRes.restaurantAddress && (
+                      <span className="reservation-details-hero__address">{detailsRes.restaurantAddress}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="reservation-details-hero__facts">
+                  <div className="reservation-details-hero__fact">
+                    <span className="reservation-details-hero__fact-label">
+                      <CalendarIcon size={14} /> Date &amp; time
                     </span>
-                  )}
+                    <strong>{detailsRes.date}</strong>
+                    <span>{detailsRes.time}</span>
+                  </div>
+                  <div className="reservation-details-hero__fact">
+                    <span className="reservation-details-hero__fact-label">
+                      <UsersIcon size={14} /> Party size
+                    </span>
+                    <strong>{detailsRes.guests} {detailsRes.guests === 1 ? 'Guest' : 'Guests'}</strong>
+                  </div>
+                </div>
+
+                <div className="reservation-details-hero__footer">
+                  <span className="reservation-details-reference">
+                    <ClipboardIcon size={13} />
+                    <span>Ref.</span>
+                    <strong>{detailsRes.reference || detailsRes.id}</strong>
+                  </span>
                   {detailsRes.restaurantPhone && (
-                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)' }}>
-                      <PhoneIcon size={12} /> {detailsRes.restaurantPhone}
+                    <span className="reservation-details-contact">
+                      <PhoneIcon size={13} /> {detailsRes.restaurantPhone}
                     </span>
                   )}
                 </div>
-                <div>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Booking Reference</span>
-                  <strong style={{ fontFamily: 'var(--font-body)' }}>{detailsRes.reference || detailsRes.id}</strong>
+              </section>
+
+              <div className="reservation-details-meta">
+                <div className="reservation-details-meta__item">
+                  <span className="reservation-details-meta__icon" aria-hidden="true">
+                    <TableIcon size={15} />
+                  </span>
+                  <span>
+                    <span className="reservation-details-meta__label">Seating area</span>
+                    <strong>{detailsRes.seatingArea}</strong>
+                  </span>
                 </div>
-                <div>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Date &amp; Arrival Time</span>
-                  <strong>{detailsRes.date} at {detailsRes.time}</strong>
-                </div>
-                <div>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Party Size</span>
-                  <strong>{detailsRes.guests} {detailsRes.guests === 1 ? 'Guest' : 'Guests'}</strong>
-                </div>
-                <div>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Seating Area</span>
-                  <strong>{detailsRes.seatingArea}</strong>
-                </div>
-                <div>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)', display: 'block' }}>Assigned Table</span>
-                  <strong>{detailsRes.assignedTable ? `Table ${detailsRes.assignedTable.name || detailsRes.assignedTable.id}` : 'Assigned upon arrival'}</strong>
+                <div className="reservation-details-meta__item">
+                  <span className="reservation-details-meta__icon" aria-hidden="true">
+                    <TableIcon size={15} />
+                  </span>
+                  <span>
+                    <span className="reservation-details-meta__label">Assigned table</span>
+                    <strong>{detailsRes.assignedTable ? `Table ${detailsRes.assignedTable.name || detailsRes.assignedTable.id}` : 'Assigned upon arrival'}</strong>
+                  </span>
                 </div>
               </div>
 
               {/* Status explanation */}
-              <div style={{ padding: 12, background: 'var(--surface-secondary)', borderRadius: 10, fontSize: 13 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Status Update</span>
-                <p style={{ margin: '4px 0 0', color: 'var(--text-primary)' }}>
-                  Current Status: <strong>{detailsRes.status}</strong>
-                  {detailsRes.status === 'Pending' && ' — Awaiting restaurant host review.'}
-                  {['Approved', 'Confirmed'].includes(detailsRes.status) && ' — Your table is confirmed! Please arrive 5–10 minutes prior.'}
-                  {detailsRes.rejectionReason && ` — Declined: "${detailsRes.rejectionReason}"`}
-                  {detailsRes.cancellationReason && ` — Cancelled: "${detailsRes.cancellationReason}"`}
-                </p>
+              <div className={`reservation-details-section reservation-details-status ${
+                detailsRes.status === 'Pending'
+                  ? 'is-pending'
+                  : ['Approved', 'Confirmed'].includes(detailsRes.status)
+                    ? 'is-confirmed'
+                    : ['Cancelled', 'Rejected', 'Declined'].includes(detailsRes.status)
+                      ? 'is-closed'
+                      : ''
+              }`}>
+                <div className="reservation-details-section__header">
+                  <span className="reservation-details-section__title">Reservation status</span>
+                  <Badge
+                    variant={
+                      ['Approved', 'Confirmed'].includes(detailsRes.status)
+                        ? 'success'
+                        : detailsRes.status === 'Pending'
+                          ? 'warning'
+                          : ['Cancelled', 'Rejected', 'Declined'].includes(detailsRes.status)
+                            ? 'error'
+                            : 'default'
+                    }
+                    dot
+                    size="sm"
+                  >
+                    {detailsRes.status}
+                  </Badge>
+                </div>
+                {(detailsRes.status === 'Pending' || ['Approved', 'Confirmed'].includes(detailsRes.status) || detailsRes.rejectionReason || detailsRes.cancellationReason) && (
+                  <p className="reservation-details-section__copy">
+                    {detailsRes.status === 'Pending' && 'Awaiting restaurant host review.'}
+                    {['Approved', 'Confirmed'].includes(detailsRes.status) && 'Your table is confirmed. Please arrive 5–10 minutes before your reservation.'}
+                    {detailsRes.rejectionReason && `Declined: "${detailsRes.rejectionReason}"`}
+                    {detailsRes.cancellationReason && `Cancelled: "${detailsRes.cancellationReason}"`}
+                  </p>
+                )}
                 {detailsRes.cancellationDeadline && (
-                  <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--text-muted)' }}>
+                  <p className="reservation-details-section__supporting">
                     Online cancellation cutoff: {formatManilaDateTime(detailsRes.cancellationDeadline)}
                   </p>
                 )}
               </div>
 
               {/* Reservation Invoice / Fee Summary */}
-              <div style={{ padding: 12, border: '1px solid var(--border-primary)', borderRadius: 10, fontSize: 13, background: 'var(--surface-secondary)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
-                    Reservation Invoice &amp; Payment
+              <div className="reservation-details-section reservation-details-invoice">
+                <div className="reservation-details-invoice__header">
+                  <span className="reservation-details-section__title reservation-details-section__title--icon">
+                    <CreditCardIcon size={15} />
+                    Reservation Payment Summary
                   </span>
                   <Badge
                     variant={
@@ -1351,24 +1328,24 @@ export default function ReservationsPage() {
                   </Badge>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--text-secondary)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <div className="reservation-details-invoice__rows">
+                  <div className="reservation-details-invoice__row">
                     <span>SALO Booking Fee:</span>
                     <strong>₱{Number(checkoutSummary?.booking_fee_amount ?? detailsRes.bookingFeeAmount ?? 0).toFixed(2)}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <div className="reservation-details-invoice__row">
                     <span>Non-Refundable Reservation Fee:</span>
                     <strong>₱{Number(checkoutSummary?.deposit_amount ?? detailsRes.depositAmount ?? 0).toFixed(2)}</strong>
                   </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>Pre-Ordered Food:</span>
+                  <div className="reservation-details-invoice__row">
+                    <span>Dine-In Pre-Order:</span>
                     <strong>₱{Number(checkoutSummary?.preorder_amount ?? detailsRes.preorderAmount ?? 0).toFixed(2)}</strong>
                   </div>
-                  <div style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 6, marginTop: 2, display: 'flex', justifyContent: 'space-between', fontWeight: 800, fontSize: 13, color: 'var(--text-primary)' }}>
+                  <div className="reservation-details-invoice__total">
                     <span>Total Amount:</span>
-                    <span style={{ color: 'var(--accent)' }}>
+                    <strong>
                       ₱{Number(checkoutSummary?.checkout_total_amount ?? detailsRes.checkoutTotalAmount ?? 0).toFixed(2)}
-                    </span>
+                    </strong>
                   </div>
                 </div>
 
@@ -1379,7 +1356,7 @@ export default function ReservationsPage() {
                   )}
 
                   {checkoutError && (
-                    <p role="alert" style={{ margin: '8px 0 0', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                    <p role="alert" className="reservation-details-error">
                       {checkoutError}
                     </p>
                   )}
@@ -1406,7 +1383,7 @@ export default function ReservationsPage() {
                           </Button>
                         </div>
                       ) : (
-                        <p role="status" style={{ margin: 0, padding: '8px 10px', borderRadius: 8, background: 'var(--bg-warning-subtle, rgba(245, 158, 11, 0.12))', color: 'var(--text-primary)', fontSize: 12, lineHeight: 1.4 }}>
+                        <p role="status" className="reservation-details-notice reservation-details-notice--warning">
                           <strong>Online Bank Checkout Unavailable:</strong> Verified online bank payment channels are not yet configured for unified reservation checkout. Cash and unapproved substitute channels are not accepted.
                         </p>
                       )}
@@ -1422,9 +1399,9 @@ export default function ReservationsPage() {
                 Number(detailsRes.checkoutTotalAmount || 0) > Number(detailsRes.depositAmount || 0) ||
                 Number(checkoutSummary?.checkout_total_amount || 0) > 0
               ) && (
-                <div style={{ padding: 12, border: '1px solid var(--border-primary)', borderRadius: 10, fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                <div className="reservation-details-section reservation-details-deposit">
+                  <div className="reservation-details-invoice__header">
+                    <span className="reservation-details-section__title">
                       Reservation Deposit · ₱{Number(detailsRes.depositAmount).toFixed(2)}
                     </span>
                     <Badge
@@ -1442,13 +1419,13 @@ export default function ReservationsPage() {
                   </div>
 
                   {depositError && (
-                    <p role="alert" style={{ margin: '8px 0 0', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
+                    <p role="alert" className="reservation-details-error">
                       {depositError}
                     </p>
                   )}
 
                   {detailsRes.depositUnderReview && (
-                    <p role="status" style={{ margin: '8px 0 0', padding: '8px 10px', borderRadius: 8, background: '#fffbeb', color: '#92400e', fontSize: 12, fontWeight: 600 }}>
+                    <p role="status" className="reservation-details-notice reservation-details-notice--warning">
                       Reservation cancelled with paid deposit — not automatically refunded; currently under admin review.
                     </p>
                   )}
@@ -1533,21 +1510,24 @@ export default function ReservationsPage() {
               )}
 
               {/* Linked Dine-In Pre-Order */}
-              <div style={{ padding: 12, borderRadius: 10, border: '1px solid var(--border-primary)', background: 'var(--bg-secondary, #f8fafc)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="reservation-details-section reservation-details-preorder">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <div>
-                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block' }}>
-                      Dine-In Menu Pre-Order
-                    </span>
+                    <span className="reservation-details-section__title">Dine-In Pre-Order Details</span>
                     {detailsRes.preOrder ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2 }}>
-                        <strong style={{ fontSize: 13 }}>{detailsRes.preOrder.orderReference}</strong>
-                        <Badge variant={detailsRes.preOrder.orderStatus === 'ready' || detailsRes.preOrder.orderStatus === 'completed' ? 'success' : detailsRes.preOrder.orderStatus === 'cancelled' || detailsRes.preOrder.orderStatus === 'rejected' ? 'default' : 'info'}>
-                          {detailsRes.preOrder.statusLabel}
-                        </Badge>
-                      </div>
+                      <>
+                        <span className="reservation-details-preorder__included">
+                          {detailsRes.preOrder.itemCount} {detailsRes.preOrder.itemCount === 1 ? 'item' : 'items'} · Included in the total above
+                        </span>
+                        <div className="reservation-details-preorder__reference">
+                          <strong>{detailsRes.preOrder.orderReference}</strong>
+                          <Badge variant={detailsRes.preOrder.orderStatus === 'ready' || detailsRes.preOrder.orderStatus === 'completed' ? 'success' : detailsRes.preOrder.orderStatus === 'cancelled' || detailsRes.preOrder.orderStatus === 'rejected' ? 'default' : 'info'}>
+                            {detailsRes.preOrder.statusLabel}
+                          </Badge>
+                        </div>
+                      </>
                     ) : (
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No dishes pre-ordered yet.</span>
+                      <span className="reservation-details-section__supporting">No dishes pre-ordered yet.</span>
                     )}
                   </div>
 
@@ -1611,7 +1591,7 @@ export default function ReservationsPage() {
                     )}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {detailsRes.preOrder.items.map((item) => (
-                        <div key={item.orderItemId || `${item.menuItemId}-${item.itemName}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, fontSize: 12, paddingBottom: 4, borderBottom: '1px solid var(--border-secondary)' }}>
+                        <div key={item.orderItemId || `${item.menuItemId}-${item.itemName}`} className="reservation-details-preorder__item">
                           <div>
                             <strong>{item.quantity}× {item.itemName}</strong>
                             {item.addOns?.length > 0 && (
@@ -1625,7 +1605,6 @@ export default function ReservationsPage() {
                               </div>
                             )}
                           </div>
-                          <strong>₱{Number(item.lineTotal || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
                         </div>
                       ))}
                     </div>
@@ -1634,14 +1613,6 @@ export default function ReservationsPage() {
                         <strong>Kitchen Notes:</strong> {detailsRes.preOrder.notes}
                       </div>
                     )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-muted)' }}>
-                      <span>Delivery Fee (Dine-In)</span>
-                      <span>₱0.00</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-                      <span>Pre-Order Total ({detailsRes.preOrder.itemCount} items)</span>
-                      <span>₱{Number(detailsRes.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    </div>
                   </>
                 )}
               </div>
@@ -1658,34 +1629,32 @@ export default function ReservationsPage() {
               {detailsLoading ? (
                 <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Loading activity history…</span>
               ) : Array.isArray(detailsRes.history) && detailsRes.history.length > 0 && (
-                <div>
-                  <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
-                    Status Timeline
-                  </span>
+                <div className="reservation-details-history" aria-label="Reservation status history">
+                  <div className="reservation-details-history__heading">
+                    <span className="reservation-details-section__title">Status History</span>
+                    <span>Oldest first</span>
+                  </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {detailsRes.history.map((item) => (
-                      <div
-                        key={item.historyId || `${item.toStatus}-${item.createdAt}`}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'baseline',
-                          gap: 8,
-                          fontSize: 12,
-                          padding: '6px 10px',
-                          background: 'var(--bg-secondary, #f8fafc)',
-                          borderRadius: 6,
-                        }}
-                      >
-                        <div>
-                          <strong>{item.toStatusLabel || item.toStatus}</strong>
-                          {item.note && <span style={{ color: 'var(--text-secondary)' }}> — {item.note}</span>}
+                    {detailsRes.history.map((item) => {
+                      const isInitialPending = !item.fromStatus && String(item.toStatus).toLowerCase() === 'pending';
+
+                      return (
+                        <div
+                          key={item.historyId || `${item.toStatus}-${item.createdAt}`}
+                          className="reservation-details-history__row"
+                        >
+                          <div>
+                            <strong>{isInitialPending ? 'Request submitted' : item.toStatusLabel || item.toStatus}</strong>
+                            {item.note && !isInitialPending && (
+                              <span className="reservation-details-history__note"> — {item.note}</span>
+                            )}
+                          </div>
+                          <span className="reservation-details-history__date">
+                            {formatManilaDateTime(item.createdAt)}
+                          </span>
                         </div>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                          {formatManilaDateTime(item.createdAt)}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

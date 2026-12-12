@@ -134,7 +134,7 @@ export function AuthProvider({ children }) {
       const result = await authService.register(userData);
       const defaultWorkspace = getDefaultWorkspace(result.user?.roles);
       const activeUser = applyAuthenticatedUser(result.user, defaultWorkspace);
-      return { user: activeUser };
+      return { user: activeUser, otp: result.otp ?? null };
     } finally {
       setLoading(false);
     }

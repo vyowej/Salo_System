@@ -1,30 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
-import Card from '../../../components/common/Card';
+import NotificationHistoryItem from '../../../components/common/NotificationHistoryItem';
 import { StateView as GlobalStateView } from '../../../components/feedback';
 import { useWorkspaceNotifications } from '../../../hooks/useWorkspaceNotifications';
-import { formatDateTimeManila } from '../../../utils/format';
-import { getNotificationRoute } from '../../../utils/notificationUtils';
+import {
+  getNotificationRoute,
+  groupNotificationsByDateManila,
+} from '../../../utils/notificationUtils';
 import PageHeader from '../components/PageHeader';
 import './RiderNotificationsPage.css';
-
-function getDateBucket(notification) {
-  const created = notification?.created_at;
-  if (created) {
-    const dt = new Date(created);
-    if (!Number.isNaN(dt.getTime())) {
-      const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
-      const todayKey = fmt.format(new Date());
-      const yestKey = fmt.format(new Date(Date.now() - 86400000));
-      const itemKey = fmt.format(dt);
-      if (itemKey === todayKey) return 'Today';
-      if (itemKey === yestKey) return 'Yesterday';
-      return 'Earlier';
-    }
-  }
-  return 'Earlier';
-}
 
 export default function RiderNotificationsPage() {
   const navigate = useNavigate();
@@ -48,15 +33,10 @@ export default function RiderNotificationsPage() {
     perPage: 20,
   });
 
-  const grouped = useMemo(() => {
-    const buckets = { Today: [], Yesterday: [], Earlier: [] };
-    notifications.forEach((item) => {
-      buckets[getDateBucket(item)].push(item);
-    });
-    return ['Today', 'Yesterday', 'Earlier']
-      .filter((key) => buckets[key].length > 0)
-      .map((key) => ({ label: key, items: buckets[key] }));
-  }, [notifications]);
+  const grouped = useMemo(
+    () => groupNotificationsByDateManila(notifications),
+    [notifications],
+  );
 
   const handleFilterChange = (nextFilter) => {
     if (nextFilter === filter) return;
@@ -140,40 +120,13 @@ export default function RiderNotificationsPage() {
               <h2 style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-secondary)', marginBottom: 'var(--space-2)' }}>
                 {group.label}
               </h2>
-              <div className="rider-notification-list">
+              <div className="notification-history-list">
                 {group.items.map((notification) => (
-                  <Card
+                  <NotificationHistoryItem
                     key={notification.id}
-                    className={`rider-notification-card ${notification.is_read ? '' : 'is-unread'}`.trim()}
-                  >
-                    <div
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => handleNotificationClick(notification)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          handleNotificationClick(notification);
-                        }
-                      }}
-                      style={{ cursor: 'pointer', display: 'contents' }}
-                    >
-                      <span className="rider-notification-type">
-                        {notification.categoryLabel}
-                      </span>
-                      <div className="rider-notification-copy">
-                        <div className="rider-notification-title-row">
-                          <strong>{notification.title}</strong>
-                          <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-                            {formatDateTimeManila(notification.created_at)}
-                          </span>
-                        </div>
-                        <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-                          {notification.body}
-                        </p>
-                      </div>
-                    </div>
-                  </Card>
+                    notification={notification}
+                    onClick={() => handleNotificationClick(notification)}
+                  />
                 ))}
               </div>
             </section>

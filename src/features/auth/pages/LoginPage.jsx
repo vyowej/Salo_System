@@ -133,7 +133,11 @@ export default function LoginPage({ embedded = false, onSwitch }) {
         />
 
         <div className="auth-row-between" style={{ justifyContent: 'flex-end' }}>
-          <Link to="/forgot-password" className="auth-link">
+          <Link
+            to="/forgot-password"
+            state={{ identifier: formData.email.trim() }}
+            className="auth-link"
+          >
             Forgot password?
           </Link>
         </div>

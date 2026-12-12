@@ -3,22 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import TopBar from '../../../components/navigation/TopBar';
 import ProfileMenu from '../../../components/navigation/ProfileMenu';
 import SwitchAccountModal from '../../../components/navigation/SwitchAccountModal';
+import NotificationCenterPopover from '../../../components/common/NotificationCenterPopover';
 import { buildProfileMenuItems, ROLE_META } from '../../../config/navigationConfig';
 import { hasAdminPermission } from '../constants';
 import { useAdminNotifications } from '../contexts/useAdminNotifications';
 import { useAdminSearch } from '../contexts/useAdminSearch';
-import { formatDateTimeManila } from '../../../utils/format';
 import { getNotificationRoute } from '../../../utils/notificationUtils';
-
-const NOTIFICATION_ICONS = {
-  application: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
-  applications: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
-  order: 'M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z',
-  disputes: 'M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z',
-  support: 'M4 4h16v12H8l-4 4V4zm4 5h8m-8 3h5',
-  finance: 'M12 2v20m5-15H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6',
-  system: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-};
 
 export default function AdminTopbar({
   title,
@@ -44,7 +34,7 @@ export default function AdminTopbar({
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
 
   const searchInputRef = useRef(null);
-  const notifRef = useRef(null);
+  const notifButtonRef = useRef(null);
 
   const searchDisabled = !config || Boolean(config.disabled);
   const searchPlaceholder = searchDisabled
@@ -85,36 +75,7 @@ export default function AdminTopbar({
     if (!notifOpen) return undefined;
 
     refresh();
-
-    const handleMouseDown = (event) => {
-      if (notifRef.current && !notifRef.current.contains(event.target)) {
-        setNotifOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setNotifOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleMouseDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
   }, [notifOpen, refresh]);
-
-  const groupedNotifications = useMemo(() => {
-    const sliced = notifications.slice(0, 8);
-    const groups = new Map();
-    for (const item of sliced) {
-      if (!groups.has(item.groupLabel)) groups.set(item.groupLabel, []);
-      groups.get(item.groupLabel).push(item);
-    }
-    return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
-  }, [notifications]);
 
   const profileDestination = canViewAdmins && currentAdmin.id && !String(currentAdmin.id).startsWith('session-')
     ? `/admin/administrators/${currentAdmin.id}`
@@ -171,13 +132,14 @@ export default function AdminTopbar({
   );
 
   const notificationsSlot = (
-    <div className="admin-topbar__dropdown-wrap" ref={notifRef}>
+    <>
       <button
+        ref={notifButtonRef}
         type="button"
         className="topbar-btn"
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-expanded={notifOpen}
-        aria-haspopup="true"
+        aria-haspopup="dialog"
         onClick={() => setNotifOpen((prev) => !prev)}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
@@ -191,94 +153,36 @@ export default function AdminTopbar({
         )}
       </button>
 
-      {notifOpen && (
-        <div className="admin-topbar-popover admin-notif-popover" role="region" aria-label="Notifications">
-          <div className="admin-topbar-popover__header">
-            <strong>Notifications</strong>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                className="admin-topbar-popover__action"
-                disabled={markingAll}
-                onClick={() => markAllAsRead()}
-              >
-                {markingAll ? 'Marking…' : 'Mark all as read'}
-              </button>
-            )}
-          </div>
-
-          <div className="admin-notif-popover__list">
-            {loading && groupedNotifications.length === 0 ? (
-              <p className="admin-notif-popover__empty">Loading notifications…</p>
-            ) : error ? (
-              <div className="admin-notif-popover__empty">
-                <p style={{ margin: '0 0 8px' }}>{error.message || 'Unable to load notifications.'}</p>
-                <button
-                  type="button"
-                  className="admin-topbar-popover__action"
-                  onClick={() => refresh()}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : groupedNotifications.length === 0 ? (
-              <p className="admin-notif-popover__empty">No notifications right now.</p>
-            ) : (
-              groupedNotifications.map((group) => (
-                <div key={group.label} className="admin-notif-group">
-                  <div className="admin-notif-group__label">{group.label}</div>
-                  {group.items.map((item) => (
-                    <Link
-                      key={item.id}
-                      to={getNotificationRoute(item)}
-                      className={`admin-notif-item ${item.is_read ? 'is-read' : ''}`}
-                      onClick={async (event) => {
-                        event.preventDefault();
-                        setNotifOpen(false);
-                        if (!item.is_read) {
-                          try {
-                            await markAsRead(item.id);
-                          } catch {
-                            // Proceed with navigation even if mark-read fails transiently.
-                          }
-                        }
-                        navigate(getNotificationRoute(item));
-                      }}
-                    >
-                      <span className="admin-notif-item__icon" aria-hidden="true">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d={NOTIFICATION_ICONS[item.category] || NOTIFICATION_ICONS[item.type] || NOTIFICATION_ICONS.system} />
-                        </svg>
-                      </span>
-                      <span className="admin-notif-item__body">
-                        <span className="admin-notif-item__text">{item.title || item.text}</span>
-                        {item.body && (
-                          <span className="admin-notif-item__time" style={{ display: 'block' }}>{item.body}</span>
-                        )}
-                        <span className="admin-notif-item__time">{formatDateTimeManila(item.created_at || item.time)}</span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="admin-topbar-popover__footer">
-            <button
-              type="button"
-              className="admin-topbar-popover__view-all"
-              onClick={() => {
-                setNotifOpen(false);
-                navigate('/admin/notifications');
-              }}
-            >
-              View all
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
+      <NotificationCenterPopover
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        anchorRef={notifButtonRef}
+        label="Admin notifications"
+        items={notifications}
+        unreadCount={unreadCount}
+        loading={loading}
+        error={error}
+        markingAll={markingAll}
+        onRetry={refresh}
+        onMarkAllAsRead={markAllAsRead}
+        onItemClick={async (item) => {
+          setNotifOpen(false);
+          if (!item.is_read) {
+            try {
+              await markAsRead(item.id);
+            } catch {
+              // Proceed with navigation if marking the notification read fails.
+            }
+          }
+          navigate(getNotificationRoute(item));
+        }}
+        onViewAll={() => {
+          setNotifOpen(false);
+          navigate('/admin/notifications');
+        }}
+        emptyMessage="No notifications right now."
+      />
+    </>
   );
 
   const actionsNode = (

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -23,15 +24,15 @@ class AuthService
 
     /**
      * Register a new customer account (never accepts role or status from input).
+     * Creates the account with email_verified_at = null and automatically sends a 6-digit verification OTP.
      *
      * @param  array<string, mixed>  $validated
-     * @return array<string, mixed>
+     * @return array{user: array<string, mixed>, otp: array<string, mixed>}
      */
     public function register(array $validated, Request $request): array
     {
         $email = strtolower(trim((string) $validated['email']));
         $otpService = app(OtpService::class);
-        $verifiedAt = $otpService->assertRegistrationVerified($email);
 
         try {
             $user = User::forceCreate([
@@ -42,7 +43,7 @@ class AuthService
                     : null,
                 'last_name' => trim((string) $validated['last_name']),
                 'email' => $email,
-                'email_verified_at' => $verifiedAt,
+                'email_verified_at' => null,
                 'password_hash' => Hash::make((string) $validated['password']),
                 'user_role' => 'customer',
                 'account_status' => 'active',
@@ -62,8 +63,6 @@ class AuthService
             throw $e;
         }
 
-        $otpService->forgetRegistrationVerified($email);
-
         Auth::guard('web')->login($user);
 
         if ($request->hasSession()) {
@@ -71,7 +70,66 @@ class AuthService
             $request->session()->put('auth_issued_at', time());
         }
 
-        return $this->formatUserPayload($user);
+        $otpSent = false;
+        $otpMeta = [];
+        try {
+            $otpMeta = $otpService->send($email, 'email_verification', $user, $request);
+            $otpSent = true;
+        } catch (\Throwable $e) {
+            Log::error('Auto-send registration verification OTP failed.', [
+                'user_id' => (int) $user->user_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return [
+            'user' => $this->formatUserPayload($user),
+            'otp' => [
+                'sent' => $otpSent,
+                'masked_email' => PasswordResetService::maskEmail($email),
+                'cooldown_seconds' => (int) ($otpMeta['cooldown_seconds'] ?? config('salo.otp.resend_cooldown_seconds', 60)),
+                'expires_in_seconds' => (int) ($otpMeta['expires_in_seconds'] ?? ((int) config('salo.otp.expiration_minutes', 10) * 60)),
+            ],
+        ];
+    }
+
+    /**
+     * Allow an authenticated, still-unverified user to fix an email typo and receive a fresh OTP.
+     *
+     * @return array{user: array<string, mixed>, otp: array<string, mixed>}
+     */
+    public function updateUnverifiedEmail(User $user, string $rawEmail, Request $request): array
+    {
+        if ($user->email_verified_at !== null) {
+            throw new HttpException(409, 'Your email address is already verified.');
+        }
+
+        $newEmail = strtolower(trim($rawEmail));
+        $exists = User::where('email', $newEmail)
+            ->where('user_id', '!=', $user->user_id)
+            ->exists();
+
+        if ($exists) {
+            throw ValidationException::withMessages([
+                'email' => ['An account with this email already exists.'],
+            ]);
+        }
+
+        $user->forceFill(['email' => $newEmail])->save();
+        $user->refresh();
+
+        $otpService = app(OtpService::class);
+        $otpMeta = $otpService->send($newEmail, 'email_verification', $user, $request);
+
+        return [
+            'user' => $this->formatUserPayload($user),
+            'otp' => [
+                'sent' => true,
+                'masked_email' => PasswordResetService::maskEmail($newEmail),
+                'cooldown_seconds' => (int) ($otpMeta['cooldown_seconds'] ?? config('salo.otp.resend_cooldown_seconds', 60)),
+                'expires_in_seconds' => (int) ($otpMeta['expires_in_seconds'] ?? ((int) config('salo.otp.expiration_minutes', 10) * 60)),
+            ],
+        ];
     }
 
     /**

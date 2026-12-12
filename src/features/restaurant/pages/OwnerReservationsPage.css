@@ -211,16 +211,24 @@
 }
 
 /* ── Primary Calendar Navigation Bar ────────────────────────── */
+.owner-calendar-controls {
+  overflow: hidden;
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--card-radius, 16px);
+  box-shadow: var(--shadow-xs);
+}
+
 .owner-cal-nav {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-4, 16px);
   padding: var(--space-4, 16px) var(--space-5, 20px);
-  background: var(--surface-primary, #ffffff);
-  border: 1px solid var(--border-primary, #e5e7eb);
-  border-radius: var(--card-radius, 16px);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   flex-wrap: wrap;
 }
 
@@ -307,6 +315,11 @@
   justify-content: space-between;
   gap: var(--space-3, 12px);
   flex-wrap: wrap;
+}
+
+.owner-calendar-controls > .owner-mgmt-toolbar {
+  padding: var(--space-3, 12px) var(--space-5, 20px);
+  border-top: 1px solid var(--border-secondary);
 }
 
 .owner-mgmt-toolbar__top {
@@ -481,6 +494,13 @@
   border-radius: var(--card-radius, 16px);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   overflow: hidden;
+}
+
+.owner-calendar-controls > .owner-month-grid-card {
+  border: 0;
+  border-top: 1px solid var(--border-secondary);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .owner-month-grid__days-header {

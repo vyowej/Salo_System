@@ -6,6 +6,7 @@ use App\Features\Auth\Requests\ForgotPasswordRequest;
 use App\Features\Auth\Requests\LoginRequest;
 use App\Features\Auth\Requests\RegisterRequest;
 use App\Features\Auth\Requests\ResetPasswordRequest;
+use App\Features\Auth\Requests\VerifyPasswordResetOtpRequest;
 use App\Features\Auth\Services\AuthService;
 use App\Features\Auth\Services\PasswordResetService;
 use App\Http\Controllers\Controller;
@@ -26,12 +27,28 @@ class AuthController extends Controller
 
     public function register(RegisterRequest $request, AuthService $authService): JsonResponse
     {
-        $userPayload = $authService->register($request->validated(), $request);
+        $result = $authService->register($request->validated(), $request);
 
         return ApiResponse::success(
-            data: ['user' => $userPayload],
-            message: 'Account registered successfully.',
+            data: $result,
+            message: 'Account created! Please verify your email using the 6-digit code sent to your inbox.',
             status: 201,
+        );
+    }
+
+    public function updateUnverifiedEmail(Request $request, AuthService $authService): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => ['required', 'string', 'email', 'max:255'],
+        ]);
+
+        /** @var User $authUser */
+        $authUser = $request->user();
+        $result = $authService->updateUnverifiedEmail($authUser, (string) $validated['email'], $request);
+
+        return ApiResponse::success(
+            data: $result,
+            message: 'Email updated and a new verification code has been sent.',
         );
     }
 
@@ -78,14 +95,30 @@ class AuthController extends Controller
         ForgotPasswordRequest $request,
         PasswordResetService $passwordResetService,
     ): JsonResponse {
-        $passwordResetService->requestReset(
+        $result = $passwordResetService->requestReset(
             email: (string) $request->validated('email'),
             request: $request,
         );
 
         return ApiResponse::success(
-            data: null,
-            message: 'If an active account with that email exists, password reset instructions have been processed.',
+            data: $result,
+            message: 'If an active account exists, a 6-digit verification code has been sent.',
+        );
+    }
+
+    public function verifyPasswordResetOtp(
+        VerifyPasswordResetOtpRequest $request,
+        PasswordResetService $passwordResetService,
+    ): JsonResponse {
+        $result = $passwordResetService->verifyOtp(
+            email: (string) $request->validated('email'),
+            otp: (string) $request->validated('otp'),
+            request: $request,
+        );
+
+        return ApiResponse::success(
+            data: $result,
+            message: 'Verification code confirmed. You may now set a new password.',
         );
     }
 

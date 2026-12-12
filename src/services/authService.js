@@ -65,6 +65,9 @@ export function isPathAllowedForUser(pathname, user) {
 }
 
 export function resolvePostLoginDestination(user, fromLocation = null) {
+  if (user && !user.email_verified_at) {
+    return '/verify-email';
+  }
   const workspace = user?.role || getDefaultWorkspace(user?.roles);
   if (fromLocation?.pathname && isPathAllowedForUser(fromLocation.pathname, user)) {
     const { pathname, search = '', hash = '' } = fromLocation;
@@ -139,7 +142,15 @@ export const authService = {
 
     invalidateInFlightCurrentUser();
     const user = normalizeUser(response?.data?.user);
-    return { user };
+    return { user, otp: response?.data?.otp ?? null };
+  },
+
+  async updateUnverifiedEmail(email) {
+    invalidateInFlightCurrentUser();
+    const response = await apiClient.put('/auth/email/unverified', { email });
+    invalidateInFlightCurrentUser();
+    const user = normalizeUser(response?.data?.user);
+    return { user, otp: response?.data?.otp ?? null };
   },
 
   async logout() {
@@ -156,6 +167,14 @@ export const authService = {
     return apiClient.post(
       '/auth/password/forgot',
       { email },
+      { skipAuthInvalidEvent: true },
+    );
+  },
+
+  async verifyPasswordResetOtp({ email, otp }) {
+    return apiClient.post(
+      '/auth/password/verify-otp',
+      { email, otp },
       { skipAuthInvalidEvent: true },
     );
   },

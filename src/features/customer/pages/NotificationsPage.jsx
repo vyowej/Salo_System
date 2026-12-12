@@ -2,28 +2,14 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import Button from '../../../components/common/Button';
+import NotificationHistoryItem from '../../../components/common/NotificationHistoryItem';
 import { StateView } from '../../../components/feedback';
 import { useWorkspaceNotifications } from '../../../hooks/useWorkspaceNotifications';
-import { formatDateTimeManila } from '../../../utils/format';
-import { getNotificationRoute } from '../../../utils/notificationUtils';
+import {
+  getNotificationRoute,
+  groupNotificationsByDateManila,
+} from '../../../utils/notificationUtils';
 import './NotificationsPage.css';
-
-function getDateBucket(notification) {
-  const created = notification?.created_at;
-  if (created) {
-    const dt = new Date(created);
-    if (!Number.isNaN(dt.getTime())) {
-      const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
-      const todayKey = fmt.format(new Date());
-      const yestKey = fmt.format(new Date(Date.now() - 86400000));
-      const itemKey = fmt.format(dt);
-      if (itemKey === todayKey) return 'Today';
-      if (itemKey === yestKey) return 'Yesterday';
-      return 'Earlier';
-    }
-  }
-  return 'Earlier';
-}
 
 export default function NotificationsPage() {
   const navigate = useNavigate();
@@ -47,15 +33,10 @@ export default function NotificationsPage() {
     perPage: 20,
   });
 
-  const grouped = useMemo(() => {
-    const buckets = { Today: [], Yesterday: [], Earlier: [] };
-    notifications.forEach((item) => {
-      buckets[getDateBucket(item)].push(item);
-    });
-    return ['Today', 'Yesterday', 'Earlier']
-      .filter((key) => buckets[key].length > 0)
-      .map((key) => ({ label: key, items: buckets[key] }));
-  }, [notifications]);
+  const grouped = useMemo(
+    () => groupNotificationsByDateManila(notifications),
+    [notifications],
+  );
 
   const handleFilterChange = (nextFilter) => {
     if (nextFilter === filter) return;
@@ -142,30 +123,15 @@ export default function NotificationsPage() {
             {grouped.map((group) => (
               <section className="customer-notifications-group" key={group.label}>
                 <h2 className="customer-notifications-group-title">{group.label}</h2>
-                {group.items.map((notification) => (
-                  <article
-                    key={notification.id}
-                    className={`customer-notifications-card ${notification.is_read ? '' : 'unread'}`.trim()}
-                    onClick={() => handleCardClick(notification)}
-                  >
-                    <div className="customer-notifications-card-main">
-                      <div className="customer-notifications-card-meta">
-                        <span className="customer-notifications-type">
-                          {notification.categoryLabel}
-                        </span>
-                        {!notification.is_read && <span className="customer-notifications-dot" aria-label="Unread" />}
-                      </div>
-                      <h3>{notification.title}</h3>
-                      <p>{notification.body}</p>
-                    </div>
-
-                    <div className="customer-notifications-card-side">
-                      <span className="customer-notifications-time">
-                        {formatDateTimeManila(notification.created_at)}
-                      </span>
-                    </div>
-                  </article>
-                ))}
+                <div className="notification-history-list">
+                  {group.items.map((notification) => (
+                    <NotificationHistoryItem
+                      key={notification.id}
+                      notification={notification}
+                      onClick={() => handleCardClick(notification)}
+                    />
+                  ))}
+                </div>
               </section>
             ))}
 

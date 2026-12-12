@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../../components/common/Button';
-import Card from '../../../components/common/Card';
+import NotificationHistoryItem from '../../../components/common/NotificationHistoryItem';
 import { StateView as GlobalStateView } from '../../../components/feedback';
 import { useWorkspaceNotifications } from '../../../hooks/useWorkspaceNotifications';
 import AdminLayout from '../../../layouts/AdminLayout';
-import { formatDateTimeManila } from '../../../utils/format';
 import {
   getNotificationRoute,
   groupNotificationsByDateManila,
@@ -121,49 +120,13 @@ export default function AdminNotificationsPage() {
                 <h2 style={{ margin: 0, fontSize: 'var(--font-size-xs)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--text-secondary)' }}>
                   {group.label}
                 </h2>
-                <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
+                <div className="notification-history-list">
                   {group.items.map((notification) => (
-                    <Card
+                    <NotificationHistoryItem
                       key={notification.id}
-                      style={{
-                        borderLeft: notification.is_read ? undefined : '4px solid var(--accent)',
-                        background: notification.is_read ? undefined : 'var(--accent-subtle)',
-                      }}
-                    >
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => handleNotificationClick(notification)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            handleNotificationClick(notification);
-                          }
-                        }}
-                        style={{ cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}
-                      >
-                        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                            <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                              {notification.categoryLabel}
-                            </span>
-                            {!notification.is_read && (
-                              <span
-                                aria-label="Unread"
-                                style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', display: 'inline-block' }}
-                              />
-                            )}
-                          </div>
-                          <strong style={{ display: 'block', color: 'var(--text-primary)' }}>{notification.title}</strong>
-                          <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
-                            {notification.body}
-                          </p>
-                        </div>
-                        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                          {formatDateTimeManila(notification.created_at)}
-                        </span>
-                      </div>
-                    </Card>
+                      notification={notification}
+                      onClick={() => handleNotificationClick(notification)}
+                    />
                   ))}
                 </div>
               </section>

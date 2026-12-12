@@ -284,6 +284,58 @@ export function getNotificationDateBucketManila(createdAt) {
   return 'Earlier';
 }
 
+function getManilaDayNumber(date) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day));
+}
+
+export function getNotificationPeriodManila(createdAt, now = new Date()) {
+  if (!createdAt) return 'Earlier';
+  const notificationDate = new Date(createdAt);
+  const currentDate = now instanceof Date ? now : new Date(now);
+  if (Number.isNaN(notificationDate.getTime()) || Number.isNaN(currentDate.getTime())) {
+    return 'Earlier';
+  }
+
+  const notificationDay = getManilaDayNumber(notificationDate);
+  const currentDay = getManilaDayNumber(currentDate);
+  if (notificationDay === currentDay) return 'Today';
+
+  const mondayOffset = (new Date(currentDay).getUTCDay() + 6) % 7;
+  const weekStart = currentDay - mondayOffset * 86400000;
+  const weekEnd = weekStart + 6 * 86400000;
+  return notificationDay >= weekStart && notificationDay <= weekEnd ? 'This Week' : 'Earlier';
+}
+
+export function formatNotificationAge(createdAt, now = Date.now()) {
+  if (!createdAt) return '';
+  const timestamp = new Date(createdAt).getTime();
+  const nowTimestamp = now instanceof Date ? now.getTime() : Number(now);
+  if (!Number.isFinite(timestamp) || !Number.isFinite(nowTimestamp)) return '';
+
+  const elapsedMinutes = Math.floor(Math.max(0, nowTimestamp - timestamp) / 60000);
+  if (elapsedMinutes < 1) return 'Just now';
+  if (elapsedMinutes < 60) return `${elapsedMinutes}m ago`;
+
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours}h ago`;
+
+  const elapsedDays = Math.floor(elapsedHours / 24);
+  if (elapsedDays < 7) return `${elapsedDays}d ago`;
+
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(timestamp));
+}
+
 export function groupNotificationsByDateManila(notifications) {
   const buckets = { Today: [], Yesterday: [], Earlier: [] };
   (Array.isArray(notifications) ? notifications : []).forEach((item) => {

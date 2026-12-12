@@ -138,7 +138,7 @@ test('OwnerLayout, OwnerNotificationsMenu, and TeamAndStaffPage are wired to res
   assert.match(menuSrc, /useWorkspaceNotifications\(/);
   assert.match(menuSrc, /workspace:\s*'restaurant'/);
   assert.match(menuSrc, /markAsRead\(/);
-  assert.match(menuSrc, /markAllAsRead\(/);
+  assert.match(menuSrc, /onMarkAllAsRead=\{markAllAsRead\}/);
   assert.match(menuSrc, /getNotificationRoute\(/);
 
   assert.match(teamSrc, /staffInvitationService\.getRestaurantStaff/);

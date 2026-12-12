@@ -979,87 +979,88 @@ export default function OwnerReservationsPage() {
         </section>
 
         {/* Unified Calendar Header & View Navigation */}
-        <section className="owner-cal-nav" aria-label="Calendar navigation">
-          <div className="owner-cal-nav__left">
-            <h2 className="owner-cal-nav__period-title">
-              {viewMode === 'week'
-                ? `${weekBounds.start} — ${weekBounds.end}`
-                : new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', {
-                    weekday: 'short',
-                    month: 'long',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
-            </h2>
-            <div className="owner-cal-nav__buttons">
-              <button
-                type="button"
-                className="owner-cal-nav__arrow-btn"
-                onClick={() => shiftDateOrPeriod(-1)}
-                aria-label={viewMode === 'week' ? 'Previous week' : 'Previous day'}
-              >
-                ‹
-              </button>
-              <button type="button" className="owner-cal-nav__today-btn" onClick={jumpToToday}>
-                Today
-              </button>
-              <button
-                type="button"
-                className="owner-cal-nav__arrow-btn"
-                onClick={() => shiftDateOrPeriod(1)}
-                aria-label={viewMode === 'week' ? 'Next week' : 'Next day'}
-              >
-                ›
-              </button>
-              <input
-                type="date"
-                aria-label="Select date"
-                className="owner-cal-nav__date-input"
-                value={selectedDate}
-                onChange={(e) => {
-                  const next = e.target.value || todayKey;
-                  setSelectedDate(next);
-                  setCalendarMonth(monthKeyFromDateKey(next));
-                  setPage(1);
-                }}
-              />
-              {viewMode === 'day' && (
+        <div className="owner-calendar-controls">
+          <section className="owner-cal-nav" aria-label="Calendar navigation">
+            <div className="owner-cal-nav__left">
+              <h2 className="owner-cal-nav__period-title">
+                {viewMode === 'week'
+                  ? `${weekBounds.start} — ${weekBounds.end}`
+                  : new Date(`${selectedDate}T00:00:00`).toLocaleDateString('en-US', {
+                      weekday: 'short',
+                      month: 'long',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+              </h2>
+              <div className="owner-cal-nav__buttons">
                 <button
                   type="button"
-                  className={`owner-cal-nav__today-btn${showMonthGrid ? ' is-active' : ''}`}
-                  aria-expanded={showMonthGrid}
-                  onClick={() => setShowMonthGrid((prev) => !prev)}
+                  className="owner-cal-nav__arrow-btn"
+                  onClick={() => shiftDateOrPeriod(-1)}
+                  aria-label={viewMode === 'week' ? 'Previous week' : 'Previous day'}
                 >
-                  {showMonthGrid ? 'Hide Month' : 'Month Grid'}
+                  ‹
                 </button>
-              )}
+                <button type="button" className="owner-cal-nav__today-btn" onClick={jumpToToday}>
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className="owner-cal-nav__arrow-btn"
+                  onClick={() => shiftDateOrPeriod(1)}
+                  aria-label={viewMode === 'week' ? 'Next week' : 'Next day'}
+                >
+                  ›
+                </button>
+                <input
+                  type="date"
+                  aria-label="Select date"
+                  className="owner-cal-nav__date-input"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    const next = e.target.value || todayKey;
+                    setSelectedDate(next);
+                    setCalendarMonth(monthKeyFromDateKey(next));
+                    setPage(1);
+                  }}
+                />
+                {viewMode === 'day' && (
+                  <button
+                    type="button"
+                    className={`owner-cal-nav__today-btn${showMonthGrid ? ' is-active' : ''}`}
+                    aria-expanded={showMonthGrid}
+                    onClick={() => setShowMonthGrid((prev) => !prev)}
+                  >
+                    {showMonthGrid ? 'Hide Month' : 'Month Grid'}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          <div className="owner-cal-nav__view-switcher" role="group" aria-label="View modes">
-            <button
-              type="button"
-              className={`owner-cal-nav__view-tab ${viewMode === 'day' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('day')}
-            >
-              Day Schedule
-            </button>
-            <button
-              type="button"
-              className={`owner-cal-nav__view-tab ${viewMode === 'week' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('week')}
-            >
-              Week Grid
-            </button>
-            <button
-              type="button"
-              className={`owner-cal-nav__view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
-              onClick={() => setViewMode('list')}
-            >
-              List View
-            </button>
-          </div>
-        </section>
+            <div className="owner-cal-nav__view-switcher" role="group" aria-label="View modes">
+              <button
+                type="button"
+                className={`owner-cal-nav__view-tab ${viewMode === 'day' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('day')}
+              >
+                Day Schedule
+              </button>
+              <button
+                type="button"
+                className={`owner-cal-nav__view-tab ${viewMode === 'week' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('week')}
+              >
+                Week Grid
+              </button>
+              <button
+                type="button"
+                className={`owner-cal-nav__view-tab ${viewMode === 'list' ? 'is-active' : ''}`}
+                onClick={() => setViewMode('list')}
+              >
+                List View
+              </button>
+            </div>
+          </section>
 
         {/* Unified Search & Filter Toolbar */}
         <section className="owner-mgmt-toolbar" aria-label="Search and reservation filters">
@@ -1160,26 +1161,8 @@ export default function OwnerReservationsPage() {
           </div>
         </section>
 
-        {/* Main Content */}
-        {loading ? (
-          <StateView
-            state="loading"
-            title="Loading reservations..."
-            description="Fetching schedule, table assignments, and guest history."
-          />
-        ) : error ? (
-          <StateView
-            state="error"
-            title="Unable to load reservations"
-            description={error}
-            onRetry={() => loadReservations()}
-          />
-        ) : viewMode === 'day' ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-            {/* Month Overview Card (no duplicate date navigation header) */}
-            {showMonthGrid && (
+          {!loading && !error && viewMode === 'day' && showMonthGrid && (
             <div className="owner-month-grid-card">
-
               <div className="owner-month-grid__days-header">
                 {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
                   <span key={d} className="owner-month-grid__day-label">
@@ -1236,8 +1219,25 @@ export default function OwnerReservationsPage() {
                 })}
               </div>
             </div>
-            )}
+          )}
+        </div>
 
+        {/* Main Content */}
+        {loading ? (
+          <StateView
+            state="loading"
+            title="Loading reservations..."
+            description="Fetching schedule, table assignments, and guest history."
+          />
+        ) : error ? (
+          <StateView
+            state="error"
+            title="Unable to load reservations"
+            description={error}
+            onRetry={() => loadReservations()}
+          />
+        ) : viewMode === 'day' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
             {/* Daily Schedule Card */}
             <section className="owner-daily-schedule-card" aria-label="Daily schedule">
               <div className="owner-daily-schedule__header">

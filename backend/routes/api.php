@@ -109,12 +109,14 @@ Route::prefix('auth')->group(function (): void {
     Route::get('/username-available', [AuthController::class, 'usernameAvailable'])->middleware('throttle:60,1');
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/password/forgot', [AuthController::class, 'forgotPassword']);
+    Route::post('/password/verify-otp', [AuthController::class, 'verifyPasswordResetOtp']);
     Route::post('/password/reset', [AuthController::class, 'resetPassword']);
     Route::post('/reactivation-request', [AccountLifecycleController::class, 'requestReactivation'])->middleware('throttle:10,1');
 
     Route::middleware('auth')->group(function (): void {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
+        Route::put('/email/unverified', [AuthController::class, 'updateUnverifiedEmail'])->middleware('throttle:10,1');
     });
 });
 

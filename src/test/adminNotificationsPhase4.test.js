@@ -40,6 +40,7 @@ test('Admin backend notification types normalize and map to valid admin routes',
 test('AdminNotificationsContext and AdminTopbar are wired to workspace admin with loading, error, retry, and read actions', () => {
   const contextSrc = fs.readFileSync(path.resolve('src/features/admin/contexts/AdminNotificationsContext.jsx'), 'utf8');
   const topbarSrc = fs.readFileSync(path.resolve('src/features/admin/components/AdminTopbar.jsx'), 'utf8');
+  const popoverSrc = fs.readFileSync(path.resolve('src/components/common/NotificationCenterPopover.jsx'), 'utf8');
 
   assert.match(contextSrc, /useWorkspaceNotifications\(/);
   assert.match(contextSrc, /workspace:\s*'admin'/);
@@ -48,9 +49,11 @@ test('AdminNotificationsContext and AdminTopbar are wired to workspace admin wit
   assert.doesNotMatch(contextSrc, /hasAdminPermission/);
 
   assert.match(topbarSrc, /markAsRead\(/);
-  assert.match(topbarSrc, /markAllAsRead\(/);
+  assert.match(topbarSrc, /markAllAsRead/);
   assert.match(topbarSrc, /getNotificationRoute\(/);
-  assert.match(topbarSrc, /Retry/);
-  assert.match(topbarSrc, /Loading notifications/);
+  assert.match(topbarSrc, /NotificationCenterPopover/);
+  assert.match(popoverSrc, /Retry/);
+  assert.match(popoverSrc, /Loading notifications/);
+  assert.match(popoverSrc, /onMarkAllAsRead/);
   assert.match(topbarSrc, /No notifications right now/);
 });

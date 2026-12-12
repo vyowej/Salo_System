@@ -36,7 +36,17 @@ class EmailOtpMail extends Mailable
     public function content(): Content
     {
         return new Content(
+            view: 'emails.auth.otp-html',
             text: 'emails.auth.email-otp',
+            with: [
+                'emailTitle' => $this->purpose === 'email_verification'
+                    ? 'Verify Your Email'
+                    : 'Verify Your ' . $this->purposeLabel,
+                'recipientName' => '',
+                'introText' => "Use the 6-digit verification code below to complete your {$this->purposeLabel} on SALO:",
+                'otpCode' => $this->otpCode,
+                'expiryMinutes' => $this->expirationMinutes,
+            ],
         );
     }
 }

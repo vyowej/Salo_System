@@ -1,13 +1,9 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import Popover from '../../../components/common/Popover';
+import { useNavigate } from 'react-router-dom';
+import NotificationCenterPopover from '../../../components/common/NotificationCenterPopover';
 import { useWorkspaceNotifications } from '../../../hooks/useWorkspaceNotifications';
-import { formatDateTimeManila } from '../../../utils/format';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
-import {
-  getNotificationRoute,
-  resolveNotificationRestaurantId,
-} from '../../../utils/notificationUtils';
+import { getNotificationRoute, resolveNotificationRestaurantId } from '../../../utils/notificationUtils';
 
 export default function OwnerNotificationsMenu() {
   const navigate = useNavigate();
@@ -75,98 +71,24 @@ export default function OwnerNotificationsMenu() {
         )}
       </button>
 
-      <Popover
+      <NotificationCenterPopover
         open={open}
         onClose={() => setOpen(false)}
         anchorRef={bellRef}
         label="Restaurant notifications"
-        width={360}
-        header={(
-          <>
-            <strong style={{ fontSize: 'var(--font-size-sm)' }}>Notifications</strong>
-            <button
-              type="button"
-              className="topbar-btn"
-              style={{ width: 'auto', height: 'auto', padding: '4px 8px', fontSize: 'var(--font-size-xs)', color: 'var(--accent)' }}
-              disabled={workspaceUnreadCount === 0 || markingAll}
-              onClick={() => markAllAsRead()}
-            >
-              {markingAll ? 'Marking…' : 'Mark all as read'}
-            </button>
-          </>
-        )}
-        footer={(
-          <Link
-            to="/owner/notifications"
-            style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--accent)', textDecoration: 'none' }}
-            onClick={() => setOpen(false)}
-          >
-            View all
-          </Link>
-        )}
-      >
-        {loading && latestEight.length === 0 ? (
-          <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-            Loading notifications…
-          </div>
-        ) : error ? (
-          <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-            <p style={{ margin: '0 0 8px' }}>{error.message || 'Unable to load notifications.'}</p>
-            <button
-              type="button"
-              className="topbar-btn"
-              style={{ width: 'auto', height: 'auto', padding: '4px 10px', fontSize: 'var(--font-size-xs)', color: 'var(--accent)' }}
-              onClick={() => refresh()}
-            >
-              Retry
-            </button>
-          </div>
-        ) : latestEight.length === 0 ? (
-          <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
-            You&apos;re all caught up
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {latestEight.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleItemClick(item)}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 4,
-                  width: '100%',
-                  padding: '10px 14px',
-                  border: 0,
-                  borderBottom: '1px solid var(--border-secondary)',
-                  background: item.is_read ? 'transparent' : 'var(--accent-subtle)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontWeight: 600, fontSize: 'var(--font-size-sm)', color: 'var(--text-primary)' }}>
-                    {item.title}
-                  </span>
-                  {!item.is_read && (
-                    <span
-                      aria-label="Unread"
-                      style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--accent)', flexShrink: 0 }}
-                    />
-                  )}
-                </div>
-                <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>
-                  {item.body}
-                </span>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                  {formatDateTimeManila(item.created_at)}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </Popover>
+        items={latestEight}
+        unreadCount={workspaceUnreadCount}
+        loading={loading}
+        error={error}
+        markingAll={markingAll}
+        onRetry={refresh}
+        onMarkAllAsRead={markAllAsRead}
+        onItemClick={handleItemClick}
+        onViewAll={() => {
+          setOpen(false);
+          navigate('/owner/notifications');
+        }}
+      />
     </>
   );
 }
