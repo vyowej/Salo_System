@@ -47,6 +47,14 @@ class RegistrationOtpStepFlowTest extends TestCase
         $user = User::where('email', $initialEmail)->firstOrFail();
         $this->assertNull($user->email_verified_at);
 
+        // Unverified account is blocked at the backend API layer from checkout/reservations
+        $this->actingAs($user)->postJson('/api/customer/checkout', [])
+            ->assertStatus(403)
+            ->assertJsonPath('errors.code', 'EMAIL_NOT_VERIFIED');
+        $this->actingAs($user)->postJson('/api/customer/reservations', [])
+            ->assertStatus(403)
+            ->assertJsonPath('errors.code', 'EMAIL_NOT_VERIFIED');
+
         // Step 2a: User realizes they mistyped their email and updates it while unverified
         $capturedNewOtp = null;
         $editRes = $this->actingAs($user)->putJson('/api/auth/email/unverified', [

@@ -39,6 +39,7 @@ export default function DecisionPanel({
   const totalCount = documents.length;
   const verifiedCount = documents.filter((doc) => doc.document_status === 'verified').length;
   const rejectedDocs = documents.filter((doc) => doc.document_status === 'rejected');
+  const allDocumentsVerified = totalCount === 0 || verifiedCount === totalCount;
 
   return (
     <section className="admin-review-card admin-decision-card" aria-label="Application decision">
@@ -79,11 +80,15 @@ export default function DecisionPanel({
             <button
               type="button"
               className="admin-decision-btn admin-decision-btn--primary"
-              disabled={busy}
+              disabled={!allDocumentsVerified || busy}
+              title={!allDocumentsVerified ? 'Verify all documents to approve.' : undefined}
               onClick={onApprove}
             >
               Approve application
             </button>
+            {!allDocumentsVerified && (
+              <p className="admin-decision-card__helper">Verify all documents to approve.</p>
+            )}
           </div>
 
           <button

@@ -16,6 +16,7 @@ import { formatFormalAddress } from '../../../utils/addressFormatter';
 import ContactNumberFormModal from '../components/ContactNumberFormModal';
 import DemoPaymentModal from '../../../components/payments/DemoPaymentModal';
 import ReceiptCard from '../../../components/common/ReceiptCard';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import './CheckoutPage.css';
 import {
   buildCheckoutPayload,
@@ -84,6 +85,7 @@ export default function CheckoutPage() {
   const [paymentActionLoading, setPaymentActionLoading] = useState(false);
   const [paymentActionError, setPaymentActionError] = useState('');
   const [demoPaymentOpen, setDemoPaymentOpen] = useState(false);
+  const [confirmOrderOpen, setConfirmOrderOpen] = useState(false);
   const idempotencyKeyRef = useRef(createIdempotencyKey());
 
   const subOrders = useMemo(
@@ -243,6 +245,7 @@ export default function CheckoutPage() {
     setPaymentActionError('');
     try {
       const updated = await customerService.confirmPayment(confirmedCheckout.payment.payment_id);
+      clearCart();
       setConfirmedCheckout((prev) => (prev ? { ...prev, checkout_status: updated?.payment_status === 'paid' ? 'paid' : prev.checkout_status, payment: updated } : prev));
       setDemoPaymentOpen(false);
     } catch (err) {
@@ -261,6 +264,7 @@ export default function CheckoutPage() {
         confirmedCheckout.payment.payment_id,
         'Simulated failed payment in offline demo mode.',
       );
+      clearCart();
       setConfirmedCheckout((prev) => (prev ? { ...prev, payment: updated } : prev));
       setDemoPaymentOpen(false);
     } catch (err) {
@@ -270,13 +274,24 @@ export default function CheckoutPage() {
     }
   };
 
-  if (confirmedCheckout) {
+  const pendingOnlinePayment = confirmedCheckout?.payment?.payment_status === 'requires_customer_action'
+    ? confirmedCheckout.payment
+    : null;
+
+  useEffect(() => {
+    if (confirmedCheckout && !pendingOnlinePayment) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, [confirmedCheckout, pendingOnlinePayment]);
+
+  if (confirmedCheckout && !pendingOnlinePayment) {
     const paymentObj = confirmedCheckout.payment;
-    const needsOnlineAction = paymentObj && paymentObj.payment_status === 'requires_customer_action';
     const isOnlinePaid = paymentObj && paymentObj.payment_status === 'paid';
     const isOnlineFailed = paymentObj && ['failed', 'expired', 'declined', 'cancelled', 'voided'].includes(paymentObj.payment_status);
 
-    const receiptStatus = isOnlineFailed ? 'error' : needsOnlineAction ? 'warning' : 'success';
+    const receiptStatus = isOnlineFailed ? 'error' : 'success';
     const paymentLabel = paymentObj
       ? `${String(paymentObj.payment_channel || confirmedCheckout.payment_method).toUpperCase()} (${paymentObj.payment_status})`
       : 'Cash on Delivery (Pending collection)';
@@ -285,23 +300,25 @@ export default function CheckoutPage() {
       <CustomerLayout>
         <div style={{ padding: '24px 12px' }}>
           <ReceiptCard
-            wide
+            asModal
+            open
+            onClose={() => navigate('/customer/orders')}
             status={receiptStatus}
             eyebrow={
-              needsOnlineAction
-                ? `Payment Pending · ${String(confirmedCheckout.payment_method || '').toUpperCase()}`
-                : isOnlinePaid
-                  ? `Order & Payment Confirmed · ${String(confirmedCheckout.payment_method || '').toUpperCase()}`
+              isOnlinePaid
+                ? `Order & Payment Confirmed · ${String(confirmedCheckout.payment_method || '').toUpperCase()}`
+                : isOnlineFailed
+                  ? `Payment ${String(paymentObj?.payment_status || 'Failed').toUpperCase()}`
                   : 'Order Confirmed · COD'
             }
             title={
-              needsOnlineAction
-                ? 'Complete Your Online Payment'
+              isOnlineFailed
+                ? 'Payment Could Not Be Completed'
                 : 'Maraming Salamat! Order Placed'
             }
             subtitle={
-              needsOnlineAction
-                ? 'Authorize your online payment below to finalize your order.'
+              isOnlineFailed
+                ? 'Your payment was not completed. Please check your orders or try again.'
                 : 'Your order has been received and sent to the restaurant.'
             }
             rows={[
@@ -320,36 +337,6 @@ export default function CheckoutPage() {
               </>
             }
           >
-            {needsOnlineAction && (
-              <div style={{ marginTop: 14, padding: '12px 14px', border: '1px solid var(--border-primary)', borderRadius: 12, background: 'var(--surface-secondary)' }}>
-                <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
-                  Payment Reference: {paymentObj.payment_reference}
-                </div>
-                <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px' }}>
-                  Authorize your {String(paymentObj.payment_channel || '').toUpperCase()} payment of ₱{Number(paymentObj.amount || 0).toFixed(2)}.
-                </p>
-                {paymentActionError && (
-                  <p role="alert" style={{ color: 'var(--status-error-text)', fontSize: 12, margin: '0 0 8px' }}>
-                    {paymentActionError}
-                  </p>
-                )}
-                <Button variant="primary" fullWidth onClick={() => setDemoPaymentOpen(true)} disabled={paymentActionLoading}>
-                  {paymentActionLoading ? 'Processing...' : `Pay ₱${Number(paymentObj.amount || 0).toFixed(2)} Now`}
-                </Button>
-                <DemoPaymentModal
-                  open={demoPaymentOpen}
-                  onClose={() => setDemoPaymentOpen(false)}
-                  channel={paymentObj.payment_channel || confirmedCheckout.payment_method}
-                  amount={paymentObj.amount}
-                  reference={paymentObj.payment_reference}
-                  defaultAccount={user?.phone_number || ''}
-                  loading={paymentActionLoading}
-                  error={paymentActionError}
-                  onConfirm={handleConfirmOnlinePayment}
-                  onFail={handleFailOnlinePayment}
-                />
-              </div>
-            )}
 
             {isOnlineFailed && (
               <div style={{ marginTop: 14, padding: '10px 12px', border: '1px solid var(--status-error-border, #f5c2c7)', borderRadius: 10, background: '#fef2f2', color: '#b91c1c', fontSize: 12, fontWeight: 600 }}>
@@ -478,7 +465,9 @@ export default function CheckoutPage() {
       });
 
       const checkout = await customerService.placeCheckoutOrder(submittedPayload);
-      clearCart();
+      if (checkout?.payment?.payment_status !== 'requires_customer_action') {
+        clearCart();
+      }
       setServerGroupTotals({});
       idempotencyKeyRef.current = createIdempotencyKey();
       setConfirmedCheckout(checkout);
@@ -1283,22 +1272,24 @@ export default function CheckoutPage() {
             fullWidth
             loading={isSubmitting}
             disabled={hasInvalidDeliveryAddresses || hasInvalidPhoneForDelivery || hasInvalidDeliveryNotes || addressesLoading || quotesLoading || Boolean(quotesError) || (hasDeliverySubOrders && !allDeliveryQuotesReady) || isSubmitting}
-            onClick={handlePlaceOrder}
+            onClick={pendingOnlinePayment ? () => setDemoPaymentOpen(true) : () => setConfirmOrderOpen(true)}
             style={hasInvalidDeliveryAddresses || hasInvalidPhoneForDelivery || hasInvalidDeliveryNotes || addressesLoading || quotesLoading || Boolean(quotesError) || (hasDeliverySubOrders && !allDeliveryQuotesReady) ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
           >
-            {addressesLoading
-              ? 'Loading Delivery Addresses...'
-              : quotesLoading
-                ? 'Calculating Delivery Fees...'
-                : quotesError
-                  ? 'Delivery Fee Quote Failed'
-                  : hasInvalidDeliveryAddresses
-                    ? 'Complete Delivery Details'
-                    : hasInvalidPhoneForDelivery
-                      ? 'Add Contact Phone Number'
-                      : hasInvalidDeliveryNotes
-                        ? 'Shorten Delivery Notes'
-                        : `Confirm & Place Order · ₱${displayedGrandTotal.toLocaleString()}`}
+            {pendingOnlinePayment
+              ? `Complete Payment · ₱${Number(pendingOnlinePayment.amount || 0).toLocaleString()}`
+              : addressesLoading
+                ? 'Loading Delivery Addresses...'
+                : quotesLoading
+                  ? 'Calculating Delivery Fees...'
+                  : quotesError
+                    ? 'Delivery Fee Quote Failed'
+                    : hasInvalidDeliveryAddresses
+                      ? 'Complete Delivery Details'
+                      : hasInvalidPhoneForDelivery
+                        ? 'Add Contact Phone Number'
+                        : hasInvalidDeliveryNotes
+                          ? 'Shorten Delivery Notes'
+                          : `Confirm & Place Order · ₱${displayedGrandTotal.toLocaleString()}`}
           </Button>
 
           <div style={{
@@ -1334,6 +1325,34 @@ export default function CheckoutPage() {
         onClose={() => setContactModalOpen(false)}
         onSave={handleSaveNewContact}
         existingContacts={contactNumbers}
+      />
+
+      {pendingOnlinePayment && (
+        <DemoPaymentModal
+          open={demoPaymentOpen}
+          onClose={() => setDemoPaymentOpen(false)}
+          channel={pendingOnlinePayment.payment_channel || confirmedCheckout.payment_method}
+          amount={pendingOnlinePayment.amount}
+          reference={pendingOnlinePayment.payment_reference}
+          defaultAccount={user?.phone_number || ''}
+          loading={paymentActionLoading}
+          error={paymentActionError}
+          onConfirm={handleConfirmOnlinePayment}
+          onFail={handleFailOnlinePayment}
+        />
+      )}
+
+      <ConfirmDialog
+        open={confirmOrderOpen}
+        title="Confirm Your Order"
+        message={`Are you sure you want to place your order for ₱${displayedGrandTotal.toLocaleString()} via ${paymentMethod === 'cod' ? 'Cash on Delivery' : String(paymentMethod).toUpperCase()}?`}
+        confirmLabel="Yes, Place Order"
+        cancelLabel="Cancel"
+        onConfirm={() => {
+          setConfirmOrderOpen(false);
+          handlePlaceOrder();
+        }}
+        onCancel={() => setConfirmOrderOpen(false)}
       />
     </CustomerLayout>
   );

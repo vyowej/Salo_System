@@ -795,46 +795,53 @@ class AuthTest extends TestCase
             'account_status' => 'active',
         ]);
 
-        // 1. Unknown email: nothing sent, generic 200 response
+        // 1. Unknown email: nothing sent, generic 200 response with masked email metadata (no token leaked)
         $forgotUnknown = $this->postJson('/api/auth/password/forgot', ['email' => 'unknown@example.com']);
-        $forgotUnknown->assertStatus(200)->assertJsonPath('data', null);
+        $forgotUnknown->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['data' => ['masked_email', 'expiry_minutes', 'cooldown_seconds']]);
         Mail::assertNothingSent();
 
-        // 2. Existing active user: email sent, identical generic 200 response, no token in API response
+        // 2. Existing active user: 6-digit OTP email sent, no code/token leaked in API response
         $forgotExisting = $this->postJson('/api/auth/password/forgot', ['email' => 'rosa@example.com']);
-        $forgotExisting->assertStatus(200)->assertJsonPath('data', null);
-        $this->assertSame($forgotUnknown->json(), $forgotExisting->json());
+        $forgotExisting->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['data' => ['masked_email', 'expiry_minutes', 'cooldown_seconds']]);
+        $this->assertArrayNotHasKey('token', $forgotExisting->json('data') ?? []);
+        $this->assertArrayNotHasKey('otp', $forgotExisting->json('data') ?? []);
 
-        $extractedPlainToken = null;
-        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use ($user, &$extractedPlainToken): bool {
+        $extractedOtp = null;
+        Mail::assertSent(PasswordResetMail::class, function (PasswordResetMail $mail) use ($user, &$extractedOtp): bool {
             if (! $mail->hasTo($user->email)) {
                 return false;
             }
 
-            $parsedQuery = [];
-            parse_str((string) parse_url($mail->resetUrl, PHP_URL_QUERY), $parsedQuery);
-            $extractedPlainToken = $parsedQuery['token'] ?? null;
+            $extractedOtp = $mail->otpCode;
+            $renderedHtml = $mail->render();
 
-            $renderedText = $mail->render();
-
-            return is_string($extractedPlainToken)
-                && strlen($extractedPlainToken) === 64
-                && ($parsedQuery['email'] ?? null) === $user->email
-                && str_starts_with($mail->resetUrl, 'http://localhost:5173/reset-password?')
-                && str_contains($renderedText, $mail->resetUrl)
-                && str_contains($renderedText, '60 minutes');
+            return is_string($extractedOtp)
+                && preg_match('/^\d{6}$/', $extractedOtp) === 1
+                && str_contains($renderedHtml, $extractedOtp)
+                && str_contains($renderedHtml, '10 minutes');
         });
 
-        $this->assertNotNull($extractedPlainToken);
+        $this->assertNotNull($extractedOtp);
 
-        // Token in DB is hashed and matches the plain token extracted from the email link
+        // OTP in DB is hashed and matches the 6-digit OTP extracted from the email
         $storedToken = DB::table('password_reset_tokens')->where('user_id', $user->user_id)->first();
         $this->assertNotNull($storedToken);
-        $this->assertNotSame($extractedPlainToken, $storedToken->token_hash);
+        $this->assertNotSame($extractedOtp, $storedToken->token_hash);
         $this->assertStringStartsWith('$2y$', $storedToken->token_hash);
-        $this->assertTrue(Hash::check($extractedPlainToken, $storedToken->token_hash));
+        $this->assertTrue(Hash::check($extractedOtp, $storedToken->token_hash));
 
-        // 3. Valid reset using the token from the email link succeeds
+        // 3. Verify OTP to obtain single-use reset_token, then reset password
+        $verifyRes = $this->postJson('/api/auth/password/verify-otp', [
+            'email' => 'rosa@example.com',
+            'otp' => $extractedOtp,
+        ])->assertStatus(200);
+        $extractedPlainToken = (string) $verifyRes->json('data.reset_token');
+        $this->assertSame(64, strlen($extractedPlainToken));
+
         $this->postJson('/api/auth/password/reset', [
             'email' => 'rosa@example.com',
             'token' => $extractedPlainToken,

@@ -28,11 +28,12 @@ class ReservationSimplifiedPolicyTest extends TestCase
             'account_status' => 'active',
         ]);
 
-        $customer = User::create([
+        $customer = User::forceCreate([
             'username' => 'cust_' . uniqid(),
             'first_name' => 'Juan',
             'last_name' => 'Dela Cruz',
             'email' => 'cust_' . uniqid() . '@example.com',
+            'email_verified_at' => now(),
             'phone_number' => '09171234567',
             'password_hash' => Hash::make('Password123!'),
             'user_role' => 'customer',

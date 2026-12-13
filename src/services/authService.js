@@ -65,7 +65,7 @@ export function isPathAllowedForUser(pathname, user) {
 }
 
 export function resolvePostLoginDestination(user, fromLocation = null) {
-  if (user && !user.email_verified_at) {
+  if (user && user.email_verified_at === null) {
     return '/verify-email';
   }
   const workspace = user?.role || getDefaultWorkspace(user?.roles);

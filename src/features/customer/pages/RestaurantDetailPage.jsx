@@ -23,7 +23,7 @@ import { useScrollSpy } from '../hooks/useScrollSpy';
 import './RestaurantDetailPage.css';
 
 function categoryToId(cat) {
-  return `rdp-cat-${cat.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  return `rdp-cat-${String(cat ?? 'uncategorized').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 }
 
 function getHeroFallbackCover(restaurant) {
@@ -119,7 +119,11 @@ export default function RestaurantDetailPage({ previewMode = false }) {
           : '';
 
   // ── Category + menu logic ──────────────────────────────────
-  const categories = useMemo(() => restaurant?.categories || [], [restaurant]);
+  const categories = useMemo(
+    () => (Array.isArray(restaurant?.categories) ? restaurant.categories : [])
+      .filter((c) => typeof c === 'string' && c.trim() !== ''),
+    [restaurant],
+  );
   const allTabs = useMemo(() => ['All', ...categories], [categories]);
 
   const categoryGroups = useMemo(() => {

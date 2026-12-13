@@ -33,21 +33,22 @@
   --card-brand-brown:  #5B3A29;
 
   /* Shared card geometry */
-  --card-radius: 18px;
-  --card-padding: 24px;
+  --card-radius: clamp(14px, 1.5vw, 18px);
+  --card-padding: clamp(14px, 2.2vw, 24px);
+  --card-gap: clamp(12px, 2vw, 24px);
   --card-border-width: 1px;
   --card-status-border-width: 1.5px;
   --card-accent-strip-height: 4px;
   --card-focus-ring-width: 2px;
   --card-focus-ring-offset: 2px;
   --card-label-letter-spacing: 0.06em;
-  --customer-restaurant-card-min-width: 310px;
+  --customer-restaurant-card-min-width: min(100%, 272px);
   --customer-restaurant-cover-height: 176px;
   --customer-favorite-button-size: 36px;
   --customer-cover-icon-size: 48px;
-  --card-detail-min-width: 200px;
-  --card-grid-min-width: 220px;
-  --card-delivery-field-min-width: 260px;
+  --card-detail-min-width: min(100%, 190px);
+  --card-grid-min-width: min(100%, 220px);
+  --card-delivery-field-min-width: min(100%, 240px);
 
   /* Legacy aliases retained for existing feature styles */
   --salo-olive:         var(--salo-green);
@@ -76,28 +77,28 @@
   --font-mono:    var(--font-body);
   --font-family:  var(--font-body);
 
-  /* Type scale */
-  --text-display:  clamp(40px, 5.5vw, 64px);
-  --text-h1:       clamp(32px, 4vw, 48px);
-  --text-h2:       clamp(26px, 3vw, 36px);
-  --text-h3:       clamp(20px, 2.2vw, 26px);
-  --text-h4:       20px;
-  --text-body-lg:  17px;
-  --text-body:     15px;
-  --text-sm:       13px;
-  --text-xs:       11px;
-  --text-caption:  11px;
+  /* Fluid Type scale */
+  --text-display:  clamp(2rem, 5vw, 3.75rem);
+  --text-h1:       clamp(1.625rem, 3.2vw, 2.5rem);
+  --text-h2:       clamp(1.375rem, 2.4vw, 2rem);
+  --text-h3:       clamp(1.1875rem, 1.8vw, 1.5rem);
+  --text-h4:       clamp(1.0625rem, 1.3vw, 1.25rem);
+  --text-body-lg:  clamp(1rem, 0.4vw + 0.9rem, 1.0625rem);
+  --text-body:     clamp(0.875rem, 0.25vw + 0.85rem, 0.9375rem);
+  --text-sm:       0.8125rem;
+  --text-xs:       0.75rem;
+  --text-caption:  0.75rem;
 
   /* Aliases kept for existing code */
-  --font-size-xs:   11px;
-  --font-size-sm:   13px;
-  --font-size-base: 15px;
-  --font-size-md:   16px;
-  --font-size-lg:   18px;
-  --font-size-xl:   20px;
-  --font-size-2xl:  24px;
-  --font-size-3xl:  30px;
-  --font-size-4xl:  36px;
+  --font-size-xs:   0.75rem;
+  --font-size-sm:   0.8125rem;
+  --font-size-base: var(--text-body);
+  --font-size-md:   1rem;
+  --font-size-lg:   clamp(1.0625rem, 1.2vw, 1.125rem);
+  --font-size-xl:   clamp(1.125rem, 1.5vw, 1.25rem);
+  --font-size-2xl:  clamp(1.25rem, 1.8vw, 1.5rem);
+  --font-size-3xl:  clamp(1.375rem, 2.4vw, 1.875rem);
+  --font-size-4xl:  clamp(1.625rem, 3vw, 2.25rem);
 
   /* Weights */
   --font-weight-normal:   400;
@@ -140,13 +141,17 @@
   --bp-sm:                   768px;
   --bp-md:                   1024px;
   --bp-lg:                   1280px;
+  --bp-xl:                   1536px;
+  --page-gutter:             clamp(14px, 2.8vw, 32px);
+  --section-gap:             clamp(20px, 3vw, 36px);
   --topbar-height:           64px;
   --navbar-height:           var(--topbar-height);
   --sidebar-width:           240px;
   --sidebar-collapsed-width: 72px;
-  --content-max-width:       1200px;
+  --content-max-width:       1280px;
+  --content-wide:            1440px;
   --content-narrow:          760px;
-  --rider-section-gap:       24px;
+  --rider-section-gap:       clamp(16px, 2.5vw, 24px);
 
   /* ── Transitions ──────────────────────────────────────── */
   --transition-fast:   150ms ease;

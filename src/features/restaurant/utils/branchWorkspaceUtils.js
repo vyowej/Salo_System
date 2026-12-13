@@ -127,10 +127,13 @@ export function validateAddBranchForm(form = {}, { rootHasNoBranchName = false }
 
   const hasLat = form.latitude !== null && form.latitude !== undefined && String(form.latitude).trim() !== '';
   const hasLng = form.longitude !== null && form.longitude !== undefined && String(form.longitude).trim() !== '';
-  if (hasLat !== hasLng) {
+  if (!hasLat && !hasLng) {
+    errors.latitude = 'Please pin the branch on the map to set the required branch coordinates.';
+    errors.longitude = 'Please pin the branch on the map to set the required branch coordinates.';
+  } else if (hasLat !== hasLng) {
     if (!hasLat) errors.latitude = 'Latitude is required when longitude is provided.';
     if (!hasLng) errors.longitude = 'Longitude is required when latitude is provided.';
-  } else if (hasLat && hasLng) {
+  } else {
     const latNum = Number(form.latitude);
     const lngNum = Number(form.longitude);
     if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
@@ -144,6 +147,8 @@ export function validateAddBranchForm(form = {}, { rootHasNoBranchName = false }
   if (!form.offers_delivery && !form.offers_pickup && !form.offers_dine_in) {
     errors.offers_delivery = 'At least one service option (delivery, pickup, or dine-in) must be enabled.';
   }
+
+  Object.assign(errors, validateBranchPermitInput(form));
 
   return errors;
 }

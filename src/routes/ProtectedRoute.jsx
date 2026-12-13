@@ -24,7 +24,7 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (user && !user.email_verified_at && location.pathname !== '/verify-email') {
+  if (user && user.email_verified_at === null && location.pathname !== '/verify-email') {
     return <Navigate to="/verify-email" state={{ from: location }} replace />;
   }
 

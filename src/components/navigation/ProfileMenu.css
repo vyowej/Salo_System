@@ -17,10 +17,15 @@
   font-family: inherit;
 }
 
-.profile-menu-bottom-avatar {
-  width: 24px;
-  height: 24px;
+.profile-menu-avatar.profile-menu-bottom-avatar {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  flex-shrink: 0;
   font-size: 10px;
+  line-height: 1;
+  border-radius: 50%;
 }
 
 .profile-menu-topbar {
@@ -286,10 +291,10 @@
     left: 12px !important;
     right: 12px !important;
     top: auto !important;
-    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    bottom: calc(80px + env(safe-area-inset-bottom)) !important;
     width: auto !important;
     max-width: none;
-    max-height: 80dvh;
+    max-height: calc(100dvh - 152px - env(safe-area-inset-bottom));
     overflow-y: auto;
     border-radius: var(--radius-xl);
     box-shadow: 0 20px 44px rgba(15, 23, 42, 0.24);

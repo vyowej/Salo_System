@@ -1,7 +1,17 @@
-/*M!999999\- enable the sandbox mode */ 
+-- ============================================================================
+-- SALO Database Schema (Portable, Cleaned & Synced with Laravel Migrations)
+-- Engine: InnoDB | Charset: utf8mb4_unicode_ci | DEFINER-free
+-- ============================================================================
+
+CREATE DATABASE IF NOT EXISTS `salo_db`
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+USE `salo_db`;
+
+/*M!999999\- enable the sandbox mode */
 -- MariaDB dump 10.19  Distrib 10.11.16-MariaDB, for Win64 (AMD64)
 --
--- Host: localhost    Database: salo_db
+-- Host: 127.0.0.1    Database: salo_db
 -- ------------------------------------------------------
 -- Server version	10.11.16-MariaDB-log
 
@@ -15,14 +25,6 @@
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
-
---
--- Current Database: `salo_db`
---
-
-CREATE DATABASE /*!32312 IF NOT EXISTS*/ `salo_db` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */;
-
-USE `salo_db`;
 
 --
 -- Table structure for table `account_lifecycle_requests`
@@ -72,7 +74,7 @@ CREATE TABLE `add_on_groups` (
   KEY `idx_add_on_groups_item` (`menu_item_id`),
   CONSTRAINT `fk_add_on_groups_item` FOREIGN KEY (`menu_item_id`) REFERENCES `menu_items` (`menu_item_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_add_on_groups_selections` CHECK (`minimum_selections` <= `maximum_selections`)
-) ENGINE=InnoDB AUTO_INCREMENT=16 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -95,7 +97,7 @@ CREATE TABLE `add_on_options` (
   KEY `idx_add_on_options_group` (`add_on_group_id`),
   CONSTRAINT `fk_add_on_options_group` FOREIGN KEY (`add_on_group_id`) REFERENCES `add_on_groups` (`add_on_group_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_add_on_options_price` CHECK (`additional_price` >= 0)
-) ENGINE=InnoDB AUTO_INCREMENT=40 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -123,7 +125,7 @@ CREATE TABLE `addresses` (
   CONSTRAINT `fk_addresses_barangay` FOREIGN KEY (`barangay_id`) REFERENCES `barangays` (`barangay_id`),
   CONSTRAINT `chk_addresses_postal_code` CHECK (`postal_code` is null or `postal_code` regexp '^[0-9]{4}$'),
   CONSTRAINT `chk_addresses_coordinates` CHECK ((`latitude` is null or `latitude` between -90 and 90) and (`longitude` is null or `longitude` between -180 and 180))
-) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -234,7 +236,7 @@ CREATE TABLE `audit_logs` (
   KEY `idx_audit_logs_actor` (`actor_user_id`),
   KEY `idx_audit_logs_created` (`created_at`),
   CONSTRAINT `fk_audit_logs_actor` FOREIGN KEY (`actor_user_id`) REFERENCES `users` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=321 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -254,7 +256,7 @@ CREATE TABLE `barangays` (
   UNIQUE KEY `uk_barangays_id_city` (`barangay_id`,`city_id`),
   KEY `idx_barangays_city` (`city_id`),
   CONSTRAINT `fk_barangays_city` FOREIGN KEY (`city_id`) REFERENCES `cities` (`city_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -327,7 +329,7 @@ CREATE TABLE `branch_permits` (
   CONSTRAINT `chk_branch_permits_mime` CHECK (`mime_type` is null or `mime_type` in ('application/pdf','image/jpeg','image/png')),
   CONSTRAINT `chk_branch_permits_size` CHECK (`file_size_bytes` is null or `file_size_bytes` between 1 and 10485760),
   CONSTRAINT `chk_branch_permits_review_note` CHECK (`permit_status` not in ('rejected','additional_info_required','waived') or char_length(trim(coalesce(`review_note`,''))) > 0)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -380,7 +382,7 @@ CREATE TABLE `checkouts` (
   KEY `idx_checkouts_customer` (`customer_id`),
   CONSTRAINT `fk_checkouts_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`user_id`),
   CONSTRAINT `chk_checkouts_total` CHECK (`total_amount` >= 0)
-) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -399,7 +401,7 @@ CREATE TABLE `cities` (
   UNIQUE KEY `uk_cities_province_name` (`province_id`,`city_name`),
   KEY `idx_cities_province` (`province_id`),
   CONSTRAINT `fk_cities_province` FOREIGN KEY (`province_id`) REFERENCES `provinces` (`province_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -521,7 +523,7 @@ CREATE TABLE `deliveries` (
   CONSTRAINT `chk_deliveries_proof_range` CHECK ((`proof_latitude` is null or `proof_latitude` between -90 and 90) and (`proof_longitude` is null or `proof_longitude` between -180 and 180)),
   CONSTRAINT `chk_deliveries_amounts` CHECK (`rider_compensation` >= 0 and (`cod_amount_collected` is null or `cod_amount_collected` >= 0)),
   CONSTRAINT `chk_deliveries_stop_precedence` CHECK (`pickup_seq` is null or `dropoff_seq` is null or `pickup_seq` < `dropoff_seq`)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -556,7 +558,27 @@ CREATE TABLE `delivery_batches` (
   CONSTRAINT `fk_delivery_batches_city` FOREIGN KEY (`zone_city_id`) REFERENCES `cities` (`city_id`),
   CONSTRAINT `fk_delivery_batches_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`),
   CONSTRAINT `chk_delivery_batches_stop_seq` CHECK (`current_stop_seq` >= 1)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `failed_jobs`
+--
+
+DROP TABLE IF EXISTS `failed_jobs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `failed_jobs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(255) NOT NULL,
+  `connection` text NOT NULL,
+  `queue` text NOT NULL,
+  `payload` longtext NOT NULL,
+  `exception` longtext NOT NULL,
+  `failed_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `failed_jobs_uuid_unique` (`uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -689,7 +711,7 @@ CREATE TABLE `ledger_entries` (
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER trg_ledger_entries_no_update BEFORE UPDATE ON ledger_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_entries rows are immutable; post a reversal instead' */;;
+/*!50003 CREATE*/  /*!50003 TRIGGER trg_ledger_entries_no_update BEFORE UPDATE ON ledger_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_entries rows are immutable; post a reversal instead' */;;
 DELIMITER ;
 /*!50003 SET sql_mode              = @saved_sql_mode */ ;
 /*!50003 SET character_set_client  = @saved_cs_client */ ;
@@ -704,7 +726,7 @@ DELIMITER ;
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER trg_ledger_entries_no_delete BEFORE DELETE ON ledger_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_entries rows are immutable; post a reversal instead' */;;
+/*!50003 CREATE*/  /*!50003 TRIGGER trg_ledger_entries_no_delete BEFORE DELETE ON ledger_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_entries rows are immutable; post a reversal instead' */;;
 DELIMITER ;
 /*!50003 SET sql_mode              = @saved_sql_mode */ ;
 /*!50003 SET character_set_client  = @saved_cs_client */ ;
@@ -766,7 +788,7 @@ CREATE TABLE `ledger_journals` (
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER trg_ledger_journals_no_update BEFORE UPDATE ON ledger_journals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_journals rows are immutable; post a reversal instead' */;;
+/*!50003 CREATE*/  /*!50003 TRIGGER trg_ledger_journals_no_update BEFORE UPDATE ON ledger_journals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_journals rows are immutable; post a reversal instead' */;;
 DELIMITER ;
 /*!50003 SET sql_mode              = @saved_sql_mode */ ;
 /*!50003 SET character_set_client  = @saved_cs_client */ ;
@@ -781,7 +803,7 @@ DELIMITER ;
 /*!50003 SET @saved_sql_mode       = @@sql_mode */ ;
 /*!50003 SET sql_mode              = 'NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION' */ ;
 DELIMITER ;;
-/*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER trg_ledger_journals_no_delete BEFORE DELETE ON ledger_journals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_journals rows are immutable; post a reversal instead' */;;
+/*!50003 CREATE*/  /*!50003 TRIGGER trg_ledger_journals_no_delete BEFORE DELETE ON ledger_journals FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'ledger_journals rows are immutable; post a reversal instead' */;;
 DELIMITER ;
 /*!50003 SET sql_mode              = @saved_sql_mode */ ;
 /*!50003 SET character_set_client  = @saved_cs_client */ ;
@@ -832,7 +854,7 @@ CREATE TABLE `menu_categories` (
   KEY `idx_menu_categories_restaurant` (`restaurant_id`,`is_active`,`sort_order`),
   KEY `idx_menu_categories_public` (`restaurant_id`,`is_published`,`published_is_active`,`published_sort_order`),
   CONSTRAINT `fk_menu_categories_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -871,11 +893,13 @@ CREATE TABLE `menu_items` (
   KEY `idx_menu_items_category` (`menu_category_id`,`restaurant_id`),
   KEY `idx_menu_items_approval` (`approval_status`),
   KEY `idx_menu_items_public` (`restaurant_id`,`is_published`,`availability_status`),
+  KEY `idx_menu_items_published_category` (`published_menu_category_id`),
   CONSTRAINT `fk_menu_items_category` FOREIGN KEY (`menu_category_id`, `restaurant_id`) REFERENCES `menu_categories` (`menu_category_id`, `restaurant_id`),
+  CONSTRAINT `fk_menu_items_published_category` FOREIGN KEY (`published_menu_category_id`) REFERENCES `menu_categories` (`menu_category_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_menu_items_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_menu_items_price` CHECK (`base_price` >= 0),
   CONSTRAINT `chk_menu_items_published_price` CHECK (`published_base_price` is null or `published_base_price` >= 0)
-) ENGINE=InnoDB AUTO_INCREMENT=129 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -913,7 +937,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) NOT NULL,
   `batch` int(11) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -939,7 +963,7 @@ CREATE TABLE `notifications` (
   KEY `idx_notifications_user_workspace_read_created` (`user_id`,`workspace`,`read_at`,`created_at`),
   KEY `idx_notifications_entity` (`related_entity_type`,`related_entity_id`),
   CONSTRAINT `fk_notifications_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=184 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -963,7 +987,7 @@ CREATE TABLE `operating_hours` (
   KEY `idx_operating_hours_restaurant_day` (`restaurant_id`,`day_of_week`),
   CONSTRAINT `fk_operating_hours_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_operating_hours_day` CHECK (`day_of_week` between 0 and 6)
-) ENGINE=InnoDB AUTO_INCREMENT=92 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1013,7 +1037,7 @@ CREATE TABLE `order_items` (
   CONSTRAINT `fk_order_items_menu_item` FOREIGN KEY (`menu_item_id`) REFERENCES `menu_items` (`menu_item_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_order_items_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_order_items_values` CHECK (`quantity` > 0 and `unit_price` >= 0 and `line_total` >= 0)
-) ENGINE=InnoDB AUTO_INCREMENT=32 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1097,7 +1121,7 @@ CREATE TABLE `orders` (
   CONSTRAINT `chk_orders_tip` CHECK (`tip_amount` >= 0),
   CONSTRAINT `chk_orders_coordinates` CHECK ((`delivery_latitude` is null or `delivery_latitude` between -90 and 90) and (`delivery_longitude` is null or `delivery_longitude` between -180 and 180)),
   CONSTRAINT `chk_orders_amounts` CHECK (`subtotal_amount` >= 0 and `delivery_fee` >= 0 and `priority_fee` >= 0 and `discount_amount` >= 0 and `total_amount` >= 0 and `commission_amount` >= 0 and `restaurant_payable` >= 0)
-) ENGINE=InnoDB AUTO_INCREMENT=32 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1118,7 +1142,7 @@ CREATE TABLE `password_reset_tokens` (
   UNIQUE KEY `uk_password_reset_token_hash` (`token_hash`),
   KEY `idx_password_reset_user` (`user_id`),
   CONSTRAINT `fk_password_reset_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1146,7 +1170,7 @@ CREATE TABLE `payment_allocations` (
   CONSTRAINT `chk_payment_allocations_target` CHECK (`order_id` is not null and `reservation_id` is null or `order_id` is null and `reservation_id` is not null),
   CONSTRAINT `chk_payment_allocations_required` CHECK (`allocation_type` is not null),
   CONSTRAINT `chk_payment_allocations_amount` CHECK (`amount` > 0)
-) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1216,7 +1240,7 @@ CREATE TABLE `payments` (
   CONSTRAINT `chk_payments_refund_fields` CHECK (`payment_type` <> 'refund' or `payment_status` = 'pending' and `related_payment_id` is not null),
   CONSTRAINT `chk_payments_refund_status` CHECK (`payment_type` = 'refund' = (`refund_status` is not null)),
   CONSTRAINT `chk_payments_amount` CHECK (`amount` > 0)
-) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1279,7 +1303,7 @@ CREATE TABLE `platform_service_areas` (
   CONSTRAINT `fk_platform_sa_city` FOREIGN KEY (`city_id`) REFERENCES `cities` (`city_id`),
   CONSTRAINT `fk_platform_sa_province` FOREIGN KEY (`province_id`) REFERENCES `provinces` (`province_id`),
   CONSTRAINT `fk_platform_sa_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1398,7 +1422,7 @@ CREATE TABLE `provinces` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`province_id`),
   UNIQUE KEY `uk_provinces_name` (`province_name`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1422,7 +1446,7 @@ CREATE TABLE `reservation_status_history` (
   KEY `idx_res_status_history_actor` (`changed_by_user_id`),
   CONSTRAINT `fk_res_status_history_actor` FOREIGN KEY (`changed_by_user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_res_status_history_reservation` FOREIGN KEY (`reservation_id`) REFERENCES `reservations` (`reservation_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=56 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1443,7 +1467,7 @@ CREATE TABLE `reservation_tables` (
   KEY `idx_rt_table` (`table_id`),
   CONSTRAINT `reservation_tables_reservation_id_foreign` FOREIGN KEY (`reservation_id`) REFERENCES `reservations` (`reservation_id`) ON DELETE CASCADE,
   CONSTRAINT `reservation_tables_table_id_foreign` FOREIGN KEY (`table_id`) REFERENCES `restaurant_tables` (`table_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1466,6 +1490,9 @@ CREATE TABLE `reservations` (
   `reservation_start` datetime NOT NULL,
   `reservation_end` datetime NOT NULL,
   `duration_minutes` smallint(5) unsigned DEFAULT NULL,
+  `overtime_minutes` int(10) unsigned NOT NULL DEFAULT 0,
+  `overtime_fee` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `overtime_fee_per_hour_snapshot` decimal(10,2) NOT NULL DEFAULT 100.00,
   `turnover_buffer_minutes` smallint(5) unsigned NOT NULL DEFAULT 0,
   `number_of_guests` smallint(5) unsigned NOT NULL,
   `reservation_status` enum('pending','approved','awaiting_payment','confirmed','arrived','seated','completed','cancelled','no_show','rejected','expired') NOT NULL DEFAULT 'pending',
@@ -1493,6 +1520,11 @@ CREATE TABLE `reservations` (
   `hold_expires_at` datetime DEFAULT NULL,
   `pricing_snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`pricing_snapshot`)),
   `reminder_sent_at` datetime DEFAULT NULL,
+  `confirmation_prompt_sent_at` timestamp NULL DEFAULT NULL,
+  `attendance_status` enum('unconfirmed','confirmed','auto_confirmed','cancelled') NOT NULL DEFAULT 'unconfirmed',
+  `attendance_confirmed_at` timestamp NULL DEFAULT NULL,
+  `arrival_reminder_sent_at` timestamp NULL DEFAULT NULL,
+  `has_unpaid_preorder_default` tinyint(1) NOT NULL DEFAULT 0,
   `expiry_warning_sent_at` datetime DEFAULT NULL,
   `no_show_marked_at` datetime DEFAULT NULL COMMENT 'Set with no_show, after the grace period',
   `no_show_marked_by` bigint(20) unsigned DEFAULT NULL COMMENT 'Staff user who marked the no-show',
@@ -1523,7 +1555,7 @@ CREATE TABLE `reservations` (
   CONSTRAINT `chk_reservations_time` CHECK (`reservation_end` > `reservation_start`),
   CONSTRAINT `chk_reservations_guests` CHECK (`number_of_guests` > 0),
   CONSTRAINT `chk_reservations_amounts` CHECK (`deposit_amount` >= 0 and `service_fee` >= 0 and `cancellation_fee` >= 0)
-) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1597,7 +1629,7 @@ CREATE TABLE `restaurant_applications` (
   CONSTRAINT `chk_restaurant_applications_required` CHECK (`applicant_position` is not null),
   CONSTRAINT `chk_restaurant_applications_note_required` CHECK (`application_status` not in ('needs_correction','rejected') or `reviewer_note` is not null and char_length(trim(`reviewer_note`)) > 0),
   CONSTRAINT `chk_restaurant_applications_decided` CHECK (`application_status` not in ('approved','rejected') or `decided_at` is not null)
-) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1616,7 +1648,7 @@ CREATE TABLE `restaurant_categories` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`category_id`),
   UNIQUE KEY `uk_restaurant_categories_name` (`category_name`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1702,7 +1734,7 @@ CREATE TABLE `restaurant_staff` (
   CONSTRAINT `fk_restaurant_staff_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_restaurant_staff_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_restaurant_staff_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1730,7 +1762,7 @@ CREATE TABLE `restaurant_tables` (
   CONSTRAINT `fk_restaurant_tables_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_restaurant_tables_capacity` CHECK (`seating_capacity` > 0),
   CONSTRAINT `chk_restaurant_tables_min_party` CHECK (`min_party_size` >= 1 and `min_party_size` <= `seating_capacity`)
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1775,6 +1807,7 @@ CREATE TABLE `restaurants` (
   `reservation_deposit_required` tinyint(1) NOT NULL DEFAULT 0,
   `reservation_deposit_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
   `reservation_service_fee` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `reservation_overtime_fee_per_hour` decimal(10,2) NOT NULL DEFAULT 100.00,
   `reservation_notes` text DEFAULT NULL,
   `restaurant_status` enum('pending','approved','rejected','active','inactive','suspended') NOT NULL DEFAULT 'pending',
   `is_published` tinyint(1) NOT NULL DEFAULT 0 COMMENT 'Owner-controlled customer visibility; restaurant_status still wins',
@@ -1798,7 +1831,7 @@ CREATE TABLE `restaurants` (
   CONSTRAINT `chk_restaurants_one_service` CHECK (`offers_delivery` = 1 or `offers_pickup` = 1 or `offers_dine_in` = 1),
   CONSTRAINT `chk_restaurants_required` CHECK (`business_type` is not null and `ownership_structure` is not null),
   CONSTRAINT `chk_restaurants_reservation_party` CHECK (`reservation_max_party_size` > 0)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1903,7 +1936,7 @@ CREATE TABLE `rider_applications` (
   CONSTRAINT `chk_rider_applications_id_expiry` CHECK (`gov_id_is_permanent` = 1 or `gov_id_expires_on` is not null),
   CONSTRAINT `chk_rider_applications_note_required` CHECK (`application_status` not in ('needs_correction','rejected') or `reviewer_note` is not null and char_length(trim(`reviewer_note`)) > 0),
   CONSTRAINT `chk_rider_applications_decided` CHECK (`application_status` not in ('approved','rejected') or `decided_at` is not null)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -1952,7 +1985,7 @@ CREATE TABLE `rider_locations` (
   CONSTRAINT `fk_rider_locations_delivery` FOREIGN KEY (`delivery_id`) REFERENCES `deliveries` (`delivery_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rider_locations_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_rider_locations_coords` CHECK (`latitude` between -90 and 90 and `longitude` between -180 and 180)
-) ENGINE=InnoDB AUTO_INCREMENT=28 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2130,7 +2163,7 @@ CREATE TABLE `riders` (
   CONSTRAINT `chk_riders_walking_no_vehicle` CHECK (`vehicle_type` <> 'walking' or `plate_number` is null and `vehicle_brand` is null and `vehicle_model` is null and `vehicle_color` is null and `vehicle_year` is null and `vehicle_ownership` is null and `bicycle_type` is null and `motor_wattage` is null and `mv_file_number` is null and `vehicle_owner_name` is null and `vehicle_owner_relationship` is null),
   CONSTRAINT `chk_riders_motorcycle_fields` CHECK (`vehicle_type` <> 'motorcycle' or `plate_number` is not null and `vehicle_year` is not null and `vehicle_ownership` is not null),
   CONSTRAINT `chk_riders_owner_fields` CHECK (`vehicle_ownership` is null or `vehicle_ownership` = 'personally_owned' or `vehicle_owner_name` is not null and `vehicle_owner_relationship` is not null)
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2175,7 +2208,7 @@ CREATE TABLE `table_combination_items` (
   KEY `idx_tci_table` (`table_id`),
   CONSTRAINT `table_combination_items_combination_id_foreign` FOREIGN KEY (`combination_id`) REFERENCES `table_combinations` (`combination_id`) ON DELETE CASCADE,
   CONSTRAINT `table_combination_items_table_id_foreign` FOREIGN KEY (`table_id`) REFERENCES `restaurant_tables` (`table_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2195,7 +2228,7 @@ CREATE TABLE `table_combinations` (
   PRIMARY KEY (`combination_id`),
   KEY `idx_tc_rest_active` (`restaurant_id`,`is_active`),
   CONSTRAINT `table_combinations_restaurant_id_foreign` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2221,7 +2254,7 @@ CREATE TABLE `user_addresses` (
   KEY `fk_user_addresses_address` (`address_id`),
   CONSTRAINT `fk_user_addresses_address` FOREIGN KEY (`address_id`) REFERENCES `addresses` (`address_id`),
   CONSTRAINT `fk_user_addresses_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2242,7 +2275,7 @@ CREATE TABLE `user_contact_numbers` (
   PRIMARY KEY (`contact_id`),
   KEY `idx_user_contact_numbers_user` (`user_id`,`is_default`),
   CONSTRAINT `fk_user_contact_numbers_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2284,6 +2317,10 @@ CREATE TABLE `users` (
   `date_of_birth` date DEFAULT NULL COMMENT 'Customer profile DOB. Rider applications keep their own copy on rider_applications.date_of_birth',
   `user_role` enum('customer','admin') NOT NULL DEFAULT 'customer',
   `account_status` enum('active','inactive','suspended','pending') NOT NULL DEFAULT 'active',
+  `is_reservation_flagged` tinyint(1) NOT NULL DEFAULT 0,
+  `no_show_flag_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `reservation_flagged_at` timestamp NULL DEFAULT NULL,
+  `reservation_flag_reason` varchar(255) DEFAULT NULL,
   `ordering_suspended_until` timestamp NULL DEFAULT NULL,
   `suspension_reason` varchar(255) DEFAULT NULL,
   `email_verified_at` timestamp NULL DEFAULT NULL,
@@ -2294,7 +2331,7 @@ CREATE TABLE `users` (
   UNIQUE KEY `uk_users_email` (`email`),
   KEY `idx_users_role` (`user_role`),
   KEY `idx_users_status` (`account_status`)
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -2332,12 +2369,6 @@ CREATE TABLE `waiting_requests` (
 --
 
 --
--- Current Database: `salo_db`
---
-
-USE `salo_db`;
-
---
 -- Final view structure for view `ledger_unbalanced_journals`
 --
 
@@ -2349,7 +2380,7 @@ USE `salo_db`;
 /*!50001 SET character_set_results     = utf8mb4 */;
 /*!50001 SET collation_connection      = utf8mb4_general_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
-/*!50013 DEFINER=`root`@`localhost` SQL SECURITY DEFINER */
+
 /*!50001 VIEW `ledger_unbalanced_journals` AS select `j`.`journal_id` AS `journal_id`,`j`.`journal_reference` AS `journal_reference`,count(`e`.`entry_id`) AS `entry_count`,coalesce(sum(case when `e`.`direction` = 'debit' then `e`.`amount` else 0 end),0) AS `total_debit`,coalesce(sum(case when `e`.`direction` = 'credit' then `e`.`amount` else 0 end),0) AS `total_credit` from (`ledger_journals` `j` left join `ledger_entries` `e` on(`e`.`journal_id` = `j`.`journal_id`)) group by `j`.`journal_id`,`j`.`journal_reference` having count(`e`.`entry_id`) < 2 or coalesce(sum(case when `e`.`direction` = 'debit' then `e`.`amount` else 0 end),0) <> coalesce(sum(case when `e`.`direction` = 'credit' then `e`.`amount` else 0 end),0) */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
@@ -2364,4 +2395,40 @@ USE `salo_db`;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-11  5:22:03
+-- Dump completed
+
+-- Synced Laravel migration history (33 migrations)
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES
+  (1, '2026_11_21_000001_extend_reviews_table_for_moderation_and_ratings', 1),
+  (2, '2026_11_21_000002_create_rider_reviews_table', 1),
+  (3, '2026_11_21_000003_create_featured_restaurant_weeks_table', 1),
+  (4, '2026_11_21_000004_create_platform_settings_table', 1),
+  (5, '2026_11_21_000005_drop_recipient_columns_from_user_addresses_table', 1),
+  (6, '2026_11_22_000001_add_menu_publishing_columns', 1),
+  (7, '2026_11_22_000002_add_multi_branch_support', 1),
+  (8, '2026_11_23_000001_extend_reservations_and_tables', 1),
+  (9, '2026_11_24_000001_add_reservation_automation_columns', 1),
+  (10, '2026_11_24_000002_create_branch_permits_table', 1),
+  (11, '2026_11_25_000001_add_inventory_stock_to_menu_items', 1),
+  (12, '2026_11_26_000001_prepare_payments_table_for_providers', 1),
+  (13, '2026_11_27_000001_create_customer_favorites_table', 1),
+  (14, '2026_11_28_000001_create_rider_schedule_tables', 1),
+  (15, '2026_11_29_000001_create_rider_delivery_declines_table', 1),
+  (16, '2026_11_30_000001_add_salo_connect_columns_to_orders_and_users_table', 1),
+  (17, '2026_11_30_000002_create_call_logs_table', 1),
+  (18, '2026_11_30_000003_create_customer_incidents_table', 1),
+  (19, '2026_11_30_000004_create_jobs_table', 1),
+  (20, '2026_11_30_000005_make_customer_was_offline_nullable_in_call_logs', 1),
+  (21, '2026_11_30_000006_create_conversations_and_messages_tables', 1),
+  (22, '2026_11_30_000007_create_waiting_requests_table', 1),
+  (23, '2026_11_30_000008_add_profile_photo_to_riders_table', 1),
+  (24, '2026_11_30_000009_create_rider_support_tickets_table', 1),
+  (25, '2026_11_30_000010_add_unified_checkout_to_reservations', 1),
+  (26, '2026_11_30_000011_add_duration_tiers_and_turnover_to_reservations', 1),
+  (27, '2026_11_30_000012_add_table_combinations_and_reservation_tables', 1),
+  (28, '2026_12_02_000001_add_r2_route_batches_and_ready_at', 1),
+  (29, '2026_12_07_000001_add_r3_batch1_schema_foundation', 1),
+  (30, '2026_12_07_000002_set_r3_dispatch_state_default_to_building', 1),
+  (31, '2026_12_11_000001_add_simplified_reservation_policy_columns', 1),
+  (32, '2026_12_13_000001_create_failed_jobs_table', 2),
+  (33, '2026_12_13_000002_add_fk_to_menu_items_published_category', 2);

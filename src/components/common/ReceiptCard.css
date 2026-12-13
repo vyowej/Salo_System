@@ -5,17 +5,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: clamp(16px, 3vh, 28px) 16px;
   background: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(4px);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .salo-receipt-card {
   position: relative;
   width: 100%;
   max-width: 480px;
-  margin: 0 auto;
+  margin: auto;
   background: var(--surface-primary, #ffffff);
   border: 1px solid var(--border-primary, #e2e8f0);
   border-top: 4px solid var(--salo-terracotta, #d65a2e);

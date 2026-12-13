@@ -829,8 +829,13 @@ export default function OrderDetailPage() {
   const subStatus = activeSub?.status || order.overallStatus;
   const statusKey = normalizeOrderStatusKey(subStatus);
   const isOrderFinalized = ['completed', 'delivered', 'cancelled', 'rejected'].includes(statusKey);
+  const paymentStatusKey = String(order.paymentStatus || '').toLowerCase();
+  const isOnlinePaymentUnpaid = order.paymentMethod !== 'cod'
+    && !['paid', 'refunded', 'partially_refunded'].includes(paymentStatusKey);
+  const isOnlinePaymentFailed = isOnlinePaymentUnpaid
+    && ['failed', 'expired', 'declined', 'cancelled', 'voided'].includes(paymentStatusKey);
   const fulfillment = String(activeSub?.fulfillment || order.fulfillment || 'delivery').toLowerCase();
-  const showLiveDeliveryMap = fulfillment === 'delivery' && !isOrderFinalized;
+  const showLiveDeliveryMap = fulfillment === 'delivery' && !isOrderFinalized && !isOnlinePaymentUnpaid;
   const timelineSteps = buildOrderTimelineSteps({
     ...order,
     fulfillment,
@@ -973,7 +978,13 @@ export default function OrderDetailPage() {
                 </Link>
                 <div>
                   <span className="customer-track-eyebrow">
-                    {isOrderFinalized ? 'Order Summary' : 'Live Order Tracking'}
+                    {isOnlinePaymentFailed
+                      ? 'Payment Failed'
+                      : isOnlinePaymentUnpaid
+                        ? 'Awaiting Payment'
+                        : isOrderFinalized
+                          ? 'Order Summary'
+                          : 'Live Order Tracking'}
                   </span>
                   <h1 className="customer-track-title" title={order.id}>
                     {formatShortOrderId(order.id)}
@@ -981,18 +992,26 @@ export default function OrderDetailPage() {
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {!isOrderFinalized && <ReverbStatusBadge />}
+                {!isOrderFinalized && !isOnlinePaymentUnpaid && <ReverbStatusBadge />}
                 <Badge
                   variant={
-                    statusKey === 'completed'
-                      ? 'success'
-                      : statusKey === 'cancelled' || statusKey === 'rejected'
-                        ? 'error'
-                        : 'primary'
+                    isOnlinePaymentFailed
+                      ? 'error'
+                      : isOnlinePaymentUnpaid
+                        ? 'warning'
+                        : statusKey === 'completed'
+                          ? 'success'
+                          : statusKey === 'cancelled' || statusKey === 'rejected'
+                            ? 'error'
+                            : 'primary'
                   }
                   dot
                 >
-                  {formatOrderStatusText(subStatus, fulfillment)}
+                  {isOnlinePaymentFailed
+                    ? 'Payment Failed'
+                    : isOnlinePaymentUnpaid
+                      ? 'Awaiting Payment'
+                      : formatOrderStatusText(subStatus, fulfillment)}
                 </Badge>
               </div>
             </div>
@@ -1020,13 +1039,19 @@ export default function OrderDetailPage() {
 
             {/* Status Banner */}
             <div className="customer-track-status-banner">
-              <strong>{customerMapStatusText}</strong>
+              <strong>
+                {isOnlinePaymentFailed
+                  ? 'Payment failed — your order will not proceed to the restaurant until payment is completed.'
+                  : isOnlinePaymentUnpaid
+                    ? 'Awaiting online payment — complete payment to send this order to the restaurant.'
+                    : customerMapStatusText}
+              </strong>
               <span>
                 Placed {formatDateTimeManila(order.createdAt)} · {fulfillment === 'pickup' ? 'Pickup' : 'Delivery'}
               </span>
             </div>
 
-            {fulfillment === 'delivery' && !['delivered', 'completed', 'cancelled', 'rejected', 'failed'].includes(statusKey) && (
+            {fulfillment === 'delivery' && !isOnlinePaymentUnpaid && !['delivered', 'completed', 'cancelled', 'rejected', 'failed'].includes(statusKey) && (
               <div
                 className="customer-track-status-banner"
                 style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}
@@ -1193,7 +1218,8 @@ export default function OrderDetailPage() {
               </div>
             )}
 
-            {/* Status Timeline (real timestamps where available; Preparing & Ready shown without timestamps) */}
+            {/* Status Timeline (hidden while online payment is unpaid or failed) */}
+            {!isOnlinePaymentUnpaid && (
             <ol className="customer-track-steps" aria-label="Order status timeline">
               {timelineSteps.map((step, sIdx) => (
                 <li
@@ -1218,6 +1244,7 @@ export default function OrderDetailPage() {
                 </li>
               ))}
             </ol>
+            )}
 
             {/* Order Items & Bill Summary */}
             <div className="customer-track-manifest">

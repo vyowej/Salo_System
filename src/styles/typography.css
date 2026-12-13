@@ -21,7 +21,12 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-heading, var(--text-primary));
   line-height: var(--line-height-tight);
   letter-spacing: -0.012em;
+  text-wrap: balance;
   margin: 0;
+}
+
+p {
+  text-wrap: pretty;
 }
 
 h1 { font-size: var(--text-h1); font-weight: 600; }
@@ -92,6 +97,8 @@ label,
 .uppercase  { text-transform: uppercase; }
 .capitalize { text-transform: capitalize; }
 .truncate   { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.prose-width  { max-width: 65ch; }
 
 /* ── Dashboard patterns ────────────────────────────────── */
 .page-title {

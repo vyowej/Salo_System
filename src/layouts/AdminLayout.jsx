@@ -5,7 +5,6 @@ import ConfirmDialog from '../components/common/ConfirmDialog';
 import { AdminToastViewport } from '../features/admin/components/Modal';
 import AdminSidebar from '../features/admin/components/AdminSidebar';
 import AdminTopbar from '../features/admin/components/AdminTopbar';
-import SidebarProfileCard from '../components/navigation/SidebarProfileCard';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
 import { getAdminNavItems, hasAdminPermission } from '../features/admin/constants';
 import useAdminSession from '../features/admin/contexts/useAdminSession';
@@ -89,18 +88,6 @@ export default function AdminLayout({ children }) {
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         onLogout={requestLogout}
-        profile={
-          mobileOpen ? (
-            <SidebarProfileCard
-              name={currentAdmin?.name || 'Admin'}
-              email={currentAdmin?.email || ''}
-              initials={adminInitials}
-              profileHref={adminProfileHref}
-              onNavigate={() => setMobileOpen(false)}
-              onSwitchAccount={() => setSwitchAccountOpen(true)}
-            />
-          ) : null
-        }
       />
 
       <div className={`admin-main navigation-main ${collapsed ? 'sidebar-collapsed' : ''}`}>

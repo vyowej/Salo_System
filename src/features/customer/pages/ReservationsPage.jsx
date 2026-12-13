@@ -73,6 +73,11 @@ export default function ReservationsPage() {
   const [detailsRes, setDetailsRes] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [checkoutSummary, setCheckoutSummary] = useState(null);
+  const [expandedCardIds, setExpandedCardIds] = useState({});
+
+  const toggleCardExpanded = (cardKey) => {
+    setExpandedCardIds((prev) => ({ ...prev, [cardKey]: !prev[cardKey] }));
+  };
   const [checkoutChannel, setCheckoutChannel] = useState('');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
@@ -817,10 +822,12 @@ export default function ReservationsPage() {
                     const canRequestCancel = Boolean(res.canCancel);
                     const refLabel = res.reference || res.id;
                     const restaurantInitial = (res.restaurantName || 'R').charAt(0).toUpperCase();
+                    const cardKey = String(res.reservationId || res.id);
+                    const isExpanded = Boolean(expandedCardIds[cardKey]);
 
                     return (
                       <article
-                        key={res.reservationId || res.id}
+                        key={cardKey}
                         className="customer-res-card customer-reservation-card"
                       >
                         <div className="customer-res-card__header customer-reservation-card__heading">
@@ -879,48 +886,109 @@ export default function ReservationsPage() {
                           </div>
                         )}
 
-                        <div className="customer-res-card__details customer-reservation-card__details">
-                          <div className="customer-res-detail-item customer-res-detail-item--key">
-                            <span className="customer-res-detail-item__label"><CalendarIcon size={13} /> Date &amp; Time</span>
-                            <p className="customer-res-detail-item__value">
-                              {res.date} at {res.time}
-                              {res.durationMinutes ? ` · ${Math.round(res.durationMinutes / 60)} hr(s)` : ''}
-                            </p>
-                          </div>
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><UsersIcon size={13} /> Party Size</span>
-                            <p className="customer-res-detail-item__value">{res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</p>
-                          </div>
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><TableIcon size={13} /> Seating &amp; Table</span>
-                            <p className="customer-res-detail-item__value">
-                              {res.seatingArea}
-                              {res.assignedTable && ` · Table ${res.assignedTable.name || res.assignedTable.id}`}
-                            </p>
-                          </div>
-                          <div className="customer-res-detail-item">
-                            <span className="customer-res-detail-item__label"><CreditCardIcon size={13} /> Reservation fee / payment</span>
-                            <p className="customer-res-detail-item__value customer-res-detail-item__value--payment">
-                              <strong>₱{Number(res.depositAmount > 0 ? res.depositAmount : res.serviceFee).toLocaleString('en-PH')}</strong>
-                              <span>· {res.paymentStatus}</span>
-                            </p>
-                          </div>
+                        <div className="customer-res-card__summary">
+                          <span><CalendarIcon size={13} /> {res.date} at {res.time}</span>
+                          <span>·</span>
+                          <span><UsersIcon size={13} /> {res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</span>
+                          {res.preOrder && (
+                            <>
+                              <span>·</span>
+                              <span>{res.preOrder.itemCount} dish(es)</span>
+                            </>
+                          )}
                         </div>
 
-                        {res.preOrder && (
-                          <div className="customer-res-preorder" role="status">
-                            <div className="customer-res-preorder__details">
-                              <span className="customer-res-preorder__status">
-                                Pre-order · {res.preOrder.statusLabel}
-                              </span>
-                              <strong className="customer-res-preorder__total">
-                                {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                              </strong>
+                        {isExpanded && (
+                          <>
+                            <div className="customer-res-card__details customer-reservation-card__details">
+                              <div className="customer-res-detail-item customer-res-detail-item--key">
+                                <span className="customer-res-detail-item__label"><CalendarIcon size={13} /> Date &amp; Time</span>
+                                <p className="customer-res-detail-item__value">
+                                  {res.date} at {res.time}
+                                  {res.durationMinutes ? ` · ${Math.round(res.durationMinutes / 60)} hr(s)` : ''}
+                                </p>
+                              </div>
+                              <div className="customer-res-detail-item">
+                                <span className="customer-res-detail-item__label"><UsersIcon size={13} /> Party Size</span>
+                                <p className="customer-res-detail-item__value">{res.guests} {res.guests === 1 ? 'Guest' : 'Guests'}</p>
+                              </div>
+                              <div className="customer-res-detail-item">
+                                <span className="customer-res-detail-item__label"><TableIcon size={13} /> Seating &amp; Table</span>
+                                <p className="customer-res-detail-item__value">
+                                  {res.seatingArea}
+                                  {res.assignedTable && ` · Table ${res.assignedTable.name || res.assignedTable.id}`}
+                                </p>
+                              </div>
+                              <div className="customer-res-detail-item">
+                                <span className="customer-res-detail-item__label"><CreditCardIcon size={13} /> Reservation fee / payment</span>
+                                <p className="customer-res-detail-item__value customer-res-detail-item__value--payment">
+                                  <strong>₱{Number(res.depositAmount > 0 ? res.depositAmount : res.serviceFee).toLocaleString('en-PH')}</strong>
+                                  <span>· {res.paymentStatus}</span>
+                                </p>
+                              </div>
                             </div>
-                            <span className="customer-res-preorder__payment">
-                              Pay at Restaurant
-                            </span>
-                          </div>
+
+                            {res.preOrder && (
+                              <div className="customer-res-preorder" role="status">
+                                <div className="customer-res-preorder__details">
+                                  <span className="customer-res-preorder__status">
+                                    Pre-order · {res.preOrder.statusLabel}
+                                  </span>
+                                  <strong className="customer-res-preorder__total">
+                                    {res.preOrder.itemCount} dish(es) · ₱{Number(res.preOrder.totalAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  </strong>
+                                </div>
+                                <span className="customer-res-preorder__payment">
+                                  Pay at Restaurant
+                                </span>
+                              </div>
+                            )}
+
+                            {res.statusCode === 'confirmed' && (res.attendanceStatus === 'confirmed' || res.attendanceStatus === 'auto_confirmed') && (
+                              <div className="customer-res-inline-status customer-res-inline-status--success" role="status">
+                                ✓ {res.attendanceStatus === 'auto_confirmed' ? 'Auto-Confirmed' : 'Attendance Confirmed'} — Please arrive 15 minutes before your reservation time.
+                              </div>
+                            )}
+
+                            {res.overtimeFee > 0 && (
+                              <div className="customer-res-inline-status customer-res-inline-status--warning">
+                                Overtime Charge Recorded: ₱{Number(res.overtimeFee).toLocaleString('en-PH', { minimumFractionDigits: 2 })} ({res.overtimeMinutes} mins over stay)
+                              </div>
+                            )}
+
+                            {res.statusCode === 'no_show' && (
+                              <div className="customer-res-inline-status customer-res-inline-status--danger" role="alert">
+                                Account Flagged for No-Show.
+                                {res.hasUnpaidPreorderDefault && ' Because this booking included a pay-at-restaurant pre-order, legal/recovery measures may be taken between the restaurant and customer.'}
+                              </div>
+                            )}
+
+                            {res.specialRequests && (
+                              <div className="customer-reservation-card__note">
+                                <strong>Note to restaurant:</strong> {res.specialRequests}
+                              </div>
+                            )}
+
+                            {res.statusCode === 'confirmed' && res.attendanceStatus === 'unconfirmed' && !res.canConfirmAttendance && (
+                              <p className="customer-reservation-card__hint">
+                                Note: You&apos;ll receive a confirmation check 2 hrs before arrival (free cancel up to 1 hr before).
+                              </p>
+                            )}
+
+                            <div className="customer-res-card__footer">
+                              <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
+                                View Full Details
+                              </Button>
+                              <Button
+                                as={Link}
+                                to={`/customer/restaurants/${res.restaurantId || ''}`}
+                                variant="primary"
+                                size="sm"
+                              >
+                                Explore Restaurant Menu →
+                              </Button>
+                            </div>
+                          </>
                         )}
 
                         {res.canConfirmAttendance && (
@@ -949,37 +1017,6 @@ export default function ReservationsPage() {
                           </div>
                         )}
 
-                        {res.statusCode === 'confirmed' && (res.attendanceStatus === 'confirmed' || res.attendanceStatus === 'auto_confirmed') && (
-                          <div className="customer-res-inline-status customer-res-inline-status--success" role="status">
-                            ✓ {res.attendanceStatus === 'auto_confirmed' ? 'Auto-Confirmed' : 'Attendance Confirmed'} — Please arrive 15 minutes before your reservation time.
-                          </div>
-                        )}
-
-                        {res.overtimeFee > 0 && (
-                          <div className="customer-res-inline-status customer-res-inline-status--warning">
-                            Overtime Charge Recorded: ₱{Number(res.overtimeFee).toLocaleString('en-PH', { minimumFractionDigits: 2 })} ({res.overtimeMinutes} mins over stay)
-                          </div>
-                        )}
-
-                        {res.statusCode === 'no_show' && (
-                          <div className="customer-res-inline-status customer-res-inline-status--danger" role="alert">
-                            Account Flagged for No-Show.
-                            {res.hasUnpaidPreorderDefault && ' Because this booking included a pay-at-restaurant pre-order, legal/recovery measures may be taken between the restaurant and customer.'}
-                          </div>
-                        )}
-
-                        {res.specialRequests && (
-                          <div className="customer-reservation-card__note">
-                            <strong>Note to restaurant:</strong> {res.specialRequests}
-                          </div>
-                        )}
-
-                        {res.statusCode === 'confirmed' && res.attendanceStatus === 'unconfirmed' && !res.canConfirmAttendance && (
-                          <p className="customer-reservation-card__hint">
-                            Note: You&apos;ll receive a confirmation check 2 hrs before arrival (free cancel up to 1 hr before).
-                          </p>
-                        )}
-
                         {res.statusCode === 'expired' && (
                           <div className="customer-res-inline-status customer-res-inline-status--danger customer-res-inline-status--expired">
                             <span>Expired — the restaurant didn&apos;t confirm in time</span>
@@ -989,19 +1026,15 @@ export default function ReservationsPage() {
                           </div>
                         )}
 
-                        <div className="customer-res-card__footer">
-                          <Button variant="secondary" size="sm" onClick={() => handleOpenDetails(res)}>
-                            View Full Details
-                          </Button>
-                          <Button
-                            as={Link}
-                            to={`/customer/restaurants/${res.restaurantId || ''}`}
-                            variant="primary"
-                            size="sm"
-                          >
-                            Explore Restaurant Menu →
-                          </Button>
-                        </div>
+                        <button
+                          type="button"
+                          className="customer-res-card__toggle-btn"
+                          aria-expanded={isExpanded}
+                          onClick={() => toggleCardExpanded(cardKey)}
+                        >
+                          <span>{isExpanded ? 'Show less' : 'See more'}</span>
+                          <span aria-hidden="true">{isExpanded ? '▴' : '▾'}</span>
+                        </button>
                       </article>
                     );
                   })}

@@ -439,19 +439,10 @@ export default function CartPage() {
 
                     {/* Single Address Selector for whole restaurant */}
                     {group.addressMode !== 'multiple' && (
-                      <div style={{
-                        background: 'var(--surface-secondary)',
-                        borderRadius: 'var(--radius-md)',
-                        padding: 'var(--space-3) var(--space-4)',
-                        marginBottom: 'var(--space-4)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        fontSize: 'var(--font-size-xs)',
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                          <span style={{ color: 'var(--accent)', display: 'inline-flex' }}><UiIcon name="map-pin" size={15} /></span>
-                          <div>
+                      <div className="salo-restaurant-address-box">
+                        <div className="salo-restaurant-address-label">
+                          <span style={{ color: 'var(--accent)', display: 'inline-flex', flexShrink: 0 }}><UiIcon name="map-pin" size={15} /></span>
+                          <div className="salo-restaurant-address-text">
                             <span style={{ color: 'var(--text-muted)' }}>Deliver this restaurant to: </span>
                             <strong>
                               {group.deliveryAddress
@@ -469,16 +460,6 @@ export default function CartPage() {
                             )
                           }
                           className="salo-restaurant-address-select"
-                          style={{
-                            padding: '4px 8px',
-                            borderRadius: 'var(--radius-sm)',
-                            border: '1px solid var(--border-primary)',
-                            background: 'var(--input-bg)',
-                            color: 'var(--text-primary)',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
                           aria-label={`Address for ${group.restaurantName}`}
                         >
                           <option value="">-- Choose delivery address --</option>

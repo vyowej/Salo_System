@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\EnsureEmailIsVerifiedApi;
 use App\Http\Middleware\RequireRole;
 use App\Support\ApiResponse;
 use App\Support\Storage\ImageStorageUnavailableException;
@@ -48,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => RequireRole::class,
+            'verified.api' => EnsureEmailIsVerifiedApi::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -559,9 +559,10 @@
 .fulfillment-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 12px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-full);
   background: var(--surface-primary);
@@ -821,14 +822,15 @@
 }
 
 .customer-sort-select {
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-md);
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
   border: 1px solid var(--border-primary);
   background: var(--surface-primary);
   color: var(--text-primary);
+  font-family: var(--font-body);
   font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold);
   cursor: pointer;
 }
 
@@ -1212,23 +1214,13 @@
     max-height: 210px;
   }
 
-  /* Horizontally scrollable feature strip on tablet/mobile */
   .customer-feature-strip {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: var(--space-2);
-    scrollbar-width: none;
-  }
-
-  .customer-feature-strip::-webkit-scrollbar {
-    display: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: var(--space-2);
   }
 
   .customer-feature-strip__item {
-    flex: 0 0 min(260px, calc(100% - 16px));
-    min-width: 0;
-    scroll-snap-align: start;
+    padding: var(--space-2) var(--space-3);
   }
 
   .customer-feature-strip__subtitle {
@@ -1241,6 +1233,55 @@
 
   .customer-spotlight-card__media {
     min-height: 180px;
+  }
+}
+
+@media (max-width: 767px) {
+  .customer-feature-strip {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .customer-feature-strip__item {
+    padding: var(--space-3) var(--space-1);
+  }
+
+  .customer-feature-strip__item:not(:last-child)::after {
+    right: 0;
+    left: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    height: 1px;
+  }
+
+  .customer-feature-strip__title,
+  .customer-feature-strip__subtitle {
+    white-space: normal;
+  }
+
+  .customer-listings-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+
+  .customer-listings-controls {
+    width: 100%;
+    gap: var(--space-2);
+  }
+
+  .fulfillment-chip {
+    flex: 1 1 0;
+    min-height: 40px;
+    padding: 0 10px;
+  }
+
+  .customer-sort-select {
+    flex: 1 0 100%;
+    width: 100%;
+    min-height: 42px;
+    padding: 0 14px;
   }
 }
 

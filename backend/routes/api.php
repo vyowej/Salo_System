@@ -232,7 +232,7 @@ Route::prefix('customer')->middleware('auth')->group(function (): void {
     Route::get('/orders/{id}/tracking', [TrackingController::class, 'customerOrderTracking'])->whereNumber('id');
     Route::get('/orders/{id}/delivery-proof', [RiderDeliveryController::class, 'customerProof'])->whereNumber('id');
 
-    Route::post('/checkout', [CustomerOrderController::class, 'checkout']);
+    Route::post('/checkout', [CustomerOrderController::class, 'checkout'])->middleware('verified.api');
     Route::post('/delivery-fee/quote', [DeliveryFeeQuoteController::class, 'quote'])->middleware('throttle:120,1');
     Route::get('/vouchers', [AdminPromoController::class, 'availableForCustomer']);
     Route::post('/promos/validate', [AdminPromoController::class, 'validateForCustomer']);
@@ -250,7 +250,7 @@ Route::prefix('customer')->middleware('auth')->group(function (): void {
     Route::post('/orders/{id}/reviews/restaurant', [CustomerReviewController::class, 'storeRestaurantReview'])->whereNumber('id');
     Route::post('/orders/{id}/reviews/rider', [CustomerReviewController::class, 'storeRiderReview'])->whereNumber('id');
 
-    Route::post('/reservations', [CustomerReservationController::class, 'store'])->middleware('throttle:20,1');
+    Route::post('/reservations', [CustomerReservationController::class, 'store'])->middleware(['verified.api', 'throttle:20,1']);
     Route::get('/reservations', [CustomerReservationController::class, 'index']);
     Route::get('/reservations/{id}', [CustomerReservationController::class, 'show'])->whereNumber('id');
     Route::post('/reservations/{id}/cancel', [CustomerReservationController::class, 'cancel'])->whereNumber('id')->middleware('throttle:30,1');

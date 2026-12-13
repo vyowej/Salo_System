@@ -44,9 +44,40 @@ final class PasswordPolicy implements ValidationRule
     public static function check(string $password, ?string $username = null, ?string $email = null): array
     {
         $errors = [];
+        $lower = mb_strtolower($password);
 
         if (mb_strlen($password) < 8) {
             $errors[] = 'Password must be at least 8 characters long.';
+        }
+        if (preg_match('/[A-Z]/', $password) !== 1) {
+            $errors[] = 'Password must contain at least one uppercase letter.';
+        }
+        if (preg_match('/[a-z]/', $password) !== 1) {
+            $errors[] = 'Password must contain at least one lowercase letter.';
+        }
+        if (preg_match('/[0-9]/', $password) !== 1) {
+            $errors[] = 'Password must contain at least one number.';
+        }
+        if (preg_match('/[^A-Za-z0-9]/', $password) !== 1) {
+            $errors[] = 'Password must contain at least one special character.';
+        }
+
+        $cleanUsername = mb_strtolower(trim((string) $username));
+        if (mb_strlen($cleanUsername) >= 3 && str_contains($lower, $cleanUsername)) {
+            $errors[] = 'Password must not contain your username.';
+        }
+
+        $cleanEmail = mb_strtolower(trim((string) $email));
+        $emailLocal = str_contains($cleanEmail, '@') ? explode('@', $cleanEmail, 2)[0] : '';
+        if (
+            (mb_strlen($cleanEmail) >= 5 && str_contains($lower, $cleanEmail))
+            || (mb_strlen($emailLocal) >= 3 && str_contains($lower, $emailLocal))
+        ) {
+            $errors[] = 'Password must not contain your email address.';
+        }
+
+        if (in_array($lower, self::COMMON_PASSWORDS, true)) {
+            $errors[] = 'Password is too common. Please choose a stronger password.';
         }
 
         return $errors;

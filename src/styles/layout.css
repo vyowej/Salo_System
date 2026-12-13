@@ -62,7 +62,8 @@
 
 .dashboard-content {
   flex: 1;
-  padding: var(--space-8) var(--space-6);
+  min-width: 0;
+  padding: var(--section-gap) var(--page-gutter);
   overflow: auto;
 }
 
@@ -111,7 +112,33 @@
 .grid-cols-auto {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: var(--space-6);
+  gap: var(--card-gap, var(--space-6));
+  align-items: stretch;
+}
+
+.grid-cards-sm {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--card-gap, var(--space-4));
+  align-items: stretch;
+}
+
+.grid-cards-md {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--card-gap, var(--space-6));
+  align-items: stretch;
+}
+
+.grid-cards-lg {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: var(--card-gap, var(--space-6));
+  align-items: stretch;
+}
+
+.card-grid-container {
+  container-type: inline-size;
 }
 
 /* ── Stat row ────────────────────────────────────────── */

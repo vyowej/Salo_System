@@ -1,0 +1,217 @@
+/* ============================================================
+   SALO — Responsive Tables System
+   Pattern A: Scrollable Data-Dense Tables (.table-scroll-wrap + .salo-table)
+   Pattern B: Stacked Card-Row Operational Tables (.table-responsive-cards)
+   Pattern C: Receipt & Financial Summary Tables (.table-receipt)
+   ============================================================ */
+
+/* ── Pattern A: Scroll-Shadow Container & Base Table ────── */
+.table-scroll-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+}
+
+.salo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.salo-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  background: var(--surface-secondary);
+  border-bottom: 1px solid var(--border-primary);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.salo-table tbody tr {
+  background: var(--surface-primary);
+  transition: background-color var(--transition-fast);
+}
+
+.salo-table tbody tr + tr {
+  border-top: 1px solid var(--border-secondary);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .salo-table tbody tr:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.salo-table tbody td {
+  padding: var(--space-3) var(--space-4);
+  vertical-align: middle;
+  min-height: 48px;
+}
+
+.salo-table th.is-numeric,
+.salo-table td.is-numeric,
+.salo-table th.col-numeric,
+.salo-table td.col-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Column Priority Utilities ───────────────────────────── */
+@media (max-width: 1023px) {
+  .col-tertiary {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .col-secondary {
+    display: none;
+  }
+}
+
+/* ── Pattern B: Stacked Card-Row Tables (< 768px) ────────── */
+@media (max-width: 767px) {
+  .table-scroll-wrap:has(.table-responsive-cards) {
+    border: 0;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .salo-table.table-responsive-cards,
+  .table-responsive-cards {
+    display: block;
+    width: 100%;
+  }
+
+  .table-responsive-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .table-responsive-cards tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .table-responsive-cards tbody tr {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    background: var(--surface-primary);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--card-radius);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .table-responsive-cards tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
+    min-height: 0;
+    text-align: right;
+    border-top: 0;
+  }
+
+  .table-responsive-cards tbody td + td {
+    border-top: 1px solid var(--border-secondary);
+    padding-top: var(--space-2);
+  }
+
+  .table-responsive-cards tbody td::before {
+    content: attr(data-label);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .table-responsive-cards tbody td.col-primary-header {
+    justify-content: flex-start;
+    text-align: left;
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--font-size-base);
+    padding-bottom: var(--space-2);
+  }
+
+  .table-responsive-cards tbody td.col-primary-header::before {
+    display: none;
+  }
+
+  .table-responsive-cards tbody td.col-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-top: var(--space-3);
+    margin-top: var(--space-1);
+    border-top: 1px solid var(--border-primary);
+  }
+
+  .table-responsive-cards tbody td.col-actions::before {
+    display: none;
+  }
+
+  .table-responsive-cards tbody td.col-actions button,
+  .table-responsive-cards tbody td.col-actions a {
+    min-height: 44px;
+  }
+}
+
+/* ── Pattern C: Receipt & Financial Summary Tables ───────── */
+.table-receipt {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-receipt th,
+.table-receipt td {
+  padding: var(--space-2) 0;
+  vertical-align: top;
+  font-size: var(--font-size-sm);
+}
+
+.table-receipt thead th {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--border-primary);
+  padding-bottom: var(--space-2);
+}
+
+.table-receipt tbody tr + tr td {
+  border-top: 1px dashed var(--border-secondary);
+}
+
+.table-receipt .receipt-col-qty,
+.table-receipt .receipt-col-amount {
+  white-space: nowrap;
+  text-align: right;
+  padding-left: var(--space-3);
+}

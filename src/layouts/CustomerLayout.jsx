@@ -9,7 +9,6 @@ import TopBar from '../components/navigation/TopBar';
 import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
-import SidebarProfileCard from '../components/navigation/SidebarProfileCard';
 import Modal from '../components/common/Modal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import BackButton from '../components/common/BackButton';
@@ -348,19 +347,6 @@ export default function CustomerLayout({ children }) {
               setSupportOpen(true);
             }
           }}
-          profile={
-            mobileOpen ? (
-              <SidebarProfileCard
-                name={profileName}
-                email={profileEmail}
-                initials={profileInitials}
-                avatar={user?.avatar}
-                profileHref="/customer/profile"
-                onNavigate={() => setMobileOpen(false)}
-                onSwitchAccount={() => setSwitchAccountOpen(true)}
-              />
-            ) : null
-          }
           footer={
             !collapsed || mobileOpen ? (
               <div className="customer-sidebar-partner-links">
@@ -478,11 +464,11 @@ export default function CustomerLayout({ children }) {
                 </svg>
               </span>
               {unreadNotifCount > 0 && (
-                <span className="navigation-mobile-nav-badge" aria-label={`${unreadNotifCount} unread alerts`}>
+                <span className="navigation-mobile-nav-badge" aria-label={`${unreadNotifCount} unread notifications`}>
                   {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
                 </span>
               )}
-              <span>Alerts</span>
+              <span>Notification</span>
             </Link>
 
             <ProfileMenu

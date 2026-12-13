@@ -6,7 +6,6 @@ import { useSidebarCollapse } from '../hooks/useSidebarCollapse';
 import TopBar from '../components/navigation/TopBar';
 import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
-import SidebarProfileCard from '../components/navigation/SidebarProfileCard';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
 import {
@@ -159,19 +158,6 @@ export default function RiderLayout({ children }) {
           onMobileClose={() => setMobileOpen(false)}
           logoHref="/rider"
           onLogout={requestLogout}
-          profile={
-            mobileOpen ? (
-              <SidebarProfileCard
-                name={displayName}
-                email={displayEmail}
-                initials={displayInitials}
-                avatar={user?.avatar}
-                profileHref={ROLE_META.rider.profileHref}
-                onNavigate={() => setMobileOpen(false)}
-                onSwitchAccount={() => setSwitchAccountOpen(true)}
-              />
-            ) : null
-          }
         />
       </div>
 

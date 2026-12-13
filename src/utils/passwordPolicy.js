@@ -28,23 +28,41 @@ export const COMMON_PASSWORDS = new Set([
   'salo@123',
 ]);
 
-export function evaluatePasswordPolicy(password = '') {
+export function evaluatePasswordPolicy(password = '', context = {}) {
   const pw = String(password || '');
+  const lowerPw = pw.toLowerCase();
+  const username = String(context?.username || '').trim().toLowerCase();
+  const email = String(context?.email || '').trim().toLowerCase();
+  const emailLocal = email.includes('@') ? email.split('@')[0] : '';
+
   const checks = [
     { key: 'length', label: 'At least 8 characters', passed: pw.length >= 8 },
+    { key: 'uppercase', label: 'At least one uppercase letter', passed: /[A-Z]/.test(pw) },
+    { key: 'lowercase', label: 'At least one lowercase letter', passed: /[a-z]/.test(pw) },
+    { key: 'number', label: 'At least one number', passed: /[0-9]/.test(pw) },
+    { key: 'special', label: 'At least one special character', passed: /[^A-Za-z0-9]/.test(pw) },
   ];
 
+  const containsUsername = username.length >= 3 && lowerPw.includes(username);
+  const containsEmail =
+    (email.length >= 5 && lowerPw.includes(email))
+    || (emailLocal.length >= 3 && lowerPw.includes(emailLocal));
+  const isCommon = COMMON_PASSWORDS.has(lowerPw);
+
   const passedCount = checks.filter((c) => c.passed).length;
-  const isValid = checks.every((c) => c.passed);
+  const isValid = checks.every((c) => c.passed) && !containsUsername && !containsEmail && !isCommon;
 
   let strengthLabel;
   let strengthLevel;
   if (pw.length === 0) {
     strengthLabel = '';
     strengthLevel = 0;
-  } else if (pw.length < 8) {
+  } else if (isCommon || containsUsername || containsEmail || passedCount <= 2) {
     strengthLabel = 'Weak';
     strengthLevel = 1;
+  } else if (passedCount === 3 || passedCount === 4) {
+    strengthLabel = 'Fair';
+    strengthLevel = 2;
   } else if (pw.length < 10) {
     strengthLabel = 'Good';
     strengthLevel = 3;
@@ -59,9 +77,9 @@ export function evaluatePasswordPolicy(password = '') {
     isValid,
     strengthLabel,
     strengthLevel,
-    containsUsername: false,
-    containsEmail: false,
-    isCommon: false,
+    containsUsername,
+    containsEmail,
+    isCommon,
   };
 }
 

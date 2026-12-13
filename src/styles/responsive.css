@@ -49,8 +49,19 @@
   }
 }
 
+/* ── Ultrawide: 1536px+ ──────────────────────────────── */
+@media (min-width: 1536px) {
+  .container--wide {
+    max-width: var(--content-wide);
+  }
+}
+
 /* ── Mobile (< 768px): off-canvas sidebar drawer ───────── */
 @media (max-width: 767px) {
+  :root {
+    --topbar-height: 56px;
+  }
+
   .dashboard-sidebar {
     transform: translateX(-100%);
     transition:
