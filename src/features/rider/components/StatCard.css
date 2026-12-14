@@ -2,8 +2,8 @@
   position: relative;
   overflow: hidden;
   border: 1px solid var(--border-primary);
-  border-radius: var(--radius-xl);
-  box-shadow: none;
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-xs);
   min-height: 110px;
 }
 
@@ -50,10 +50,11 @@
 .rider-stat-card-value {
   display: block;
   font-family: var(--font-ui);
-  font-size: clamp(26px, 2.5vw, 30px);
+  font-size: var(--font-size-3xl);
   font-weight: var(--font-weight-bold);
   color: var(--text-primary);
   line-height: 1.15;
+  font-variant-numeric: tabular-nums;
   margin-top: 2px;
 }
 

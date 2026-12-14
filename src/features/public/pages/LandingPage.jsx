@@ -191,7 +191,7 @@ export function AuthSlideshow({ initialReducedMotion = false }) {
                 alt={slide.alt}
                 width="1200"
                 height="900"
-                loading="eager"
+                loading={index === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 fetchPriority={index === 0 ? 'high' : 'low'}
                 style={{

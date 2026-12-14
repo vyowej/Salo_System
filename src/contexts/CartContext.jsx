@@ -11,6 +11,30 @@ import {
 } from '../utils/cartStorage';
 
 const CartContext = createContext(null);
+let deliveryFeeInFlight = null;
+let cachedDeliveryFee = null;
+
+async function fetchPlatformDeliveryFee(forceRefresh = false) {
+  if (!forceRefresh && cachedDeliveryFee !== null) {
+    return cachedDeliveryFee;
+  }
+  if (!forceRefresh && deliveryFeeInFlight) {
+    return deliveryFeeInFlight;
+  }
+  deliveryFeeInFlight = apiClient.get('/platform/delivery-fee')
+    .then((res) => {
+      const nextFee = Number(res?.data?.flat_delivery_fee);
+      if (Number.isFinite(nextFee) && nextFee >= 0) {
+        cachedDeliveryFee = nextFee;
+        return nextFee;
+      }
+      return null;
+    })
+    .finally(() => {
+      deliveryFeeInFlight = null;
+    });
+  return deliveryFeeInFlight;
+}
 
 export function CartProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
@@ -83,11 +107,10 @@ export function CartProvider({ children }) {
 
   useEffect(() => {
     let active = true;
-    const loadFee = async () => {
+    const loadFee = async (forceRefresh = false) => {
       try {
-        const res = await apiClient.get('/platform/delivery-fee');
-        const nextFee = Number(res?.data?.flat_delivery_fee);
-        if (active && Number.isFinite(nextFee) && nextFee >= 0) {
+        const nextFee = await fetchPlatformDeliveryFee(forceRefresh);
+        if (active && nextFee !== null) {
           setPlatformDeliveryFee(nextFee);
         }
       } catch {
@@ -98,9 +121,10 @@ export function CartProvider({ children }) {
     const handleFeeUpdated = (event) => {
       const fee = Number(event?.detail?.flat_delivery_fee);
       if (Number.isFinite(fee) && fee >= 0) {
+        cachedDeliveryFee = fee;
         setPlatformDeliveryFee(fee);
       } else {
-        loadFee();
+        loadFee(true);
       }
     };
     window.addEventListener('salo:deliveryFeeUpdated', handleFeeUpdated);

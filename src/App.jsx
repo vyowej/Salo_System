@@ -55,7 +55,7 @@ const TeamAndStaffPage = lazy(() => import('./features/restaurant/pages/TeamAndS
 const OwnerNotificationsPage = lazy(() => import('./features/restaurant/pages/OwnerNotificationsPage'));
 
 // Rider Module (Phase 5)
-import RiderLayout from './layouts/RiderLayout';
+const RiderLayout = lazy(() => import('./layouts/RiderLayout'));
 const RiderDashboardPage = lazy(() => import('./features/rider/pages/RiderDashboardPage'));
 const RiderDeliveriesPage = lazy(() => import('./features/rider/pages/RiderDeliveriesPage'));
 const RiderActiveDeliveryPage = lazy(() => import('./features/rider/pages/RiderActiveDeliveryPage'));
