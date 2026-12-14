@@ -200,7 +200,7 @@ export default function AdminOrdersPage() {
       key: 'actions',
       label: 'Actions',
       render: (order) => (
-        <Link to={`/admin/orders/${order.order_id}`} className="admin-action-button">
+        <Link to={`/admin/orders/${order.order_id}`} className="admin-row-action-btn">
           View
         </Link>
       ),

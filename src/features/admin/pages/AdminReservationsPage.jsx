@@ -3,12 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import AdminLayout from '../../../layouts/AdminLayout';
 import Button from '../../../components/common/Button';
 import adminApiService from '../../../services/adminApiService';
+import { StateView } from '../../../components/feedback';
 import {
   DataTable,
   DetailDrawer,
   PageHeader,
   StatCard,
-  StateView,
   StatusBadge,
   Timeline,
   showAdminToast,
@@ -78,6 +78,7 @@ export default function AdminReservationsPage() {
       group !== 'all' ||
       attention !== 'all' ||
       depositStatus !== 'all' ||
+      needsReview ||
       restaurantId ||
       dateFrom ||
       dateTo,
@@ -231,6 +232,7 @@ export default function AdminReservationsPage() {
     setGroup('all');
     setAttention('all');
     setDepositStatus('all');
+    setNeedsReview(false);
     setRestaurantId('');
     setDateFrom('');
     setDateTo('');
@@ -327,7 +329,7 @@ export default function AdminReservationsPage() {
       render: (row) => (
         <button
           type="button"
-          className="admin-action-button"
+          className="admin-row-action-btn"
           onClick={() => openDetail(row)}
         >
           Inspect
@@ -595,7 +597,7 @@ export default function AdminReservationsPage() {
             </select>
           </label>
 
-          <label className="admin-filter-control" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <label className="admin-filter-control admin-filter-control--checkbox">
             <input
               type="checkbox"
               checked={needsReview}
@@ -696,7 +698,7 @@ export default function AdminReservationsPage() {
             state="error"
             title="Unable to load reservations"
             description={error}
-            action={<Button variant="primary" size="sm" onClick={loadReservations}>Retry</Button>}
+            onRetry={loadReservations}
           />
         ) : reservations.length === 0 ? (
           <StateView
@@ -769,7 +771,7 @@ export default function AdminReservationsPage() {
               state="error"
               title="Unable to load reservation"
               description={detailError}
-              action={<Button variant="primary" size="sm" onClick={() => loadDetailById(routeReservationId)}>Retry</Button>}
+              onRetry={() => loadDetailById(routeReservationId)}
             />
           ) : selectedDetail ? (
             <div className="admin-drawer-content">

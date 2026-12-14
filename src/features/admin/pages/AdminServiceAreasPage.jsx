@@ -9,6 +9,7 @@ import {
   DataTable,
   Modal,
   PageHeader,
+  RowActionMenu,
   StatusBadge,
   Tabs,
 } from '../components';
@@ -30,6 +31,7 @@ export default function AdminServiceAreasPage() {
     searchableFields: ['province', 'city', 'barangay', 'areaLabel', 'status'],
   });
 
+  const [search, setSearch] = useState('');
   const [areas, setAreas] = useState([]);
   const [overview, setOverview] = useState({ restaurants: [], active_deliveries: [] });
   const [loading, setLoading] = useState(true);
@@ -84,7 +86,7 @@ export default function AdminServiceAreasPage() {
   }, [loadData]);
 
   const areaRows = useMemo(() => {
-    const term = globalQuery.trim().toLowerCase();
+    const term = (globalQuery || search).trim().toLowerCase();
     return areas
       .map((area) => ({
         ...area,
@@ -96,7 +98,7 @@ export default function AdminServiceAreasPage() {
           [area.province, area.city, area.barangay, area.areaLabel, area.status]
             .some((v) => String(v || '').toLowerCase().includes(term)),
       );
-  }, [areas, globalQuery]);
+  }, [areas, globalQuery, search]);
 
   const selectedArea = useMemo(
     () => areas.find((a) => a.id === selectedAreaId) || areaRows[0] || null,
@@ -259,34 +261,30 @@ export default function AdminServiceAreasPage() {
       key: 'actions',
       label: 'Actions',
       render: (row) => (
-        <div className="admin-inline-actions">
-          <Button variant="ghost" size="sm" onClick={() => setSelectedAreaId(row.id)}>
-            Inspect
-          </Button>
-          {canEdit && (
-            <Button variant="outline" size="sm" onClick={() => openEdit(row)}>
-              Edit
-            </Button>
-          )}
-          {row.is_active && canDeactivate && (
-            <Button
-              variant="danger-outline"
-              size="sm"
-              onClick={() => setPendingAreaStatus({ area: row, nextActive: false })}
-            >
-              Deactivate
-            </Button>
-          )}
-          {!row.is_active && canActivate && (
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setPendingAreaStatus({ area: row, nextActive: true })}
-            >
-              Activate
-            </Button>
-          )}
-        </div>
+        <RowActionMenu
+          ariaLabel={`Actions for ${formatAreaName(row)}`}
+          primaryAction={{
+            label: 'Inspect',
+            onClick: () => setSelectedAreaId(row.id),
+          }}
+          items={[
+            canEdit && {
+              label: 'Edit',
+              onClick: () => openEdit(row),
+            },
+            !row.is_active && canActivate && {
+              label: 'Activate',
+              tone: 'accent',
+              onClick: () => setPendingAreaStatus({ area: row, nextActive: true }),
+            },
+            row.is_active && canDeactivate && {
+              label: 'Deactivate',
+              tone: 'danger',
+              dividerBefore: canEdit,
+              onClick: () => setPendingAreaStatus({ area: row, nextActive: false }),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -356,6 +354,19 @@ export default function AdminServiceAreasPage() {
                 showCoordsChip={false}
                 ariaLabel="Admin service area coverage map"
               />
+            </div>
+
+            <div className="admin-filter-bar" style={{ marginBottom: 12 }}>
+              <label className="admin-filter-control">
+                Search
+                <input
+                  type="search"
+                  aria-label="Search service areas"
+                  placeholder="Search service areas by province, city, barangay, or status"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
             </div>
 
             <DataTable

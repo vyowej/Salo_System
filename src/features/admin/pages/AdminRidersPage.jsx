@@ -7,6 +7,7 @@ import {
   DataTable,
   DetailDrawer,
   PageHeader,
+  RowActionMenu,
   StatusBadge,
   Tabs,
   Timeline,
@@ -310,12 +311,37 @@ export default function AdminRidersPage() {
     { key: 'zone', label: 'Zone / shifts', render: (rider) => <>{rider.zone}<br /><span className="admin-muted">{rider.shifts.length > 0 ? rider.shifts.join(', ') : '—'}</span></> },
     { key: 'joinedDate', label: 'Registered', render: (rider) => formatDate(rider.joinedDate) },
     { key: 'status', label: 'Status', render: (rider) => <StatusBadge status={rider.status} /> },
-    { key: 'actions', label: 'Actions', render: (rider) => <div className="admin-action-row">
-      <button className="admin-action-button" type="button" onClick={() => { setSelected(rider); setDetailTab('Schedule'); }}>Schedule</button>
-      {rider.status === 'Active' && canDeactivate && <button className="admin-action-button admin-action-button--danger" type="button" onClick={() => askAction(rider, 'Suspend')}>Suspend</button>}
-      {rider.rawStatus === 'approved' && canActivate && <button className="admin-action-button" type="button" onClick={() => askAction(rider, 'Activate')}>Activate</button>}
-      {canDeactivate && rider.status !== 'Deactivated' && <button className="admin-action-button" type="button" onClick={() => askAction(rider, 'Deactivate')}>Deactivate</button>}
-    </div> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (rider) => (
+        <RowActionMenu
+          ariaLabel={`Actions for ${rider.name}`}
+          primaryAction={{
+            label: 'Schedule',
+            onClick: () => { setSelected(rider); setDetailTab('Schedule'); },
+          }}
+          items={[
+            rider.rawStatus === 'approved' && canActivate && {
+              label: 'Activate',
+              onClick: () => askAction(rider, 'Activate'),
+            },
+            rider.status === 'Active' && canDeactivate && {
+              label: 'Suspend',
+              tone: 'danger',
+              dividerBefore: true,
+              onClick: () => askAction(rider, 'Suspend'),
+            },
+            canDeactivate && rider.status !== 'Deactivated' && {
+              label: 'Deactivate',
+              tone: 'danger',
+              dividerBefore: rider.status !== 'Active',
+              onClick: () => askAction(rider, 'Deactivate'),
+            },
+          ]}
+        />
+      ),
+    },
   ];
 
   const scheduleRequestColumns = [
@@ -378,7 +404,7 @@ export default function AdminRidersPage() {
       label: 'Action',
       render: (req) => (
         <button
-          className="admin-action-button"
+          className="admin-row-action-btn"
           type="button"
           onClick={() => setReviewTarget(req)}
         >

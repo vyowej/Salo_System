@@ -145,7 +145,7 @@ export default function AdminActivityPage() {
       label: 'Reference',
       render: (item) => <code className="admin-audit-code-inline">{item.reference || item.record?.id || '—'}</code>,
     },
-    { key: 'details', label: 'Details', render: (item) => <button className="admin-action-button admin-action-button--accent" type="button" onClick={() => setSelected(item)}>View details</button> },
+    { key: 'details', label: 'Details', render: (item) => <button className="admin-row-action-btn admin-row-action-btn--accent" type="button" onClick={() => setSelected(item)}>View details</button> },
   ];
 
   return (

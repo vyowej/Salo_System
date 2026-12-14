@@ -180,10 +180,12 @@ export default function AdminApplicationsPage() {
     [riderApps],
   );
 
+  const [search, setSearch] = useState('');
   const activeItems = activeType === 'rider' ? riderApps : restaurantApps;
+  const effectiveSearch = (globalQuery || search).trim();
 
   const searchedItems = useMemo(() => {
-    const q = String(globalQuery || '').trim().toLowerCase();
+    const q = effectiveSearch.toLowerCase();
     const sorted = [...activeItems].sort((a, b) => {
       const timeA = a.joinedDate ? new Date(a.joinedDate).getTime() : 0;
       const timeB = b.joinedDate ? new Date(b.joinedDate).getTime() : 0;
@@ -204,7 +206,7 @@ export default function AdminApplicationsPage() {
         .filter(Boolean)
         .some((field) => String(field).toLowerCase().includes(q))
     ));
-  }, [activeItems, globalQuery]);
+  }, [activeItems, effectiveSearch]);
 
   const filterCounts = useMemo(
     () => countApplicationsByFilter(searchedItems),
@@ -226,7 +228,7 @@ export default function AdminApplicationsPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [globalQuery, statusFilter, perPage, activeType]);
+  }, [effectiveSearch, statusFilter, perPage, activeType]);
 
   function switchType(type) {
     setSearchParams({ type }, { replace: true });
@@ -323,6 +325,26 @@ export default function AdminApplicationsPage() {
           <AdminChangeRequestsPanel canApprove={canApproveRestaurant || canApproveRider} />
         ) : (
           <>
+            <div className="admin-filter-bar" style={{ marginBottom: 12 }}>
+              <label className="admin-filter-control">
+                Search
+                <input
+                  type="search"
+                  aria-label="Search applications"
+                  placeholder={
+                    activeType === 'restaurant'
+                      ? 'Search restaurant applications by ID, restaurant, owner, or city'
+                      : 'Search rider applications by ID, applicant, vehicle, or city'
+                  }
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+            </div>
+
             <div className="admin-app-filters" role="group" aria-label="Filter applications by status">
               {APPLICATION_FILTER_TABS.map((tab) => (
                 <button
@@ -354,7 +376,7 @@ export default function AdminApplicationsPage() {
                   <path d="M9 12l2 2 4-4" />
                   <circle cx="12" cy="12" r="9" />
                 </svg>
-                <p>{getEmptyMessage(statusFilter, globalQuery)}</p>
+                <p>{getEmptyMessage(statusFilter, effectiveSearch)}</p>
               </div>
             ) : (
               <div className="admin-app-table-card">

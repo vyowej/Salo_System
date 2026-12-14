@@ -7,7 +7,6 @@ import NotificationCenterPopover from '../../../components/common/NotificationCe
 import { buildProfileMenuItems, ROLE_META } from '../../../config/navigationConfig';
 import { hasAdminPermission } from '../constants';
 import { useAdminNotifications } from '../contexts/useAdminNotifications';
-import { useAdminSearch } from '../contexts/useAdminSearch';
 import { getNotificationRoute } from '../../../utils/notificationUtils';
 
 export default function AdminTopbar({
@@ -18,7 +17,6 @@ export default function AdminTopbar({
   onLogout,
 }) {
   const navigate = useNavigate();
-  const { rawQuery, setQuery, clearQuery, config } = useAdminSearch();
   const {
     notifications,
     unreadCount,
@@ -33,13 +31,7 @@ export default function AdminTopbar({
   const [notifOpen, setNotifOpen] = useState(false);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
 
-  const searchInputRef = useRef(null);
   const notifButtonRef = useRef(null);
-
-  const searchDisabled = !config || Boolean(config.disabled);
-  const searchPlaceholder = searchDisabled
-    ? 'Search is not available on this page'
-    : (config.placeholder || 'Search records');
 
   const canViewSupport = hasAdminPermission(currentAdmin.role, 'support', 'view');
   const canViewSettings = hasAdminPermission(currentAdmin.role, 'settings', 'view');
@@ -48,28 +40,12 @@ export default function AdminTopbar({
   const initials = useMemo(() => (
     (currentAdmin.name || 'A')
       .split(/\s+/)
+      .filter(Boolean)
       .map((part) => part[0])
       .slice(0, 2)
       .join('')
       .toUpperCase()
   ), [currentAdmin.name]);
-
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target;
-      const tag = target?.tagName?.toLowerCase();
-      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
-        return;
-      }
-      if (!searchDisabled && searchInputRef.current) {
-        event.preventDefault();
-        searchInputRef.current.focus();
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [searchDisabled]);
 
   useEffect(() => {
     if (!notifOpen) return undefined;
@@ -88,48 +64,6 @@ export default function AdminTopbar({
     onSwitchAccount: () => setSwitchAccountOpen(true),
     onLogout,
   });
-
-  const searchNode = (
-    <div className="admin-topbar__search">
-      <div className={`admin-search-box ${searchDisabled ? 'is-disabled' : ''}`}>
-        <svg className="admin-search-box__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <circle cx="11" cy="11" r="8" />
-          <path d="M21 21l-4.35-4.35" />
-        </svg>
-        {!searchDisabled && config?.scopeLabel && (
-          <span className="admin-search-box__scope" aria-hidden="true">
-            Searching in {config.scopeLabel}
-          </span>
-        )}
-        <input
-          ref={searchInputRef}
-          type="search"
-          className="admin-search-box__input"
-          value={rawQuery}
-          disabled={searchDisabled}
-          placeholder={searchPlaceholder}
-          aria-label={searchDisabled ? 'Search unavailable on this page' : `Searching in ${config?.scopeLabel || 'current page'}: ${searchPlaceholder}`}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        {!searchDisabled && rawQuery && (
-          <button
-            type="button"
-            className="admin-search-box__clear"
-            onClick={() => {
-              clearQuery();
-              searchInputRef.current?.focus();
-            }}
-            aria-label="Clear search"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        )}
-      </div>
-    </div>
-  );
 
   const notificationsSlot = (
     <>
@@ -212,7 +146,6 @@ export default function AdminTopbar({
         onMenuToggle={onMenuToggle}
         roleLabel={ROLE_META.admin.label}
         roleTone={ROLE_META.admin.tone}
-        search={searchNode}
         actions={actionsNode}
         notificationsSlot={notificationsSlot}
         showThemeToggle

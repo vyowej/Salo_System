@@ -8,6 +8,7 @@ import {
   DataTable,
   DetailDrawer,
   PageHeader,
+  RowActionMenu,
   StatusBadge,
   Tabs,
   Timeline,
@@ -245,12 +246,35 @@ export default function AdminRestaurantsPage() {
     { key: 'businessType', label: 'Business type', render: (restaurant) => restaurant.businessType || '—' },
     { key: 'services', label: 'Services', render: (restaurant) => [restaurant.offersDelivery && 'Delivery', restaurant.offersPickup && 'Pickup', restaurant.offersDineIn && 'Dine-in'].filter(Boolean).join(', ') || '—' },
     { key: 'joinedDate', label: 'Registered', render: (restaurant) => formatDate(restaurant.joinedDate) },
-    { key: 'actions', label: 'Actions', render: (restaurant) => <div className="admin-action-row">
-      {restaurant.status === 'Active' && canDeactivate && <button className="admin-action-button admin-action-button--danger" type="button" onClick={() => askAction(restaurant, 'Suspend operations')}>Suspend</button>}
-      {restaurant.status === 'Suspended' && canActivate && <button className="admin-action-button" type="button" onClick={() => askAction(restaurant, 'Reactivate')}>Reactivate</button>}
-      {restaurant.status !== 'Deactivated' && restaurant.status !== 'Active' && restaurant.status !== 'Suspended' && canActivate && <button className="admin-action-button" type="button" onClick={() => askAction(restaurant, 'Activate')}>Activate</button>}
-      {canDeactivate && restaurant.status !== 'Deactivated' && <button className="admin-action-button" type="button" onClick={() => askAction(restaurant, 'Deactivate operations')}>Deactivate</button>}
-    </div> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      render: (restaurant) => (
+        <RowActionMenu
+          ariaLabel={`Actions for ${restaurant.name}`}
+          items={[
+            restaurant.status === 'Suspended' && canActivate && {
+              label: 'Reactivate',
+              onClick: () => askAction(restaurant, 'Reactivate'),
+            },
+            restaurant.status !== 'Deactivated' && restaurant.status !== 'Active' && restaurant.status !== 'Suspended' && canActivate && {
+              label: 'Activate',
+              onClick: () => askAction(restaurant, 'Activate'),
+            },
+            restaurant.status === 'Active' && canDeactivate && {
+              label: 'Suspend',
+              tone: 'danger',
+              onClick: () => askAction(restaurant, 'Suspend operations'),
+            },
+            canDeactivate && restaurant.status !== 'Deactivated' && {
+              label: 'Deactivate',
+              tone: 'danger',
+              onClick: () => askAction(restaurant, 'Deactivate operations'),
+            },
+          ]}
+        />
+      ),
+    },
   ];
 
   const history = selected

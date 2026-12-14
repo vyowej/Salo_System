@@ -11,3 +11,4 @@ export { default as Timeline } from './Timeline';
 export { default as Tabs } from './Tabs';
 export { default as EmptyState } from './EmptyState';
 export { default as DocumentViewer } from './DocumentViewer';
+export { default as RowActionMenu } from './RowActionMenu';

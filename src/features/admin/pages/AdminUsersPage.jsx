@@ -6,11 +6,12 @@ import {
   ConfirmDialog,
   DataTable,
   Modal,
-  showAdminToast,
   PageHeader,
+  RowActionMenu,
   StatusBadge,
   Tabs,
   Timeline,
+  showAdminToast,
 } from '../components';
 import useAdminSession from '../contexts/useAdminSession';
 import { useAdminPageSearch } from '../contexts/useAdminSearch';
@@ -227,10 +228,53 @@ export default function AdminUsersPage() {
         <DataTable columns={columns} rows={filtered} tableSearch={globalQuery} defaultOrder={[[0, 'asc']]} onRowClick={(account) => { setSelected(account); setTab('Profile'); }} rowActions={() => [{ label: 'View', onClick: (row) => { setSelected(row); setTab('Profile'); } }]} emptyTitle="No matching accounts" emptyDescription="Adjust the search or filters to find another account." />
       </section>
 
-      <Modal open={Boolean(selected)} onClose={() => setSelected(null)} size="wide" title={selected?.name || 'Account details'} subtitle={selected ? `@${selected.username || 'user'} · ${maskEmail(selected.email)}` : undefined} headerExtra={selected ? <StatusBadge status={selected.status} /> : null} footer={selected ? (<><button className="admin-action-button" type="button" onClick={() => setSelected(null)}>Close</button>{canEdit && (<>{selected.status !== 'Active' && <button className="admin-action-button" type="button" onClick={() => requestStatus(selected, 'Active')}>Activate / Reactivate</button>}{selected.status === 'Active' && <button className="admin-action-button" type="button" onClick={() => requestStatus(selected, 'Suspended')}>Suspend</button>}{selected.status !== 'Deactivated' && <button className="admin-action-button admin-action-button--danger" type="button" onClick={() => requestStatus(selected, 'Deactivated')}>Deactivate</button>}<button className="admin-action-button" type="button" onClick={() => requestSessionRevocation(selected)}>Revoke sessions</button></>)}</>) : null}>
+      <Modal
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        size="wide"
+        title={selected?.name || 'Account details'}
+        subtitle={selected ? `@${selected.username || 'user'} · ${maskEmail(selected.email)}` : undefined}
+        headerExtra={selected ? <StatusBadge status={selected.status} /> : null}
+        footer={selected ? (
+          <div className="admin-modal__footer-split">
+            <div className="admin-modal__footer-group">
+              {canEdit && (
+                <>
+                  {selected.status !== 'Active' && (
+                    <button className="admin-row-action-btn" type="button" onClick={() => requestStatus(selected, 'Active')}>
+                      Activate / Reactivate
+                    </button>
+                  )}
+                  <RowActionMenu
+                    ariaLabel={`Account actions for ${selected.name || selected.username}`}
+                    primaryAction={{
+                      label: 'Revoke sessions',
+                      onClick: () => requestSessionRevocation(selected),
+                    }}
+                    items={[
+                      selected.status === 'Active' && {
+                        label: 'Suspend account',
+                        tone: 'danger',
+                        onClick: () => requestStatus(selected, 'Suspended'),
+                      },
+                      selected.status !== 'Deactivated' && {
+                        label: 'Deactivate',
+                        tone: 'danger',
+                        onClick: () => requestStatus(selected, 'Deactivated'),
+                      },
+                    ]}
+                  />
+                </>
+              )}
+            </div>
+            <button className="admin-action-button" type="button" onClick={() => setSelected(null)}>
+              Close
+            </button>
+          </div>
+        ) : null}
+      >
         {selected && (
           <div className="admin-drawer-content">
-            <p className="admin-muted">@{selected.username || 'No username'} · {selected.email}</p>
             <Tabs items={['Profile', 'Activity', 'Linked roles', 'Security / history']} value={tab} onChange={setTab} label="Account detail sections" />
             {tab === 'Profile' && (
               <>
@@ -245,14 +289,6 @@ export default function AdminUsersPage() {
                   <li><strong>Capabilities</strong>{selected.capabilities.map((capability) => <span className="admin-chip" key={capability}>{capability}</span>)}</li>
                   <li><strong>Activity totals</strong>{selected.ordersCount} orders · {selected.reservationsCount} reservations</li>
                 </ul>
-                {canEdit && (
-                  <div className="admin-action-row">
-                    {selected.status !== 'Active' && <button className="admin-action-button" type="button" onClick={() => requestStatus(selected, 'Active')}>Activate / Reactivate</button>}
-                    {selected.status === 'Active' && <button className="admin-action-button" type="button" onClick={() => requestStatus(selected, 'Suspended')}>Suspend account</button>}
-                    {selected.status !== 'Deactivated' && <button className="admin-action-button admin-action-button--danger" type="button" onClick={() => requestStatus(selected, 'Deactivated')}>Deactivate</button>}
-                    <button className="admin-action-button" type="button" onClick={() => requestSessionRevocation(selected)}>Revoke sessions</button>
-                  </div>
-                )}
 
                 <p className="admin-shell-note">Deactivation prevents access to the relevant SALO services. Orders, reservations, payments, and audit history are preserved.</p>
               </>

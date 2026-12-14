@@ -67,6 +67,11 @@ export const TOPBAR_PAGE_TITLES = {
   '/customer/invitations': 'Invitations',
   '/customer/addresses': 'Saved Addresses',
   '/customer/partner': 'Become a Partner',
+  '/partner': 'Become a Partner',
+  '/become-a-partner': 'Become a Partner',
+  '/business-application/status': 'Application Status',
+  '/become-a-rider': 'Become a Rider',
+  '/rider-application/status': 'Rider Application Status',
   '/customer/profile': 'My Profile',
   '/customer/settings': 'Settings',
   '/owner': 'Overview',
@@ -81,6 +86,8 @@ export const TOPBAR_PAGE_TITLES = {
   '/owner/reports': 'Reports and Statistics',
   '/owner/earnings': 'Reports and Statistics',
   '/owner/activity': 'Activity Logs',
+  '/owner/notifications': 'Notifications',
+  '/owner/preview': 'Storefront Preview',
   '/owner/settings': 'Settings',
   '/rider': 'Dashboard',
   '/rider/deliveries': 'Deliveries',
@@ -97,14 +104,22 @@ export const TOPBAR_PAGE_TITLES = {
   '/rider/profile': 'Rider Profile',
   '/rider/settings': 'Settings',
   '/rider/safety': 'Safety',
+  '/rider/application': 'Rider Application',
+  '/rider/application/status': 'Rider Application Status',
+  '/rider/go-online': 'Go Online',
+  '/rider/account': 'Account Status',
+  '/rider/activate': 'Activate Account',
+  '/rider/account-status': 'Account Status',
   '/admin': 'Dashboard',
   '/admin/applications': 'Applications',
   '/admin/accounts': 'Accounts',
   '/admin/users': 'Accounts',
   '/admin/administrators': 'Administrators',
   '/admin/restaurants': 'Restaurants',
+  '/admin/branch-permits': 'Branch Permits',
   '/admin/riders': 'Riders',
   '/admin/orders': 'Orders',
+  '/admin/dispatch': 'Dispatch',
   '/admin/reservations': 'Reservations',
   '/admin/service-areas': 'Service Areas',
   '/admin/support': 'Support and Complaints',
@@ -114,6 +129,7 @@ export const TOPBAR_PAGE_TITLES = {
   '/admin/reports': 'Reports and Analytics',
   '/admin/activity': 'Activity Logs',
   '/admin/content': 'Content Management',
+  '/admin/notifications': 'Notifications',
   '/admin/settings': 'Settings',
   '/admin/settings/security': 'Security and Sessions',
 };
@@ -121,7 +137,13 @@ export const TOPBAR_PAGE_TITLES = {
 export function resolveTopbarTitle(pathname) {
   if (TOPBAR_PAGE_TITLES[pathname]) return TOPBAR_PAGE_TITLES[pathname];
   if (pathname.startsWith('/customer/restaurants/')) return 'Restaurant Details';
+  if (pathname.startsWith('/customer/orders/') && pathname.endsWith('/receipt')) return 'Order Receipt';
   if (pathname.startsWith('/customer/orders/')) return 'Order Details';
+  if (pathname.startsWith('/owner/orders/') && pathname.endsWith('/receipt')) return 'Order Receipt';
+  if (pathname.startsWith('/owner/preview/')) return 'Storefront Preview';
+  if (pathname.startsWith('/rider/deliveries/') && pathname.endsWith('/receipt')) return 'Order Receipt';
+  if (pathname.startsWith('/rider/history/')) return 'Delivery Details';
+  if (pathname.startsWith('/rider/support/')) return 'Support Ticket';
   if (pathname.startsWith('/admin/orders/disputes')) return 'Disputes';
   if (pathname.startsWith('/admin/orders/')) return 'Order Details';
   if (pathname.startsWith('/admin/reservations/')) return 'Reservation Details';

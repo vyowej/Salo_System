@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import AdminLayout from '../../../layouts/AdminLayout';
 import adminApiService from '../../../services/adminApiService';
-import { ConfirmDialog, DataTable, Modal, PageHeader, StateView, StatusBadge } from '../components';
+import { ConfirmDialog, DataTable, Modal, PageHeader, RowActionMenu, StateView, StatusBadge } from '../components';
 import useAdminSession from '../contexts/useAdminSession';
 import { useAdminPageSearch } from '../contexts/useAdminSearch';
 import { formatDateTime } from '../utils/format';
@@ -145,27 +145,28 @@ export default function AdminAdministratorsPage() {
                     const isSelf = Number(row.user_id) === Number(currentAdmin?.id);
                     const isActive = row.account_status === 'active';
                     return (
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <Link to={`/admin/administrators/${row.user_id}`} className="admin-link-action">View</Link>
-                        {!isSelf && (
-                          <>
-                            <Button
-                              variant={isActive ? 'danger-outline' : 'secondary'}
-                              size="sm"
-                              onClick={() => setPendingAction({ type: isActive ? 'suspend' : 'activate', user: row })}
-                            >
-                              {isActive ? 'Suspend' : 'Activate'}
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setPendingAction({ type: 'revoke', user: row })}
-                            >
-                              Revoke Sessions
-                            </Button>
-                          </>
-                        )}
-                      </div>
+                      <RowActionMenu
+                        ariaLabel={`Actions for ${row.name || row.email}`}
+                        primaryAction={{
+                          label: 'View',
+                          to: `/admin/administrators/${row.user_id}`,
+                        }}
+                        items={
+                          isSelf
+                            ? []
+                            : [
+                                {
+                                  label: isActive ? 'Suspend' : 'Activate',
+                                  tone: isActive ? 'danger' : 'default',
+                                  onClick: () => setPendingAction({ type: isActive ? 'suspend' : 'activate', user: row }),
+                                },
+                                {
+                                  label: 'Revoke Sessions',
+                                  onClick: () => setPendingAction({ type: 'revoke', user: row }),
+                                },
+                              ]
+                        }
+                      />
                     );
                   },
                 },

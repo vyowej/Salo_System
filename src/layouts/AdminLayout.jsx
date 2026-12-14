@@ -6,6 +6,7 @@ import { AdminToastViewport } from '../features/admin/components/Modal';
 import AdminSidebar from '../features/admin/components/AdminSidebar';
 import AdminTopbar from '../features/admin/components/AdminTopbar';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
+import { resolveTopbarTitle } from '../config/navigationConfig';
 import { getAdminNavItems, hasAdminPermission } from '../features/admin/constants';
 import useAdminSession from '../features/admin/contexts/useAdminSession';
 import '../components/navigation/NavigationShell.css';
@@ -25,7 +26,7 @@ function resolveAdminPageTitle(pathname, navItems) {
       ? pathname === item.href
       : pathname === item.href || pathname.startsWith(`${item.href}/`)
   ));
-  return matched?.label || 'Admin';
+  return matched?.label || resolveTopbarTitle(pathname) || 'Admin';
 }
 
 export default function AdminLayout({ children }) {
