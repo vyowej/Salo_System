@@ -366,6 +366,58 @@ export default function OwnerLayout({ children }) {
             </div>
           )}
         </main>
+
+        {!mobileOpen && (() => {
+          const preferredIds = ['overview', 'orders', 'reservations', 'menu'];
+          const primaryMobileItems = preferredIds
+            .map((id) => navItems.find((item) => item.id === id))
+            .filter(Boolean);
+          const primaryIds = new Set(primaryMobileItems.map((item) => item.id));
+          const isSecondaryActive = Boolean(activeItem && !primaryIds.has(activeItem));
+
+          return (
+            <nav className="owner-mobile-nav navigation-mobile-bottom-nav" aria-label="Restaurant mobile navigation">
+              {primaryMobileItems.map((item) => {
+                const isActive = activeItem === item.id;
+                const shortLabel = item.id === 'reservations' ? 'Dining' : item.label;
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.href}
+                    className={`navigation-mobile-nav-item ${isActive ? 'active' : ''}`}
+                    aria-current={isActive ? 'page' : undefined}
+                  >
+                    <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                    {typeof item.badge === 'number' && item.badge > 0 && (
+                      <span className="navigation-mobile-nav-badge" aria-label={`${item.badge} pending`}>
+                        {item.badge > 99 ? '99+' : item.badge}
+                      </span>
+                    )}
+                    <span>{shortLabel}</span>
+                  </Link>
+                );
+              })}
+
+              <button
+                type="button"
+                className={`navigation-mobile-nav-item ${isSecondaryActive ? 'active' : ''}`}
+                aria-label="Open full restaurant navigation"
+                onClick={() => setMobileOpen(true)}
+              >
+                <span className="navigation-mobile-nav-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+                    <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+                    <circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" />
+                  </svg>
+                </span>
+                <span>More</span>
+              </button>
+            </nav>
+          );
+        })()}
       </div>
 
       <ConfirmDialog

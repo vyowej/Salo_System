@@ -48,6 +48,41 @@ function getCellRawValue(row, col) {
   return row[key] ?? '';
 }
 
+function getRowUniqueKey(row, rowKey, fallbackIndex) {
+  if (typeof rowKey === 'function') return rowKey(row) ?? fallbackIndex;
+  if (row && row[rowKey] !== undefined && row[rowKey] !== null) return row[rowKey];
+  return row?.id ?? fallbackIndex;
+}
+
+function isStatusColumn(col) {
+  const key = String(col?._colKey || col?.key || '').toLowerCase();
+  const title = String(col?.title || col?.label || '').toLowerCase();
+  return key.includes('status') || key === 'is_active' || title === 'status';
+}
+
+function useIsMobileViewport() {
+  const [isMobile, setIsMobile] = useState(() => (
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  ));
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mql = window.matchMedia('(max-width: 767px)');
+    const onChange = (event) => setIsMobile(event.matches);
+    setIsMobile(mql.matches);
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', onChange);
+      return () => mql.removeEventListener('change', onChange);
+    }
+    mql.addListener(onChange);
+    return () => mql.removeListener(onChange);
+  }, []);
+
+  return isMobile;
+}
+
 export default function DataTable({
   columns = [],
   data,
@@ -79,8 +114,11 @@ export default function DataTable({
   onServerFetch,
 }) {
   const dtRef = useRef(null);
+  const isMobile = useIsMobileViewport();
   const [localSearch, setLocalSearch] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [mobilePage, setMobilePage] = useState(1);
+  const [mobilePageSize, setMobilePageSize] = useState(pageLength);
   const tableRows = useMemo(() => (Array.isArray(data) ? data : (Array.isArray(rows) ? rows : [])), [data, rows]);
 
   const hasActionsCol = typeof rowActions === 'function';
@@ -186,6 +224,54 @@ export default function DataTable({
     .map((s) => String(s || '').trim())
     .filter(Boolean)
     .join(' ');
+
+  const mobileFilteredRows = useMemo(() => {
+    if (!isMobile || serverSide) return tableRows;
+    const query = effectiveSearch.toLowerCase();
+
+    return tableRows.filter((row) => {
+      if (filters.length > 0) {
+        const passesFilters = filters.every((filter) => {
+          if (!filter.value || !filter.columnKey) return true;
+          const col = normalizedColumns.find((c) => c._colKey === filter.columnKey || c.key === filter.columnKey);
+          if (!col) return true;
+          const raw = typeof col.filterValue === 'function'
+            ? col.filterValue(row)
+            : (typeof col.sortValue === 'function' ? col.sortValue(row) : getCellRawValue(row, col));
+          return String(raw ?? '').toLowerCase() === String(filter.value).toLowerCase();
+        });
+        if (!passesFilters) return false;
+      }
+
+      if (!query) return true;
+
+      const haystack = normalizedColumns
+        .filter((col) => !col._isActions && col.searchable !== false)
+        .map((col) => {
+          const val = typeof col.filterValue === 'function'
+            ? col.filterValue(row)
+            : getCellRawValue(row, col);
+          return val === null || val === undefined ? '' : String(val);
+        })
+        .join(' ')
+        .toLowerCase();
+
+      return haystack.includes(query);
+    });
+  }, [isMobile, serverSide, tableRows, effectiveSearch, filters, normalizedColumns]);
+
+  const mobileTotalPages = Math.max(1, Math.ceil(mobileFilteredRows.length / mobilePageSize));
+  const safeMobilePage = Math.min(mobilePage, mobileTotalPages);
+
+  useEffect(() => {
+    setMobilePage(1);
+  }, [effectiveSearch, filters, mobilePageSize]);
+
+  const mobileVisibleRows = useMemo(() => {
+    if (!paging) return mobileFilteredRows;
+    const start = (safeMobilePage - 1) * mobilePageSize;
+    return mobileFilteredRows.slice(start, start + mobilePageSize);
+  }, [paging, mobileFilteredRows, safeMobilePage, mobilePageSize]);
 
   // Adjust column widths after mount (important when rendered inside modals/tabs)
   useEffect(() => {
@@ -415,16 +501,152 @@ export default function DataTable({
         </div>
       )}
 
-      <div className="admin-dt-scroll" onClick={handleTableClick}>
-        <DTReact
-          ref={dtRef}
-          data={tableRows}
-          columns={dtColumns}
-          options={dtOptions}
-          slots={slots}
-          className={`display compact ${onRowClick ? 'is-clickable' : ''}`}
-        />
-      </div>
+      {isMobile && !serverSide ? (
+        <div className="admin-dt-mobile-view">
+          {paging && mobileFilteredRows.length > 0 && (
+            <div className="admin-dt-mobile-topbar">
+              <label className="admin-dt-mobile-length">
+                <select
+                  aria-label="Rows per page"
+                  value={mobilePageSize}
+                  onChange={(e) => setMobilePageSize(Number(e.target.value))}
+                >
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+                <span>per page</span>
+              </label>
+              {info && (
+                <span className="admin-dt-mobile-info">
+                  Showing {((safeMobilePage - 1) * mobilePageSize) + 1}–{Math.min(safeMobilePage * mobilePageSize, mobileFilteredRows.length)} of {mobileFilteredRows.length}
+                </span>
+              )}
+            </div>
+          )}
+
+          {mobileVisibleRows.length === 0 ? (
+            <div className="admin-dt-mobile-empty">
+              {emptyDescription || emptyMessage || 'No matching records'}
+            </div>
+          ) : (
+            <div className="admin-dt-mobile-list">
+              {mobileVisibleRows.map((row, rowIdx) => {
+                const dataCols = normalizedColumns.filter((col) => !col._isActions);
+                const primaryCol = dataCols[0] || null;
+                const statusCol = dataCols.find((col, idx) => idx > 0 && isStatusColumn(col)) || null;
+                const detailCols = dataCols.filter((col) => col !== primaryCol && col !== statusCol);
+                const actions = hasActionsCol
+                  ? (rowActions(row) || []).filter((action) => !action.hidden)
+                  : [];
+
+                const renderColValue = (col) => {
+                  if (!col) return null;
+                  if (typeof col.render === 'function') return col.render(row);
+                  const raw = getCellRawValue(row, col);
+                  return raw === null || raw === undefined || raw === '' ? '—' : String(raw);
+                };
+
+                return (
+                  <article
+                    key={getRowUniqueKey(row, rowKey, rowIdx)}
+                    className={`admin-dt-mobile-card ${onRowClick ? 'is-clickable' : ''}`}
+                    onClick={(event) => {
+                      if (typeof onRowClick !== 'function') return;
+                      if (event.target.closest('button, a, input, select, .admin-dt-mobile-card__actions')) return;
+                      onRowClick(row);
+                    }}
+                  >
+                    {(primaryCol || statusCol) && (
+                      <div className="admin-dt-mobile-card__header">
+                        {primaryCol && (
+                          <div className="admin-dt-mobile-card__primary">
+                            {renderColValue(primaryCol)}
+                          </div>
+                        )}
+                        {statusCol && (
+                          <div className="admin-dt-mobile-card__status">
+                            {renderColValue(statusCol)}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {detailCols.length > 0 && (
+                      <dl className="admin-dt-mobile-card__fields">
+                        {detailCols.map((col) => (
+                          <div key={col._index} className="admin-dt-mobile-card__field">
+                            <dt className="admin-dt-mobile-card__label">{col.title}</dt>
+                            <dd className="admin-dt-mobile-card__value">{renderColValue(col)}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+
+                    {actions.length > 0 && (
+                      <div
+                        className="admin-dt-mobile-card__actions"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {actions.map((action) => (
+                          <button
+                            key={action.label}
+                            type="button"
+                            className={`admin-dt-action-btn ${action.danger ? 'is-danger' : ''}`}
+                            disabled={Boolean(action.disabled)}
+                            title={action.disabled && action.reason ? action.reason : action.label}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              action.onClick?.(row);
+                            }}
+                          >
+                            {action.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+
+          {paging && mobileTotalPages > 1 && (
+            <div className="admin-dt-mobile-paging" role="navigation" aria-label="Table pagination">
+              <button
+                type="button"
+                className="admin-dt-mobile-page-btn"
+                disabled={safeMobilePage <= 1}
+                onClick={() => setMobilePage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <span className="admin-dt-mobile-page-meta">
+                Page {safeMobilePage} of {mobileTotalPages}
+              </span>
+              <button
+                type="button"
+                className="admin-dt-mobile-page-btn"
+                disabled={safeMobilePage >= mobileTotalPages}
+                onClick={() => setMobilePage((p) => Math.min(mobileTotalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="admin-dt-scroll" onClick={handleTableClick}>
+          <DTReact
+            ref={dtRef}
+            data={tableRows}
+            columns={dtColumns}
+            options={dtOptions}
+            slots={slots}
+            className={`display compact ${onRowClick ? 'is-clickable' : ''}`}
+          />
+        </div>
+      )}
     </div>
   );
 }

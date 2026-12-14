@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import Button from '../../../components/common/Button';
 import AdminLayout from '../../../layouts/AdminLayout';
 import adminApiService from '../../../services/adminApiService';
 import {
@@ -183,98 +184,129 @@ export default function AdminDiscountsPage() {
         open={createOpen}
         onClose={() => !saving && setCreateOpen(false)}
         title="Create Promo Code"
+        subtitle="Configure a platform-wide promo code and campaign window."
         footer={
           <>
-            <button type="button" className="admin-action-button" disabled={saving} onClick={() => setCreateOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={saving}
+              onClick={() => setCreateOpen(false)}
+            >
               Cancel
-            </button>
-            <button type="submit" form="admin-create-promo-form" className="admin-action-button" disabled={saving}>
+            </Button>
+            <Button
+              type="submit"
+              form="admin-create-promo-form"
+              variant="primary"
+              size="sm"
+              loading={saving}
+              disabled={saving}
+            >
               {saving ? 'Saving...' : 'Create Promo'}
-            </button>
+            </Button>
           </>
         }
       >
-        <form id="admin-create-promo-form" onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <label>
-            Promo Code *
+        <form
+          id="admin-create-promo-form"
+          className="admin-modal-form admin-modal-form--two-col"
+          onSubmit={handleCreate}
+        >
+          <div className="admin-modal-field admin-modal-form__full">
+            <label htmlFor="admin-promo-code">Promo Code *</label>
             <input
+              id="admin-promo-code"
               type="text"
               required
               value={form.promo_code}
               onChange={(e) => setForm((f) => ({ ...f, promo_code: e.target.value.toUpperCase() }))}
               placeholder="e.g. SALO50"
             />
-          </label>
-          <label>
-            Campaign Name *
+          </div>
+
+          <div className="admin-modal-field admin-modal-form__full">
+            <label htmlFor="admin-promo-name">Campaign Name *</label>
             <input
+              id="admin-promo-name"
               type="text"
               required
               value={form.promo_name}
               onChange={(e) => setForm((f) => ({ ...f, promo_name: e.target.value }))}
               placeholder="e.g. Launch Weekend Discount"
             />
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <label>
-              Discount Type
-              <select value={form.discount_type} onChange={(e) => setForm((f) => ({ ...f, discount_type: e.target.value }))}>
-                <option value="percentage">Percentage (%)</option>
-                <option value="fixed_amount">Fixed Amount (PHP)</option>
-              </select>
-            </label>
-            <label>
-              Discount Value *
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={form.discount_value}
-                onChange={(e) => setForm((f) => ({ ...f, discount_value: e.target.value }))}
-              />
-            </label>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <label>
-              Min Order Amount
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.minimum_order_amount}
-                onChange={(e) => setForm((f) => ({ ...f, minimum_order_amount: e.target.value }))}
-              />
-            </label>
-            <label>
-              Usage Limit (optional)
-              <input
-                type="number"
-                min="1"
-                value={form.usage_limit}
-                onChange={(e) => setForm((f) => ({ ...f, usage_limit: e.target.value }))}
-              />
-            </label>
+
+          <div className="admin-modal-field">
+            <label htmlFor="admin-promo-type">Discount Type</label>
+            <select
+              id="admin-promo-type"
+              value={form.discount_type}
+              onChange={(e) => setForm((f) => ({ ...f, discount_type: e.target.value }))}
+            >
+              <option value="percentage">Percentage (%)</option>
+              <option value="fixed_amount">Fixed Amount (PHP)</option>
+            </select>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-            <label>
-              Starts At *
-              <input
-                type="datetime-local"
-                required
-                value={form.starts_at}
-                onChange={(e) => setForm((f) => ({ ...f, starts_at: e.target.value }))}
-              />
-            </label>
-            <label>
-              Ends At *
-              <input
-                type="datetime-local"
-                required
-                value={form.ends_at}
-                onChange={(e) => setForm((f) => ({ ...f, ends_at: e.target.value }))}
-              />
-            </label>
+
+          <div className="admin-modal-field">
+            <label htmlFor="admin-promo-value">Discount Value *</label>
+            <input
+              id="admin-promo-value"
+              type="number"
+              step="0.01"
+              min="0.01"
+              required
+              value={form.discount_value}
+              onChange={(e) => setForm((f) => ({ ...f, discount_value: e.target.value }))}
+            />
+          </div>
+
+          <div className="admin-modal-field">
+            <label htmlFor="admin-promo-min-order">Min Order Amount</label>
+            <input
+              id="admin-promo-min-order"
+              type="number"
+              step="0.01"
+              min="0"
+              value={form.minimum_order_amount}
+              onChange={(e) => setForm((f) => ({ ...f, minimum_order_amount: e.target.value }))}
+            />
+          </div>
+
+          <div className="admin-modal-field">
+            <label htmlFor="admin-promo-usage-limit">Usage Limit (optional)</label>
+            <input
+              id="admin-promo-usage-limit"
+              type="number"
+              min="1"
+              placeholder="Unlimited"
+              value={form.usage_limit}
+              onChange={(e) => setForm((f) => ({ ...f, usage_limit: e.target.value }))}
+            />
+          </div>
+
+          <div className="admin-modal-field">
+            <label htmlFor="admin-promo-starts-at">Starts At *</label>
+            <input
+              id="admin-promo-starts-at"
+              type="datetime-local"
+              required
+              value={form.starts_at}
+              onChange={(e) => setForm((f) => ({ ...f, starts_at: e.target.value }))}
+            />
+          </div>
+
+          <div className="admin-modal-field">
+            <label htmlFor="admin-promo-ends-at">Ends At *</label>
+            <input
+              id="admin-promo-ends-at"
+              type="datetime-local"
+              required
+              value={form.ends_at}
+              onChange={(e) => setForm((f) => ({ ...f, ends_at: e.target.value }))}
+            />
           </div>
         </form>
       </Modal>

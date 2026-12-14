@@ -407,6 +407,9 @@
 .owner-support-link:hover { background: var(--surface-hover); border-color: var(--accent); }
 .owner-support-contact { margin: 0; color: var(--text-muted); font-size: var(--font-size-xs); }
 @media (max-width: 767px) {
+  .owner-content {
+    padding-bottom: calc(var(--space-8) + 84px + env(safe-area-inset-bottom));
+  }
   .owner-restaurant-name { display: none; }
   .owner-restaurant-select { max-width: 34vw; }
 }

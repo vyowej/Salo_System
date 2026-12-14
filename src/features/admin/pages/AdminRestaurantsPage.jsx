@@ -224,25 +224,45 @@ export default function AdminRestaurantsPage() {
       },
     },
     { key: 'address', label: 'Physical address / coverage', render: (restaurant) => <>{restaurant.address}<br /><span className="admin-muted">City: {restaurant.zone}</span></> },
-    { key: 'status', label: 'Account / operating', render: (restaurant) => {
-      const permitMeta = getAdminBranchPermitBadge(restaurant.permitStatus, restaurant.isMainBranch);
-      return (
-        <>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <StatusBadge status={restaurant.status} />
-            <StatusBadge status={restaurant.isPublished ? 'Published' : 'Not published'} />
-            <Badge
-              variant={permitMeta.variant}
-              size="sm"
-              title={restaurant.isMainBranch ? 'Derived read-only from main application' : 'Branch permit status'}
-            >
-              Permit: {permitMeta.label}
-            </Badge>
+    {
+      key: 'status',
+      label: 'Account / operating',
+      render: (restaurant) => {
+        const permitMeta = getAdminBranchPermitBadge(restaurant.permitStatus, restaurant.isMainBranch);
+        const permitNeedsAttention = ['pending_review', 'under_review', 'additional_info_required', 'rejected'].includes(
+          String(restaurant.permitStatus || ''),
+        );
+        const summaryTitle = [
+          `Account: ${restaurant.status}`,
+          `Visibility: ${restaurant.isPublished ? 'Published' : 'Not published'}`,
+          `Operating: ${restaurant.operatingStatus || '—'}`,
+          `Permit: ${permitMeta.label}`,
+          `Application: ${restaurant.applicationStatus || '—'}`,
+          `Verification: ${restaurant.verificationStatus || '—'}`,
+        ].join(' · ');
+
+        return (
+          <div className="admin-status-stack" title={summaryTitle}>
+            <div className="admin-status-stack__row">
+              <StatusBadge status={restaurant.status} />
+              {permitNeedsAttention && (
+                <Badge variant={permitMeta.variant} size="sm">
+                  Permit: {permitMeta.label}
+                </Badge>
+              )}
+              {!restaurant.isPublished && !permitNeedsAttention && (
+                <Badge variant="warning" size="sm">
+                  Unpublished
+                </Badge>
+              )}
+            </div>
+            <span className="admin-muted admin-status-stack__meta">
+              {restaurant.isPublished ? 'Published' : 'Unpublished'} · {restaurant.operatingStatus || '—'}
+            </span>
           </div>
-          <span className="admin-muted">{restaurant.operatingStatus || '—'} · {restaurant.applicationStatus || '—'} · {restaurant.verificationStatus || '—'}</span>
-        </>
-      );
-    } },
+        );
+      },
+    },
     { key: 'businessType', label: 'Business type', render: (restaurant) => restaurant.businessType || '—' },
     { key: 'services', label: 'Services', render: (restaurant) => [restaurant.offersDelivery && 'Delivery', restaurant.offersPickup && 'Pickup', restaurant.offersDineIn && 'Dine-in'].filter(Boolean).join(', ') || '—' },
     { key: 'joinedDate', label: 'Registered', render: (restaurant) => formatDate(restaurant.joinedDate) },
@@ -405,6 +425,10 @@ export default function AdminRestaurantsPage() {
                 <li><strong>Contact phone</strong>{selected.phone}</li>
                 <li><strong>Business email</strong>{selected.businessEmail || '—'}</li>
                 <li><strong>Account status</strong>{selected.status}</li>
+                <li><strong>Visibility</strong>{selected.isPublished ? 'Published' : 'Not published'}</li>
+                <li><strong>Operating status</strong>{selected.operatingStatus || '—'}</li>
+                <li><strong>Permit status</strong>{getAdminBranchPermitBadge(selected.permitStatus, selected.isMainBranch).label}</li>
+                <li><strong>Verification</strong>{selected.verificationStatus || '—'}</li>
                 <li><strong>Application status</strong>{selected.applicationStatus}</li>
                 <li><strong>Registered</strong>{formatDate(selected.joinedDate)}</li>
               </ul>

@@ -137,7 +137,7 @@
     display: flex;
   }
 
-  body:has(.modal-overlay, .salo-onboarding-backdrop, .confirm-dialog-backdrop, .switch-account-backdrop, .mic-detail-backdrop) .navigation-mobile-bottom-nav {
+  body:has(.modal-overlay, .admin-modal-backdrop, .salo-onboarding-backdrop, .confirm-dialog-backdrop, .switch-account-backdrop, .mic-detail-backdrop) .navigation-mobile-bottom-nav {
     display: none;
   }
 }

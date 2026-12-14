@@ -19,6 +19,9 @@
   border-radius: var(--radius-md);
 }
 .admin-muted { color: var(--text-secondary); font-size: var(--font-size-xs); }
+.admin-status-stack { display: grid; gap: 4px; align-items: start; }
+.admin-status-stack__row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-status-stack__meta { white-space: nowrap; }
 .admin-filter-control { display: grid; flex: 1 1 220px; gap: var(--space-1); min-width: min(100%, 220px); color: var(--text-secondary); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }
 .admin-filter-control input:not([type="checkbox"]):not([type="radio"]),
 .admin-filter-control select,

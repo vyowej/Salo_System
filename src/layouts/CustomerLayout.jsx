@@ -1,6 +1,6 @@
 import UiIcon from '../components/common/AppIcons';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useCart } from '../hooks/useCart';
 import { useLogout } from '../hooks/useLogout';
@@ -330,6 +330,24 @@ export default function CustomerLayout({ children }) {
     </div>
   );
 
+  const isPartnerRoute = [
+    '/customer/partner',
+    '/partner',
+    '/become-a-partner',
+    '/become-a-rider',
+    '/business-application/status',
+    '/rider-application/status',
+  ].some((prefix) => location.pathname.startsWith(prefix));
+
+  const partnerIcon = (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 9l2-5h14l2 5" />
+      <path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0" />
+      <path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+      <path d="M9 21v-5a2 2 0 012-2h2a2 2 0 012 2v5" />
+    </svg>
+  );
+
   return (
     <div className="customer-shell navigation-shell">
       {/* ── Sidebar ────────────────────────────────────── */}
@@ -350,16 +368,35 @@ export default function CustomerLayout({ children }) {
           footer={
             !collapsed || mobileOpen ? (
               <div className="customer-sidebar-partner-links">
-                <Link to="/customer/partner" className="customer-partner-link" onClick={() => setMobileOpen(false)}>
-                  <span>Become a Partner</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
-                <Link to="/become-a-rider" className="customer-partner-link" onClick={() => setMobileOpen(false)}>
-                  <span>Become a Rider</span>
-                  <span aria-hidden="true">→</span>
-                </Link>
+                <NavLink
+                  to="/customer/partner"
+                  className={({ isActive }) =>
+                    `customer-partner-cta ${isActive || isPartnerRoute ? 'is-active' : ''}`
+                  }
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <span className="customer-partner-cta__icon" aria-hidden="true">
+                    {partnerIcon}
+                  </span>
+                  <span className="customer-partner-cta__copy">
+                    <span className="customer-partner-cta__title">Partner with SALO</span>
+                    <span className="customer-partner-cta__subtitle">List a restaurant or ride &amp; earn</span>
+                  </span>
+                  <span className="customer-partner-cta__arrow" aria-hidden="true">→</span>
+                </NavLink>
               </div>
-            ) : null
+            ) : (
+              <NavLink
+                to="/customer/partner"
+                className={({ isActive }) =>
+                  `customer-partner-rail-cta ${isActive || isPartnerRoute ? 'is-active' : ''}`
+                }
+                aria-label="Partner with SALO — List a restaurant or ride and earn"
+                title="Partner with SALO — List a restaurant or ride & earn"
+              >
+                {partnerIcon}
+              </NavLink>
+            )
           }
         />
       </div>

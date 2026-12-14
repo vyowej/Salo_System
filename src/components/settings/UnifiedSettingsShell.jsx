@@ -36,6 +36,7 @@ export default function UnifiedSettingsShell({
   notice = '',
   headerActions = null,
   renderSection,
+  children,
 }) {
   const [internalSection, setInternalSection] = useState(sections[0]?.id || 'account');
   const [mobileScreen, setMobileScreen] = useState('list');
@@ -146,7 +147,7 @@ export default function UnifiedSettingsShell({
               </div>
             )}
 
-            {activeMeta && renderSection?.(activeMeta.id)}
+            {activeMeta && (renderSection ? renderSection(activeMeta.id) : children)}
 
             {dirty && (
               <div className="salo-settings-save-bar" role="status">

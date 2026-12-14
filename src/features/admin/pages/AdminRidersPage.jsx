@@ -590,6 +590,8 @@ export default function AdminRidersPage() {
                     columns={directoryColumns}
                     rows={riders}
                     defaultOrder={[[0, 'asc']]}
+                    paging={false}
+                    info={false}
                     emptyTitle="No riders found"
                     emptyDescription="Adjust your search or status filter."
                   />
@@ -605,7 +607,7 @@ export default function AdminRidersPage() {
                     <div><h2>Authorized live locations</h2><p>Location visibility is limited to riders sharing location during an active shift.</p></div>
                     <div className="admin-map-grid">{activeRiders.map((rider) => <article key={rider.id}><span aria-hidden="true">●</span><strong>{rider.name}</strong><small>{rider.zone} · {rider.onDelivery ? 'On delivery' : rider.isOnline ? 'Online' : 'Offline'}</small></article>)}</div>
                   </section>
-                  <DataTable defaultOrder={[[0, 'asc']]} columns={[
+                  <DataTable defaultOrder={[[0, 'asc']]} paging={false} info={false} columns={[
                     { key: 'name', label: 'Rider', render: (rider) => <strong>{rider.name}</strong> },
                     { key: 'status', label: 'Account status', render: (rider) => <StatusBadge status={rider.status} /> },
                     { key: 'shifts', label: 'Preferred shifts', render: (rider) => rider.shifts.length > 0 ? rider.shifts.join(', ') : '—' },

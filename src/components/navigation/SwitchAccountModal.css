@@ -6,30 +6,49 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-4);
-  background: rgba(15, 23, 42, 0.48);
+  background: rgba(15, 23, 42, 0.52);
   backdrop-filter: blur(4px);
+  animation: switchAccountFadeIn 150ms ease-out;
 }
 
 .switch-account-dialog {
-  width: min(100%, 460px);
-  max-height: min(88dvh, 640px);
+  width: min(100%, 476px);
+  max-height: min(88dvh, 660px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-xl);
   background: var(--surface-primary);
   color: var(--text-primary);
-  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
   overflow: hidden;
+  animation: switchAccountPopIn 170ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.switch-account-sheet-handle {
+  display: none;
+}
+
+/* ── Header & signed-in identity strip ───────────────── */
 .switch-account-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--surface-secondary);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 7%, var(--surface-secondary)) 0%,
+    var(--surface-secondary) 100%
+  );
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.switch-account-header-top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-4);
-  border-bottom: 1px solid var(--border-secondary);
 }
 
 .switch-account-title {
@@ -44,7 +63,7 @@
 .switch-account-subtitle {
   margin: 4px 0 0;
   color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   line-height: 1.45;
 }
 
@@ -52,20 +71,21 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-md);
   background: var(--surface-primary);
   color: var(--text-secondary);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background var(--transition-fast), color var(--transition-fast);
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .switch-account-close:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
+  border-color: var(--border-primary);
 }
 
 .switch-account-close:focus-visible {
@@ -73,6 +93,91 @@
   outline-offset: 2px;
 }
 
+.switch-account-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--surface-primary);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgba(15, 23, 42, 0.05));
+}
+
+.switch-account-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text, #ffffff);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.switch-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.switch-account-identity-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.switch-account-identity-name {
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.switch-account-identity-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.switch-account-identity-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switch-account-signed-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--status-success-text, #15803d);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.switch-account-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ── Body & sections ─────────────────────────────────── */
 .switch-account-body {
   display: flex;
   flex-direction: column;
@@ -87,13 +192,34 @@
   gap: var(--space-2);
 }
 
+.switch-account-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .switch-account-section-label {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--font-size-xs);
+  font-size: 11px;
   font-weight: var(--font-weight-bold);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
+}
+
+.switch-account-section-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: var(--font-weight-semibold);
 }
 
 .switch-account-list {
@@ -102,13 +228,13 @@
   gap: var(--space-2);
 }
 
+/* ── Workspace & account cards ───────────────────────── */
 .switch-account-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
   width: 100%;
-  min-height: 56px;
+  min-height: 64px;
   padding: var(--space-3);
   border: 1px solid var(--border-primary);
   border-radius: var(--radius-lg);
@@ -116,18 +242,40 @@
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--transition-fast), background var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
 }
 
 .switch-account-item:hover:not(:disabled) {
   background: var(--surface-secondary);
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border-primary));
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
+  transform: translateY(-1px);
 }
 
 .switch-account-item.is-current {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--border-primary));
-  background: var(--surface-secondary);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-primary));
+  background: var(--accent-subtle);
+  background-image: linear-gradient(
+    135deg,
+    var(--accent-subtle) 0%,
+    color-mix(in srgb, var(--accent) 8%, var(--surface-primary)) 100%
+  );
+  box-shadow: inset 3px 0 0 var(--accent);
   cursor: default;
+}
+
+.switch-account-item--different {
+  border-style: dashed;
+  background: var(--surface-secondary);
+}
+
+.switch-account-item--different:hover:not(:disabled) {
+  border-style: solid;
+  background: var(--surface-primary);
 }
 
 .switch-account-item:focus-visible {
@@ -135,11 +283,72 @@
   outline-offset: 2px;
 }
 
+/* Role-coded icon badges */
+.switch-account-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+  transition: transform var(--transition-fast);
+}
+
+.switch-account-item:hover:not(:disabled) .switch-account-icon {
+  transform: scale(1.04);
+}
+
+.switch-account-icon--orange {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-primary));
+  color: var(--accent);
+}
+
+.switch-account-item.is-current .switch-account-icon--orange {
+  background: var(--accent);
+  color: var(--accent-text, #ffffff);
+}
+
+.switch-account-icon--gold {
+  background: color-mix(in srgb, #d97706 16%, var(--surface-primary));
+  color: #b45309;
+}
+
+.switch-account-icon--green {
+  background: color-mix(in srgb, #16a34a 16%, var(--surface-primary));
+  color: #15803d;
+}
+
+.switch-account-icon--brown {
+  background: color-mix(in srgb, #78350f 14%, var(--surface-primary));
+  color: #78350f;
+}
+
+.switch-account-icon--neutral {
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  color: var(--text-secondary);
+}
+
+[data-theme='dark'] .switch-account-icon--gold {
+  color: #fbbf24;
+}
+
+[data-theme='dark'] .switch-account-icon--green {
+  color: #4ade80;
+}
+
+[data-theme='dark'] .switch-account-icon--brown {
+  background: color-mix(in srgb, #d6a47c 18%, var(--surface-primary));
+  color: #e6be9a;
+}
+
 .switch-account-item-main {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  flex: 1;
 }
 
 .switch-account-item-title {
@@ -151,24 +360,51 @@
 .switch-account-item-desc {
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
-  line-height: 1.4;
+  line-height: 1.38;
 }
 
 .switch-account-current-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex-shrink: 0;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: var(--radius-full);
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text, #ffffff);
   font-size: 11px;
   font-weight: var(--font-weight-bold);
 }
 
 .switch-account-arrow {
-  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--surface-secondary);
   color: var(--text-muted);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  flex-shrink: 0;
+  transition: background var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+}
+
+.switch-account-item:hover:not(:disabled) .switch-account-arrow {
+  background: var(--accent-subtle);
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+@keyframes switchAccountFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes switchAccountPopIn {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (max-width: 767px) {
@@ -187,12 +423,36 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  .switch-account-sheet-handle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 10px auto 0;
+    border-radius: var(--radius-full);
+    background: var(--border-primary);
+    flex-shrink: 0;
+  }
+
   .switch-account-close {
     width: 44px;
     height: 44px;
   }
 
   .switch-account-item {
-    min-height: 60px;
+    min-height: 64px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-account-backdrop,
+  .switch-account-dialog {
+    animation: none;
+  }
+
+  .switch-account-item,
+  .switch-account-icon,
+  .switch-account-arrow {
+    transition: none;
+    transform: none;
   }
 }

@@ -57,6 +57,7 @@ export default function AdminReservationsPage() {
   const [direction, setDirection] = useState('desc');
   const [perPage, setPerPage] = useState(15);
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -72,16 +73,20 @@ export default function AdminReservationsPage() {
 
   const effectiveSearch = (globalQuery || search).trim();
   const dateRangeError = validateDateRange(dateFrom, dateTo);
+  const advancedFilterCount = [
+    attention !== 'all',
+    depositStatus !== 'all',
+    needsReview,
+    Boolean(dateFrom),
+    Boolean(dateTo),
+    Boolean(restaurantId),
+  ].filter(Boolean).length;
+
   const hasActiveFilters = Boolean(
     effectiveSearch ||
       status !== 'all' ||
       group !== 'all' ||
-      attention !== 'all' ||
-      depositStatus !== 'all' ||
-      needsReview ||
-      restaurantId ||
-      dateFrom ||
-      dateTo,
+      advancedFilterCount > 0,
   );
 
   const loadReservations = useCallback(async () => {
@@ -498,183 +503,253 @@ export default function AdminReservationsPage() {
                 )}
               </div>
             </div>
-
-            <div className="admin-reservations-status-strip" aria-label="Quick status counts">
-              {Object.entries(stats.totals.by_status).map(([key, count]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`admin-reservations-status-chip${status === key ? ' admin-reservations-status-chip--active' : ''}`}
-                  onClick={() => {
-                    setStatus((prev) => (prev === key ? 'all' : key));
-                    setPage(1);
-                  }}
-                >
-                  <span>{key.replace('_', ' ')}</span>
-                  <strong>{count}</strong>
-                </button>
-              ))}
-            </div>
           </>
         )}
 
-        <div className="admin-filter-bar" role="search" aria-label="Filter reservations">
-          <label className="admin-filter-control">
-            Search
-            <input
-              type="search"
-              aria-label="Search reservations"
-              placeholder="Reference, guest, phone, email, restaurant"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
+        <div className="admin-reservations-filter-card" role="search" aria-label="Filter reservations">
+          <div className="admin-reservations-quick-tabs" role="tablist" aria-label="Reservation groups">
+            {RESERVATION_GROUP_OPTIONS.map((opt) => {
+              const label = opt.value === 'all' ? 'All' : opt.label;
+              const isActive = group === opt.value && !needsReview;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`admin-reservations-tab${isActive ? ' admin-reservations-tab--active' : ''}`}
+                  onClick={() => {
+                    setGroup(opt.value);
+                    setNeedsReview(false);
+                    setPage(1);
+                  }}
+                >
+                  <span>{label}</span>
+                </button>
+              );
+            })}
 
-          <label className="admin-filter-control">
-            Group
-            <select
-              aria-label="Filter by reservation group"
-              value={group}
-              onChange={(event) => {
-                setGroup(event.target.value);
-                setPage(1);
-              }}
-            >
-              {RESERVATION_GROUP_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="admin-filter-control">
-            Status
-            <select
-              aria-label="Filter by reservation status"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setPage(1);
-              }}
-            >
-              {RESERVATION_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="admin-filter-control">
-            Attention
-            <select
-              aria-label="Filter by attention flag"
-              value={attention}
-              onChange={(event) => {
-                setAttention(event.target.value);
-                setPage(1);
-              }}
-            >
-              {RESERVATION_ATTENTION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="admin-filter-control">
-            Deposit
-            <select
-              aria-label="Filter by deposit status"
-              value={depositStatus}
-              onChange={(event) => {
-                setDepositStatus(event.target.value);
-                setPage(1);
-              }}
-            >
-              {DEPOSIT_STATUS_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </label>
-
-          <label className="admin-filter-control admin-filter-control--checkbox">
-            <input
-              type="checkbox"
-              checked={needsReview}
-              onChange={(event) => {
-                setNeedsReview(event.target.checked);
-                setPage(1);
-              }}
-            />
-            <span>Needs review only</span>
-          </label>
-
-          <label className="admin-filter-control">
-            From date
-            <input
-              type="date"
-              aria-label="Filter from date"
-              value={dateFrom}
-              onChange={(event) => {
-                setDateFrom(event.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-
-          <label className="admin-filter-control">
-            To date
-            <input
-              type="date"
-              aria-label="Filter to date"
-              value={dateTo}
-              onChange={(event) => {
-                setDateTo(event.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-
-          <label className="admin-filter-control">
-            Sort
-            <select
-              aria-label="Sort direction"
-              value={direction}
-              onChange={(event) => {
-                setDirection(event.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="desc">Newest first</option>
-              <option value="asc">Oldest first</option>
-            </select>
-          </label>
-
-          <label className="admin-filter-control">
-            Per page
-            <select
-              aria-label="Reservations per page"
-              value={perPage}
-              onChange={(event) => {
-                setPerPage(Number(event.target.value));
-                setPage(1);
-              }}
-            >
-              <option value={15}>15</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-            </select>
-          </label>
-
-          {hasActiveFilters && (
             <button
               type="button"
-              className="admin-action-button"
-              onClick={clearFilters}
-              style={{ alignSelf: 'flex-end' }}
+              className={`admin-reservations-tab admin-reservations-tab--review${needsReview ? ' admin-reservations-tab--active' : ''}`}
+              aria-pressed={needsReview}
+              onClick={() => {
+                setNeedsReview((prev) => !prev);
+                setPage(1);
+              }}
             >
-              Clear filters
+              <span>Needs review</span>
             </button>
+          </div>
+
+          <div className="admin-reservations-toolbar">
+            <label className="admin-filter-control admin-reservations-toolbar__search">
+              Search
+              <input
+                type="search"
+                aria-label="Search reservations"
+                placeholder="Search by reference, guest, phone, email, or restaurant"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+              />
+            </label>
+
+            <label className="admin-filter-control admin-reservations-toolbar__select">
+              Status
+              <select
+                aria-label="Filter by reservation status"
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value);
+                  setPage(1);
+                }}
+              >
+                {RESERVATION_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="admin-filter-control admin-reservations-toolbar__select">
+              Sort
+              <select
+                aria-label="Sort direction"
+                value={direction}
+                onChange={(event) => {
+                  setDirection(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="desc">Newest first</option>
+                <option value="asc">Oldest first</option>
+              </select>
+            </label>
+
+            <div className="admin-reservations-toolbar__actions">
+              <button
+                type="button"
+                className={`admin-reservations-filter-toggle${filtersOpen || advancedFilterCount > 0 ? ' admin-reservations-filter-toggle--active' : ''}`}
+                aria-expanded={filtersOpen}
+                onClick={() => setFiltersOpen((prev) => !prev)}
+              >
+                <span>More filters</span>
+                {advancedFilterCount > 0 && (
+                  <span className="admin-reservations-filter-badge">{advancedFilterCount}</span>
+                )}
+              </button>
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  className="admin-action-button"
+                  onClick={clearFilters}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filtersOpen && (
+            <div className="admin-reservations-advanced">
+              <label className="admin-filter-control">
+                Attention
+                <select
+                  aria-label="Filter by attention flag"
+                  value={attention}
+                  onChange={(event) => {
+                    setAttention(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  {RESERVATION_ATTENTION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="admin-filter-control">
+                Deposit
+                <select
+                  aria-label="Filter by deposit status"
+                  value={depositStatus}
+                  onChange={(event) => {
+                    setDepositStatus(event.target.value);
+                    setPage(1);
+                  }}
+                >
+                  {DEPOSIT_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="admin-filter-control">
+                From date
+                <input
+                  type="date"
+                  aria-label="Filter from date"
+                  value={dateFrom}
+                  onChange={(event) => {
+                    setDateFrom(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+
+              <label className="admin-filter-control">
+                To date
+                <input
+                  type="date"
+                  aria-label="Filter to date"
+                  value={dateTo}
+                  onChange={(event) => {
+                    setDateTo(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+
+              <label className="admin-filter-control admin-filter-control--checkbox">
+                <input
+                  type="checkbox"
+                  checked={needsReview}
+                  onChange={(event) => {
+                    setNeedsReview(event.target.checked);
+                    setPage(1);
+                  }}
+                />
+                <span>Needs review only</span>
+              </label>
+            </div>
+          )}
+
+          {advancedFilterCount > 0 && !filtersOpen && (
+            <div className="admin-reservations-active-chips" aria-label="Active advanced filters">
+              {attention !== 'all' && (
+                <button
+                  type="button"
+                  className="admin-reservations-active-chip"
+                  onClick={() => { setAttention('all'); setPage(1); }}
+                >
+                  <span>Attention: {RESERVATION_ATTENTION_OPTIONS.find((o) => o.value === attention)?.label || attention}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {depositStatus !== 'all' && (
+                <button
+                  type="button"
+                  className="admin-reservations-active-chip"
+                  onClick={() => { setDepositStatus('all'); setPage(1); }}
+                >
+                  <span>Deposit: {DEPOSIT_STATUS_OPTIONS.find((o) => o.value === depositStatus)?.label || depositStatus}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {dateFrom && (
+                <button
+                  type="button"
+                  className="admin-reservations-active-chip"
+                  onClick={() => { setDateFrom(''); setPage(1); }}
+                >
+                  <span>From: {dateFrom}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {dateTo && (
+                <button
+                  type="button"
+                  className="admin-reservations-active-chip"
+                  onClick={() => { setDateTo(''); setPage(1); }}
+                >
+                  <span>To: {dateTo}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {needsReview && (
+                <button
+                  type="button"
+                  className="admin-reservations-active-chip"
+                  onClick={() => { setNeedsReview(false); setPage(1); }}
+                >
+                  <span>Needs review only</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+              {restaurantId && (
+                <button
+                  type="button"
+                  className="admin-reservations-active-chip"
+                  onClick={() => { setRestaurantId(''); setPage(1); }}
+                >
+                  <span>Restaurant #{restaurantId}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -720,18 +795,37 @@ export default function AdminReservationsPage() {
             <DataTable
               columns={columns}
               rows={reservations}
+              paging={false}
+              info={false}
               emptyTitle="No reservations found"
               emptyDescription="No reservations match your current filters."
             />
 
             {meta.total > 0 && (
-              <div className="admin-filter-bar" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-                <span className="admin-muted">
-                  Page {meta.current_page} of {meta.last_page} · {meta.total} total reservation{meta.total === 1 ? '' : 's'}
-                </span>
+              <div className="admin-reservations-pagination">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span className="admin-muted">
+                    Page {meta.current_page} of {meta.last_page} · {meta.total} total reservation{meta.total === 1 ? '' : 's'}
+                  </span>
+                  <label className="admin-reservations-per-page">
+                    Rows:
+                    <select
+                      aria-label="Reservations per page"
+                      value={perPage}
+                      onChange={(event) => {
+                        setPerPage(Number(event.target.value));
+                        setPage(1);
+                      }}
+                    >
+                      <option value={15}>15</option>
+                      <option value={25}>25</option>
+                      <option value={50}>50</option>
+                    </select>
+                  </label>
+                </div>
                 <div className="admin-action-row">
                   <button
-                    className="admin-action-button"
+                    className="admin-row-action-btn"
                     type="button"
                     disabled={loading || meta.current_page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -739,7 +833,7 @@ export default function AdminReservationsPage() {
                     Previous
                   </button>
                   <button
-                    className="admin-action-button"
+                    className="admin-row-action-btn"
                     type="button"
                     disabled={loading || meta.current_page >= meta.last_page}
                     onClick={() => setPage((p) => Math.min(meta.last_page || 1, p + 1))}
