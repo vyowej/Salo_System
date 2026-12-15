@@ -6,7 +6,7 @@ import ownerService from '../../../services/ownerService';
 import restaurantService from '../../../services/restaurantService';
 import Button from '../../../components/common/Button';
 import Badge from '../../../components/common/Badge';
-import ImageUploader, { ImageGalleryUploader } from '../../../components/common/ImageUploader';
+import ImageUploader from '../../../components/common/ImageUploader';
 import { Input, Textarea } from '../../../components/forms';
 import { ErrorState, LoadingSpinner } from '../../../components/feedback';
 import { LocationPicker } from '../../../components/location';
@@ -530,20 +530,9 @@ export default function OwnerProfilePage() {
                   <div>
                     <h2>Restaurant photos & brand assets</h2>
                     <p>
-                      Upload your restaurant logo, wide cover banner, and dining gallery. Images are validated, previewed before upload, and structured for Laravel&apos;s local public disk.
+                      Upload your restaurant logo and wide cover banner so customers recognize your storefront.
                     </p>
                   </div>
-                </div>
-
-                <div className="owner-profile-storage-banner">
-                  <div>
-                    <strong>Local Storage Path Ready</strong>
-                    <span>
-                      Relative paths are stored in MySQL while image files reside in{' '}
-                      <code>storage/app/public/restaurants/{selectedRestaurantId}/&#123;logo,cover,menu,gallery&#125;</code>
-                    </span>
-                  </div>
-                  <Badge variant="default">Public Disk</Badge>
                 </div>
 
                 <div className="owner-profile-media-fields">
@@ -558,7 +547,7 @@ export default function OwnerProfilePage() {
                     value={formData.logoImage}
                     onStagedPreviewChange={setStagedLogoPreview}
                     onChange={(logoImage) => handlePhotoChange('logoImage', logoImage, selectedRestaurantId, formData, initial)}
-                    helperText="Recommended: Square (1:1) PNG or WebP, minimum 300 × 300 px, up to 5 MB."
+                    helperText="Recommended: Square (1:1) PNG or WebP, up to 5 MB."
                     deferCleanup
                   />
                   <ImageUploader
@@ -572,19 +561,10 @@ export default function OwnerProfilePage() {
                     value={formData.coverPhoto}
                     onStagedPreviewChange={setStagedCoverPreview}
                     onChange={(coverPhoto) => handlePhotoChange('coverPhoto', coverPhoto, selectedRestaurantId, formData, initial)}
-                    helperText="Recommended: Wide (16:9) JPG, PNG, or WebP, minimum 300 × 300 px, up to 5 MB."
+                    helperText="Recommended: Wide (16:9) JPG, PNG, or WebP, up to 5 MB."
                     deferCleanup
                   />
                 </div>
-                <ImageGalleryUploader
-                  id="profile-gallery"
-                  key={`profile-gallery-${selectedRestaurantId}`}
-                  label="Restaurant photo gallery"
-                  restaurantId={selectedRestaurantId}
-                  value={formData.profilePhotos}
-                  onChange={(profilePhotos) => handlePhotoChange('profilePhotos', profilePhotos, selectedRestaurantId, formData, initial)}
-                  deferCleanup
-                />
               </section>
             )}
             {!permissions.canManagePhotos && (formData.logoImage || formData.coverPhoto || formData.profilePhotos.length > 0) && (

@@ -345,6 +345,16 @@ export const ownerService = {
     return res?.data?.profile ?? null;
   },
 
+  async closeRestaurantPermanently(restaurantId, { currentPassword, confirmRestaurantName, reason }) {
+    const res = await apiClient.post('/restaurant/profile/close-permanently', {
+      ...(restaurantId ? { restaurant_id: restaurantId } : {}),
+      current_password: currentPassword,
+      confirm_restaurant_name: confirmRestaurantName,
+      reason,
+    });
+    return res?.data ?? null;
+  },
+
   async updateBranding(restaurantId, { logoFile = null, coverFile = null, removeLogo = false, removeCover = false }) {
     const fd = new FormData();
     if (restaurantId) fd.append('restaurant_id', String(restaurantId));

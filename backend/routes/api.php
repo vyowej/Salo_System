@@ -283,6 +283,7 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::get('/profile', [OwnerProfileController::class, 'show']);
         Route::patch('/profile', [OwnerProfileController::class, 'update']);
         Route::post('/profile/media', [OwnerProfileController::class, 'updateMedia']);
+        Route::post('/profile/close-permanently', [OwnerProfileController::class, 'closePermanently'])->middleware('throttle:10,1');
         Route::patch('/accepting-status', [OwnerProfileController::class, 'updateAcceptingStatus']);
         Route::get('/settings', [OwnerProfileController::class, 'settings']);
         Route::patch('/settings', [OwnerProfileController::class, 'updateSettings'])->middleware('throttle:30,1');

@@ -9,6 +9,7 @@ import WarningDialog from '../../../components/common/WarningDialog';
 import ImageUploader from '../../../components/common/ImageUploader';
 import RestaurantImage from '../../customer/components/RestaurantImage';
 import { EmptyState, ErrorState, LoadingSpinner } from '../../../components/feedback';
+import MenuPublishBar from '../components/MenuPublishBar';
 import BulkAddCategoriesModal from '../components/BulkAddCategoriesModal';
 import BulkAddItemsModal from '../components/BulkAddItemsModal';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
@@ -101,7 +102,8 @@ export default function OwnerMenuPage() {
   const [editingCategoryId, setEditingCategoryId] = useState(null);
   const [deleteCategory, setDeleteCategory] = useState(null);
   const [replacementCategoryId, setReplacementCategoryId] = useState('');
-  const [, setPublishStatus] = useState(null);
+  const [publishStatus, setPublishStatus] = useState(null);
+  const [publishBusy, setPublishBusy] = useState(false);
   const [bulkCategoriesOpen, setBulkCategoriesOpen] = useState(false);
   const [bulkItemsOpen, setBulkItemsOpen] = useState(false);
   const [openCategoryMenuId, setOpenCategoryMenuId] = useState(null);
@@ -195,6 +197,20 @@ export default function OwnerMenuPage() {
     }
     openEditItem(requestedItem);
   }, [canEditMenuForm, loading, location.pathname, location.state, menuItems, navigate]);
+
+  const categoryStats = useMemo(() => {
+    const map = new Map();
+    menuItems.forEach((item) => {
+      const key = item.category || '';
+      const entry = map.get(key) || { total: 0, active: 0 };
+      entry.total += 1;
+      if (item.availability === 'available') {
+        entry.active += 1;
+      }
+      map.set(key, entry);
+    });
+    return map;
+  }, [menuItems]);
 
   const filteredItems = useMemo(() => menuItems.filter((item) => {
     const categoryMatches = selectedCategory === 'All' || item.category === selectedCategory;
@@ -536,6 +552,40 @@ export default function OwnerMenuPage() {
     }
   }
 
+  async function handlePublishMenu() {
+    setPublishBusy(true);
+    try {
+      await ownerService.publishMenu(selectedRestaurantId);
+      await loadMenu();
+    } finally {
+      setPublishBusy(false);
+    }
+  }
+
+  async function handleUnpublishRestaurant(reason) {
+    setPublishBusy(true);
+    try {
+      await ownerService.unpublishRestaurant(selectedRestaurantId, reason);
+      await loadMenu();
+    } finally {
+      setPublishBusy(false);
+    }
+  }
+
+  async function handleDiscardChanges() {
+    setPublishBusy(true);
+    try {
+      await ownerService.discardMenuChanges(selectedRestaurantId);
+      await loadMenu();
+    } finally {
+      setPublishBusy(false);
+    }
+  }
+
+  async function handlePreviewMenu() {
+    return ownerService.getMenuPreview(selectedRestaurantId);
+  }
+
   if (loading) return <OwnerLayout><LoadingSpinner size="lg" label="Loading menu..." /></OwnerLayout>;
   if (error && menuItems.length === 0 && categories.length === 0) {
     return <OwnerLayout><ErrorState description={error} onRetry={loadMenu} /></OwnerLayout>;
@@ -555,6 +605,17 @@ export default function OwnerMenuPage() {
           <Button variant="primary" size="md" onClick={openAddItem}>+ Add New Item</Button>
         </div>
       )}
+
+      <MenuPublishBar
+        publishStatus={publishStatus}
+        canPublish={access.canAccess(['menu.publish'])}
+        busy={publishBusy}
+        onPublish={handlePublishMenu}
+        onUnpublish={handleUnpublishRestaurant}
+        onDiscard={handleDiscardChanges}
+        onPreview={handlePreviewMenu}
+        onOpenCustomerPreview={() => navigate(`/owner/preview/${selectedRestaurantId || ''}`)}
+      />
 
       {!loading && menuItems.length === 0 && (
         <div
@@ -576,9 +637,11 @@ export default function OwnerMenuPage() {
       <section className="owner-cat-card" aria-label="Menu categories">
         <div className="owner-cat-card__header">
           <div>
-            <h2 className="owner-cat-card__title">Menu categories</h2>
+            <h2 className="owner-cat-card__title">
+              Menu categories <span className="owner-cat-card__count">({categories.length})</span>
+            </h2>
             <p className="owner-cat-card__sub">
-              Drag to reorder or use the menu to rename, hide, or remove categories. Hidden categories do not appear on the customer menu.
+              Click a category to filter dishes, drag to reorder, or use the menu to rename, hide, or remove.
             </p>
           </div>
           {access.canAccess(['menu.categories.manage']) && !editingCategoryId && (
@@ -593,10 +656,13 @@ export default function OwnerMenuPage() {
             No categories yet. Add one before creating menu items.
           </p>
         ) : (
-          <div className="owner-cat-list">
+          <div className="owner-cat-grid">
             {categories.map((category, index) => {
               const canManageCats = access.canAccess(['menu.categories.manage']);
               const isMenuOpen = openCategoryMenuId === category.id;
+              const isSelected = selectedCategory === category.name;
+              const stats = categoryStats.get(category.name) || { total: category.itemsCount ?? 0, active: 0 };
+
               return (
                 <div
                   key={category.id}
@@ -630,121 +696,147 @@ export default function OwnerMenuPage() {
                     setDragCategoryIndex(null);
                     setDragOverCategoryIndex(null);
                   }}
-                  className={`owner-cat-row${dragCategoryIndex === index ? ' is-dragging' : ''}${dragOverCategoryIndex === index && dragCategoryIndex !== index ? ' is-drag-over' : ''}`}
+                  onClick={(event) => {
+                    if (event.target.closest('.owner-kebab-wrap, .owner-cat-drag-handle')) return;
+                    setSelectedCategory((prev) => (prev === category.name ? 'All' : category.name));
+                  }}
+                  className={[
+                    'owner-cat-tile',
+                    isSelected ? 'is-selected' : '',
+                    !category.visible ? 'is-hidden' : '',
+                    isMenuOpen ? 'is-menu-open' : '',
+                    dragCategoryIndex === index ? 'is-dragging' : '',
+                    dragOverCategoryIndex === index && dragCategoryIndex !== index ? 'is-drag-over' : '',
+                  ].filter(Boolean).join(' ')}
                 >
-                  <div className="owner-cat-row__main">
-                    {canManageCats && (
-                      <span className="owner-cat-drag-handle" title="Drag to reorder" aria-hidden="true">
-                        ⋮⋮
+                  <div className="owner-cat-tile__top">
+                    <div className="owner-cat-tile__title-wrap">
+                      {canManageCats && (
+                        <span className="owner-cat-drag-handle" title="Drag to reorder" aria-hidden="true">
+                          ⋮⋮
+                        </span>
+                      )}
+                      <span className={`owner-cat-name${category.visible ? '' : ' is-hidden'}`} title={category.name}>
+                        {category.name}
                       </span>
-                    )}
-                    <span className={`owner-cat-name${category.visible ? '' : ' is-hidden'}`}>
-                      {category.name}
-                    </span>
-                    {!category.visible && <Badge variant="default" size="sm">Hidden</Badge>}
-                    {category.publish_state === 'new' && <Badge variant="default" size="sm">Draft</Badge>}
-                    {category.publish_state === 'modified' && <Badge variant="warning" size="sm">Edited</Badge>}
-                    {category.publish_state === 'pending_delete' && <Badge variant="danger" size="sm">Will be removed</Badge>}
-                  </div>
+                    </div>
 
-                  {canManageCats && (
-                    <div className="owner-kebab-wrap">
-                      <button
-                        type="button"
-                        className="owner-kebab-btn"
-                        aria-label={`Actions for ${category.name}`}
-                        aria-expanded={isMenuOpen}
-                        aria-haspopup="menu"
-                        onClick={() => {
-                          setOpenItemMenuId(null);
-                          setOpenCategoryMenuId(isMenuOpen ? null : category.id);
-                        }}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          <circle cx="5" cy="12" r="2" />
-                          <circle cx="12" cy="12" r="2" />
-                          <circle cx="19" cy="12" r="2" />
-                        </svg>
-                      </button>
+                    {canManageCats && (
+                      <div className="owner-kebab-wrap">
+                        <button
+                          type="button"
+                          className="owner-kebab-btn owner-kebab-btn--sm"
+                          aria-label={`Actions for ${category.name}`}
+                          aria-expanded={isMenuOpen}
+                          aria-haspopup="menu"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setOpenItemMenuId(null);
+                            setOpenCategoryMenuId(isMenuOpen ? null : category.id);
+                          }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <circle cx="5" cy="12" r="2" />
+                            <circle cx="12" cy="12" r="2" />
+                            <circle cx="19" cy="12" r="2" />
+                          </svg>
+                        </button>
 
-                      {isMenuOpen && (
-                        <div className="owner-kebab-menu" role="menu">
-                          {category.publish_state === 'pending_delete' && (
+                        {isMenuOpen && (
+                          <div className="owner-kebab-menu" role="menu">
+                            {category.publish_state === 'pending_delete' && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="owner-kebab-item"
+                                onClick={() => {
+                                  setOpenCategoryMenuId(null);
+                                  restoreCategory(category.id);
+                                }}
+                              >
+                                Undo remove
+                              </button>
+                            )}
                             <button
                               type="button"
                               role="menuitem"
                               className="owner-kebab-item"
                               onClick={() => {
                                 setOpenCategoryMenuId(null);
-                                restoreCategory(category.id);
+                                setEditingCategoryId(category.id);
+                                setCategoryName(category.name);
                               }}
                             >
-                              Undo remove
+                              Rename
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="owner-kebab-item"
-                            onClick={() => {
-                              setOpenCategoryMenuId(null);
-                              setEditingCategoryId(category.id);
-                              setCategoryName(category.name);
-                            }}
-                          >
-                            Rename
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="owner-kebab-item"
-                            onClick={() => {
-                              setOpenCategoryMenuId(null);
-                              saveCategories(categories.map((entry) => entry.id === category.id ? { ...entry, visible: !entry.visible } : entry));
-                            }}
-                          >
-                            {category.visible ? 'Hide from customers' : 'Show to customers'}
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="owner-kebab-item"
-                            disabled={index === 0}
-                            onClick={() => {
-                              setOpenCategoryMenuId(null);
-                              saveCategories(categories.map((entry, order) => order === index ? categories[index - 1] : order === index - 1 ? categories[index] : entry));
-                            }}
-                          >
-                            Move up
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="owner-kebab-item"
-                            disabled={index === categories.length - 1}
-                            onClick={() => {
-                              setOpenCategoryMenuId(null);
-                              saveCategories(categories.map((entry, order) => order === index ? categories[index + 1] : order === index + 1 ? categories[index] : entry));
-                            }}
-                          >
-                            Move down
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="owner-kebab-item is-danger"
-                            onClick={() => {
-                              setOpenCategoryMenuId(null);
-                              setDeleteCategory(category);
-                              setReplacementCategoryId(categories.find((entry) => entry.id !== category.id)?.id || '');
-                            }}
-                          >
-                            Remove
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="owner-kebab-item"
+                              onClick={() => {
+                                setOpenCategoryMenuId(null);
+                                saveCategories(categories.map((entry) => entry.id === category.id ? { ...entry, visible: !entry.visible } : entry));
+                              }}
+                            >
+                              {category.visible ? 'Hide from customers' : 'Show to customers'}
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="owner-kebab-item"
+                              disabled={index === 0}
+                              onClick={() => {
+                                setOpenCategoryMenuId(null);
+                                saveCategories(categories.map((entry, order) => order === index ? categories[index - 1] : order === index - 1 ? categories[index] : entry));
+                              }}
+                            >
+                              Move up
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="owner-kebab-item"
+                              disabled={index === categories.length - 1}
+                              onClick={() => {
+                                setOpenCategoryMenuId(null);
+                                saveCategories(categories.map((entry, order) => order === index ? categories[index + 1] : order === index + 1 ? categories[index] : entry));
+                              }}
+                            >
+                              Move down
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="owner-kebab-item is-danger"
+                              onClick={() => {
+                                setOpenCategoryMenuId(null);
+                                setDeleteCategory(category);
+                                setReplacementCategoryId(categories.find((entry) => entry.id !== category.id)?.id || '');
+                              }}
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="owner-cat-tile__meta">
+                    <span className="owner-cat-tile__stats">
+                      {stats.total} {stats.total === 1 ? 'item' : 'items'} · {stats.active} active
+                    </span>
+                    <div className="owner-cat-tile__badges">
+                      {category.visible ? (
+                        <span className="owner-cat-vis-dot is-visible">Visible</span>
+                      ) : (
+                        <Badge variant="default" size="sm">Hidden</Badge>
                       )}
+                      {category.publish_state === 'new' && <Badge variant="default" size="sm">Draft</Badge>}
+                      {category.publish_state === 'modified' && <Badge variant="warning" size="sm">Edited</Badge>}
+                      {category.publish_state === 'pending_delete' && <Badge variant="danger" size="sm">Will be removed</Badge>}
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}

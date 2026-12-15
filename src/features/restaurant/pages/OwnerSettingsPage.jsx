@@ -15,7 +15,7 @@ import Modal from '../../../components/common/Modal';
 import ImageCropModal from '../../../components/common/ImageCropModal';
 import RestaurantImage from '../../customer/components/RestaurantImage';
 import UnifiedSettingsShell from '../../../components/settings/UnifiedSettingsShell';
-import { AccountLifecycleModals } from '../../../components/settings/AccountLifecycleModals';
+import { AccountLifecycleCard, AccountLifecycleModals } from '../../../components/settings/AccountLifecycleModals';
 import {
   SettingsAccountSection,
   SettingsCard,
@@ -74,7 +74,7 @@ function badgeVariantForStatus(status) {
 
 export default function OwnerSettingsPage() {
   const { user } = useAuth();
-  const { selectedRestaurantId, can } = useRestaurantAccess();
+  const { selectedRestaurantId, can, isOwner } = useRestaurantAccess();
   const sections = getSettingsSectionsForRole('restaurant');
 
   const canEditBusiness = can?.('business.profile.edit') ?? true;
@@ -113,6 +113,15 @@ export default function OwnerSettingsPage() {
 
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [lifecycleRefreshKey, setLifecycleRefreshKey] = useState(0);
+  const [closeStoreOpen, setCloseStoreOpen] = useState(false);
+  const [closeStoreForm, setCloseStoreForm] = useState({
+    reason: '',
+    confirmName: '',
+    currentPassword: '',
+  });
+  const [closingStore, setClosingStore] = useState(false);
+  const [closeStoreError, setCloseStoreError] = useState('');
 
   const loadSettings = useCallback(async () => {
     setLoadingState('loading');
@@ -959,6 +968,51 @@ export default function OwnerSettingsPage() {
       case 'preferences':
         return <SettingsPreferencesSection />;
 
+      case 'danger':
+        return (
+          <>
+            {isOwner && (
+              <section
+                className="salo-settings-danger-card"
+                style={{ flexDirection: 'column', alignItems: 'stretch', gap: '14px' }}
+                aria-label="Permanent restaurant closure"
+              >
+                <div>
+                  <p className="salo-settings-danger-eyebrow">Restaurant business</p>
+                  <h3 className="salo-settings-danger-title">Permanently close restaurant</h3>
+                  <p className="salo-settings-danger-desc">
+                    Use this only if <strong>{restaurant?.restaurant_name || 'this restaurant'}</strong> is closing permanently.
+                    To take a temporary break instead, toggle <strong>Accepting new orders</strong> off or unpublish your menu.
+                  </p>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', flex: '1 1 260px' }}>
+                    Hides the restaurant from customers, stops all new orders and reservations, notifies assigned staff, and archives past order history. Reopening requires SALO Admin support.
+                  </span>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      setCloseStoreError('');
+                      setCloseStoreForm({ reason: '', confirmName: '', currentPassword: '' });
+                      setCloseStoreOpen(true);
+                    }}
+                  >
+                    Permanently close restaurant
+                  </Button>
+                </div>
+              </section>
+            )}
+
+            <AccountLifecycleCard
+              refreshKey={lifecycleRefreshKey}
+              onOpenDeactivate={() => setDeactivateOpen(true)}
+              onOpenDelete={() => setDeleteOpen(true)}
+            />
+          </>
+        );
+
       default:
         return null;
     }
@@ -1072,11 +1126,126 @@ export default function OwnerSettingsPage() {
         </form>
       </Modal>
 
+      <Modal
+        open={closeStoreOpen}
+        onClose={closingStore ? undefined : () => setCloseStoreOpen(false)}
+        title="Permanently close restaurant"
+        size="md"
+        footer={(
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={closingStore}
+              onClick={() => setCloseStoreOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="owner-close-store-form"
+              variant="danger"
+              size="sm"
+              loading={closingStore}
+            >
+              Confirm permanent closure
+            </Button>
+          </div>
+        )}
+      >
+        <form
+          id="owner-close-store-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (closingStore) return;
+            const targetName = restaurant?.restaurant_name || '';
+            if (!closeStoreForm.reason.trim() || closeStoreForm.reason.trim().length < 3) {
+              setCloseStoreError('Please provide a brief reason for closing this restaurant.');
+              return;
+            }
+            if (closeStoreForm.confirmName.trim().toLowerCase() !== targetName.trim().toLowerCase()) {
+              setCloseStoreError(`Please type "${targetName}" to confirm.`);
+              return;
+            }
+            if (!closeStoreForm.currentPassword.trim()) {
+              setCloseStoreError('Please enter your account password to confirm.');
+              return;
+            }
+            setClosingStore(true);
+            setCloseStoreError('');
+            try {
+              await ownerService.closeRestaurantPermanently(selectedRestaurantId, {
+                currentPassword: closeStoreForm.currentPassword,
+                confirmRestaurantName: closeStoreForm.confirmName.trim(),
+                reason: closeStoreForm.reason.trim(),
+              });
+              setCloseStoreOpen(false);
+              setNotice('This restaurant has been permanently closed and hidden from customers.');
+              window.location.href = '/owner';
+            } catch (err) {
+              const msg =
+                err?.errors?.current_password?.[0]
+                || err?.errors?.confirm_restaurant_name?.[0]
+                || err?.errors?.reason?.[0]
+                || err?.message
+                || 'Unable to permanently close this restaurant.';
+              setCloseStoreError(msg);
+            } finally {
+              setClosingStore(false);
+            }
+          }}
+          style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}
+        >
+          <p style={{ margin: 0, fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            Closing <strong>{restaurant?.restaurant_name || 'this restaurant'}</strong> permanently will immediately hide it from customers, stop new orders and reservations, and notify assigned staff. Past orders, reviews, and financial records remain archived.
+          </p>
+          <SettingsField id="close-store-reason" label="Reason for permanent closure *">
+            <textarea
+              id="close-store-reason"
+              rows={3}
+              required
+              placeholder="e.g. Branch relocated, lease ended, or business ceased operations"
+              value={closeStoreForm.reason}
+              onChange={(e) => setCloseStoreForm((p) => ({ ...p, reason: e.target.value }))}
+            />
+          </SettingsField>
+          <SettingsField
+            id="close-store-confirm-name"
+            label={`Type "${restaurant?.restaurant_name || ''}" to confirm *`}
+          >
+            <input
+              id="close-store-confirm-name"
+              type="text"
+              required
+              placeholder={restaurant?.restaurant_name || 'Restaurant name'}
+              value={closeStoreForm.confirmName}
+              onChange={(e) => setCloseStoreForm((p) => ({ ...p, confirmName: e.target.value }))}
+            />
+          </SettingsField>
+          <SettingsField id="close-store-password" label="Current account password *">
+            <input
+              id="close-store-password"
+              type="password"
+              autoComplete="current-password"
+              required
+              placeholder="Enter your password"
+              value={closeStoreForm.currentPassword}
+              onChange={(e) => setCloseStoreForm((p) => ({ ...p, currentPassword: e.target.value }))}
+            />
+          </SettingsField>
+          {closeStoreError && (
+            <p className="salo-settings-field-error" role="alert">{closeStoreError}</p>
+          )}
+        </form>
+      </Modal>
+
       <AccountLifecycleModals
         deactivateOpen={deactivateOpen}
         onCloseDeactivate={() => setDeactivateOpen(false)}
         deleteOpen={deleteOpen}
         onCloseDelete={() => setDeleteOpen(false)}
+        onDeletionRequested={() => setLifecycleRefreshKey((k) => k + 1)}
         onNotice={(msg) => setNotice(msg)}
       />
     </OwnerLayout>

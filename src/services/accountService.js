@@ -67,13 +67,17 @@ export const accountService = {
     return response?.data?.requests ?? [];
   },
 
-  async deactivateAccount(reason = '') {
-    const response = await apiClient.post('/account/deactivate', { reason: reason || null });
+  async deactivateAccount(reason = '', currentPassword = '') {
+    const payload = { reason: reason || null };
+    if (currentPassword) payload.current_password = currentPassword;
+    const response = await apiClient.post('/account/deactivate', payload);
     return response?.data ?? null;
   },
 
-  async requestDeletion(reason = '') {
-    const response = await apiClient.post('/account/deletion-request', { reason: reason || null });
+  async requestDeletion(reason = '', currentPassword = '') {
+    const payload = { reason: reason || null };
+    if (currentPassword) payload.current_password = currentPassword;
+    const response = await apiClient.post('/account/deletion-request', payload);
     return response?.data?.request ?? null;
   },
 

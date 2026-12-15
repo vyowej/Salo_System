@@ -195,6 +195,28 @@ class OwnerProfileController extends Controller
         );
     }
 
+    public function closePermanently(Request $request): JsonResponse
+    {
+        $restaurantId = $this->resolveRestaurantId($request);
+        $validated = $request->validate([
+            'current_password' => ['required', 'string', 'max:255'],
+            'confirm_restaurant_name' => ['required', 'string', 'max:200'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        return ApiResponse::success(
+            data: $this->ownerProfileService->closePermanently(
+                user: $request->user(),
+                restaurantId: $restaurantId,
+                currentPassword: $validated['current_password'],
+                confirmRestaurantName: $validated['confirm_restaurant_name'],
+                reason: $validated['reason'],
+                request: $request,
+            ),
+            message: 'Restaurant has been permanently closed.',
+        );
+    }
+
     private function resolveRestaurantId(Request $request): ?int
     {
         $val = $request->input('restaurant_id') ?? $request->query('restaurant_id');

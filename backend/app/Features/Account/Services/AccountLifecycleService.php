@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -45,12 +46,13 @@ class AccountLifecycleService
      *
      * @return array<string, mixed>
      */
-    public function deactivate(User $user, ?string $reason, Request $request): array
+    public function deactivate(User $user, ?string $reason, Request $request, ?string $currentPassword = null): array
     {
         if ($user->user_role === 'admin') {
             throw new ConflictHttpException('Administrator accounts cannot be self-deactivated.');
         }
 
+        $this->verifyPasswordIfProvided($user, $currentPassword);
         $this->assertNoBlockingObligations($user);
 
         $requestId = DB::transaction(function () use ($user, $reason, $request): int {
@@ -103,12 +105,13 @@ class AccountLifecycleService
      *
      * @return array<string, mixed>
      */
-    public function requestDeletion(User $user, ?string $reason, Request $request): array
+    public function requestDeletion(User $user, ?string $reason, Request $request, ?string $currentPassword = null): array
     {
         if ($user->user_role === 'admin') {
             throw new ConflictHttpException('Administrator accounts cannot be deleted through self-service.');
         }
 
+        $this->verifyPasswordIfProvided($user, $currentPassword);
         $this->assertNoBlockingObligations($user);
 
         $existingPending = DB::table('account_lifecycle_requests')
@@ -252,8 +255,39 @@ class AccountLifecycleService
         ];
     }
 
+    private function verifyPasswordIfProvided(User $user, ?string $currentPassword): void
+    {
+        if ($currentPassword === null) {
+            return;
+        }
+
+        if ($currentPassword === '' || ! Hash::check($currentPassword, (string) $user->password_hash)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password you entered is incorrect.'],
+            ]);
+        }
+    }
+
     private function assertNoBlockingObligations(User $user): void
     {
+        $hasActiveCustomerOrder = DB::table('orders')
+            ->where('customer_id', $user->user_id)
+            ->whereIn('order_status', ['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'arrived', 'customer_reached'])
+            ->exists();
+
+        if ($hasActiveCustomerOrder) {
+            throw new ConflictHttpException('You cannot deactivate or delete your account while you have an active order in progress.');
+        }
+
+        $hasActiveCustomerReservation = DB::table('reservations')
+            ->where('customer_id', $user->user_id)
+            ->whereIn('reservation_status', ['pending', 'approved', 'awaiting_payment', 'confirmed', 'arrived', 'seated'])
+            ->exists();
+
+        if ($hasActiveCustomerReservation) {
+            throw new ConflictHttpException('You cannot deactivate or delete your account while you have an active or upcoming reservation.');
+        }
+
         $hasActiveDelivery = DB::table('deliveries as d')
             ->join('riders as r', 'r.rider_id', '=', 'd.rider_id')
             ->where('r.user_id', $user->user_id)

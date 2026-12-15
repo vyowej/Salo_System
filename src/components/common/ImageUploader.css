@@ -18,10 +18,15 @@
 
 .image-uploader-header {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.image-uploader-header-top {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  flex-wrap: wrap;
 }
 
 .image-uploader-title {
@@ -33,10 +38,14 @@
 
 .image-uploader-subtitle {
   display: block;
-  margin-top: 2px;
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   line-height: 1.4;
+}
+
+.image-uploader--logo .image-uploader-subtitle,
+.image-uploader--cover .image-uploader-subtitle {
+  min-height: 2.8em;
 }
 
 .image-uploader-badge {
@@ -81,14 +90,10 @@
   transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 
-.image-uploader--logo .image-uploader-dropzone {
-  min-height: 185px;
-  aspect-ratio: 16 / 10;
-}
-
+.image-uploader--logo .image-uploader-dropzone,
 .image-uploader--cover .image-uploader-dropzone {
-  min-height: 185px;
-  aspect-ratio: 16 / 9;
+  height: 196px;
+  min-height: 196px;
 }
 
 .image-uploader-dropzone:hover {
@@ -336,7 +341,26 @@
   white-space: nowrap;
 }
 
-.image-uploader-actions,
+.image-uploader-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.image-uploader-actions-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.image-uploader-remove-icon-btn {
+  padding-inline: 10px !important;
+  flex-shrink: 0;
+}
+
 .image-uploader-item-actions {
   display: flex;
   flex-wrap: wrap;
@@ -450,6 +474,108 @@
   object-fit: cover;
 }
 
+.image-uploader-preview-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.image-uploader-preview-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 240px;
+  max-height: 360px;
+  padding: var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-primary);
+  background:
+    repeating-conic-gradient(rgba(0, 0, 0, 0.04) 0% 25%, transparent 0% 50%)
+    50% / 16px 16px,
+    var(--surface-secondary);
+}
+
+.image-uploader-preview-stage.is-logo {
+  min-height: 260px;
+}
+
+.image-uploader-preview-stage.is-logo .image-uploader-preview-stage-img {
+  width: 240px;
+  height: 240px;
+  object-fit: cover;
+  border-radius: var(--radius-xl);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.image-uploader-preview-stage.is-cover {
+  padding: 0;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+}
+
+.image-uploader-preview-stage.is-cover .image-uploader-preview-stage-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.image-uploader-preview-stage-img {
+  max-width: 100%;
+  max-height: 330px;
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  display: block;
+}
+
+.image-uploader-preview-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-3);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+}
+
+.image-uploader-preview-details-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.image-uploader-preview-filename {
+  color: var(--text-heading, var(--text-primary));
+  font-size: var(--font-size-sm);
+  word-break: break-word;
+}
+
+.image-uploader-preview-dimensions {
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+}
+
+.image-uploader-preview-modal-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.image-uploader-preview-modal-footer-left,
+.image-uploader-preview-modal-footer-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
 @media (max-width: 640px) {
   .image-uploader {
     padding: var(--space-3);
@@ -459,8 +585,17 @@
     min-height: 150px;
   }
 
+  .image-uploader-preview-modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .image-uploader-preview-modal-footer-left,
+  .image-uploader-preview-modal-footer-right {
+    justify-content: flex-end;
+  }
+
   .image-uploader-staged-actions > *,
-  .image-uploader-actions > *,
   .image-uploader-item-actions > * {
     flex: 1 1 auto;
   }

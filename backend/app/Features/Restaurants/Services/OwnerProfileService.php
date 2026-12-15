@@ -2,6 +2,7 @@
 
 namespace App\Features\Restaurants\Services;
 
+use App\Features\Notifications\Services\NotificationService;
 use App\Features\Reservations\Support\ReservationDurationTiers;
 use App\Models\User;
 use App\Support\AuditLogService;
@@ -11,7 +12,12 @@ use App\Support\WorkspaceAccessResolver;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class OwnerProfileService
 {
@@ -19,6 +25,7 @@ class OwnerProfileService
         private readonly FileStorageService $fileStorageService,
         private readonly AuditLogService $auditLogService,
         private readonly WorkspaceAccessResolver $workspaceAccessResolver,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -934,5 +941,191 @@ class OwnerProfileService
         });
 
         return $this->getSettings($user, $targetId);
+    }
+
+    /**
+     * Permanently close an owned restaurant or branch after verifying ownership,
+     * password, confirmation name, and absence of active operational obligations.
+     *
+     * @return array<string, mixed>
+     */
+    public function closePermanently(
+        User $user,
+        ?int $restaurantId,
+        string $currentPassword,
+        string $confirmRestaurantName,
+        string $reason,
+        Request $request,
+    ): array {
+        if ($currentPassword === '' || ! Hash::check($currentPassword, (string) $user->password_hash)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['The current password you entered is incorrect.'],
+            ]);
+        }
+
+        $ownerQuery = DB::table('restaurant_owners')
+            ->where('user_id', $user->user_id);
+
+        if ($restaurantId !== null) {
+            $ownerQuery->where('restaurant_id', $restaurantId);
+        }
+
+        $ownerLink = $ownerQuery->first();
+        if (! $ownerLink) {
+            throw new AccessDeniedHttpException('Only a verified restaurant owner can permanently close this restaurant.');
+        }
+
+        $targetId = (int) $ownerLink->restaurant_id;
+        $restaurant = DB::table('restaurants')->where('restaurant_id', $targetId)->first();
+        if (! $restaurant) {
+            throw new NotFoundHttpException('Restaurant not found.');
+        }
+
+        if (! empty($restaurant->permanently_closed_at)) {
+            throw new ConflictHttpException('This restaurant has already been permanently closed.');
+        }
+
+        $expectedNames = array_filter([
+            mb_strtolower(trim((string) ($restaurant->restaurant_name ?? ''))),
+            mb_strtolower(trim((string) ($restaurant->branch_name ?? ''))),
+        ]);
+        $providedName = mb_strtolower(trim($confirmRestaurantName));
+        if ($providedName === '' || ! in_array($providedName, $expectedNames, true)) {
+            throw ValidationException::withMessages([
+                'confirm_restaurant_name' => ['Please type the exact restaurant name to confirm permanent closure.'],
+            ]);
+        }
+
+        $hasActiveOrders = DB::table('orders')
+            ->where('restaurant_id', $targetId)
+            ->whereIn('order_status', ['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'arrived', 'customer_reached'])
+            ->exists();
+
+        if ($hasActiveOrders) {
+            throw new ConflictHttpException('Cannot permanently close this restaurant while there are active orders in progress.');
+        }
+
+        $hasActiveReservations = DB::table('reservations')
+            ->where('restaurant_id', $targetId)
+            ->whereIn('reservation_status', ['pending', 'approved', 'awaiting_payment', 'confirmed', 'arrived', 'seated'])
+            ->exists();
+
+        if ($hasActiveReservations) {
+            throw new ConflictHttpException('Cannot permanently close this restaurant while there are pending or confirmed reservations.');
+        }
+
+        $hasActiveBranches = Schema::hasColumn('restaurants', 'brand_restaurant_id')
+            && DB::table('restaurants')
+                ->where('brand_restaurant_id', $targetId)
+                ->where('restaurant_status', 'active')
+                ->exists();
+
+        if ($hasActiveBranches) {
+            throw new ConflictHttpException('Please permanently close all active child branches before closing the main restaurant.');
+        }
+
+        $trimmedReason = trim($reason);
+        $closedAt = now();
+
+        DB::transaction(function () use ($targetId, $restaurant, $user, $trimmedReason, $closedAt, $request): void {
+            $updates = [
+                'restaurant_status' => 'inactive',
+                'is_published' => 0,
+                'accepting_orders' => 0,
+                'updated_at' => $closedAt,
+            ];
+
+            if (Schema::hasColumn('restaurants', 'accepting_reservations')) {
+                $updates['accepting_reservations'] = 0;
+            }
+            if (Schema::hasColumn('restaurants', 'permanently_closed_at')) {
+                $updates['permanently_closed_at'] = $closedAt;
+            }
+            if (Schema::hasColumn('restaurants', 'permanent_closure_reason')) {
+                $updates['permanent_closure_reason'] = $trimmedReason;
+            }
+            if (Schema::hasColumn('restaurants', 'closed_by_user_id')) {
+                $updates['closed_by_user_id'] = (int) $user->user_id;
+            }
+
+            DB::table('restaurants')->where('restaurant_id', $targetId)->update($updates);
+
+            if (Schema::hasTable('restaurant_staff_invitations')) {
+                DB::table('restaurant_staff_invitations')
+                    ->where('restaurant_id', $targetId)
+                    ->where('status', 'pending')
+                    ->update([
+                        'status' => 'cancelled',
+                        'updated_at' => $closedAt,
+                    ]);
+            }
+
+            $this->auditLogService->record(
+                actorUserId: (int) $user->user_id,
+                action: 'restaurant_permanently_closed',
+                entityType: 'restaurants',
+                entityId: $targetId,
+                oldValues: [
+                    'restaurant_status' => $restaurant->restaurant_status,
+                    'is_published' => (bool) ($restaurant->is_published ?? false),
+                    'accepting_orders' => (bool) ($restaurant->accepting_orders ?? false),
+                ],
+                newValues: [
+                    'restaurant_status' => 'inactive',
+                    'is_published' => false,
+                    'accepting_orders' => false,
+                    'permanently_closed_at' => $closedAt->toIso8601String(),
+                    'permanent_closure_reason' => $trimmedReason,
+                ],
+                request: $request,
+            );
+
+            $adminIds = DB::table('users')
+                ->where('user_role', 'admin')
+                ->where('account_status', 'active')
+                ->pluck('user_id')
+                ->all();
+
+            if ($adminIds !== []) {
+                $this->notificationService->notifyUsers(
+                    userIds: $adminIds,
+                    workspace: 'admin',
+                    type: 'restaurant_permanently_closed',
+                    title: 'Restaurant permanently closed',
+                    body: "{$restaurant->restaurant_name} was permanently closed by its owner. Reason: {$trimmedReason}",
+                    relatedEntityType: 'restaurant',
+                    relatedEntityId: $targetId,
+                );
+            }
+
+            if (Schema::hasTable('restaurant_staff')) {
+                $staffIds = DB::table('restaurant_staff')
+                    ->where('restaurant_id', $targetId)
+                    ->where('user_id', '!=', $user->user_id)
+                    ->pluck('user_id')
+                    ->all();
+
+                if ($staffIds !== []) {
+                    $this->notificationService->notifyUsers(
+                        userIds: $staffIds,
+                        workspace: 'restaurant',
+                        type: 'restaurant_permanently_closed',
+                        title: "{$restaurant->restaurant_name} permanently closed",
+                        body: "This restaurant has been permanently closed by the owner.",
+                        relatedEntityType: 'restaurant',
+                        relatedEntityId: $targetId,
+                    );
+                }
+            }
+        });
+
+        return [
+            'restaurant_id' => $targetId,
+            'restaurant_name' => $restaurant->restaurant_name,
+            'restaurant_status' => 'inactive',
+            'is_published' => false,
+            'permanently_closed_at' => $closedAt->toIso8601String(),
+            'permanent_closure_reason' => $trimmedReason,
+        ];
     }
 }

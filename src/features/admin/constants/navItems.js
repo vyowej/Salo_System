@@ -9,6 +9,7 @@ export const ADMIN_COLLAPSED_IMPORTANT_IDS = new Set([
   'orders',
   'reservations',
   'discounts',
+  'activity',
   'settings',
 ]);
 
@@ -21,6 +22,7 @@ export const ADMIN_NAV_ITEMS = [
   { id: 'orders', section: 'OPERATIONS', label: 'Orders', href: '/admin/orders', module: 'orders', requiredPermission: { module: 'orders', action: 'view' } },
   { id: 'reservations', section: 'OPERATIONS', label: 'Reservations', href: '/admin/reservations', module: 'reservations', requiredPermission: { module: 'reservations', action: 'view' } },
   { id: 'discounts', section: 'FINANCE', label: 'Discounts', href: '/admin/discounts', module: 'discounts', requiredPermission: { module: 'discounts', action: 'view' } },
+  { id: 'activity', section: 'SYSTEM', label: 'Activity Logs', href: '/admin/activity', module: 'activity', requiredPermission: { module: 'activity', action: 'view' } },
   { id: 'settings', section: 'SYSTEM', label: 'Settings', href: '/admin/settings', module: 'settings', requiredPermission: { module: 'settings', action: 'view' } },
 ];
 

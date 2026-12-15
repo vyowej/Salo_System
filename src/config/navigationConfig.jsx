@@ -81,7 +81,7 @@ export const TOPBAR_PAGE_TITLES = {
   '/owner/reservations': 'Reservations',
   '/owner/tables': 'Tables',
   '/owner/inventory': 'Inventory',
-  '/owner/promotions': 'Promotions',
+  '/owner/promotions': 'Vouchers',
   '/owner/team': 'Team and Staff',
   '/owner/reports': 'Reports and Statistics',
   '/owner/earnings': 'Reports and Statistics',
@@ -161,6 +161,7 @@ export function resolveTopbarTitle(pathname) {
  */
 export function buildProfileMenuItems({
   profileHref,
+  profileLabel = 'My Profile',
   settingsHref,
   canViewSettings = true,
   onSwitchAccount,
@@ -170,7 +171,7 @@ export function buildProfileMenuItems({
     {
       id: 'profile',
       type: 'link',
-      label: 'My Profile',
+      label: profileLabel,
       href: profileHref,
       icon: mkMenuIcon('M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2 M12 3a4 4 0 100 8 4 4 0 000-8z'),
     },

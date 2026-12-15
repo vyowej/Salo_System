@@ -13,69 +13,331 @@
   flex-shrink: 0;
 }
 
-.hours-weekly-list {
+/* ── Schedule Style Switcher & Presets ───────────────────── */
+.hours-toolbar-stack {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.hours-day-row {
-  display: grid;
-  grid-template-columns: minmax(74px, 0.55fr) auto minmax(0, 2fr);
-  align-items: start;
-  gap: var(--space-3);
-  min-width: 0;
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
-}
-
-.hours-day-row.is-today {
-  border-color: var(--accent);
-}
-
-.hours-day-name {
-  padding: 0;
-  color: var(--text-primary);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-}
-
-.hours-day-name span {
-  display: block;
-  margin-top: 2px;
-  color: var(--accent);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-}
-
-.hours-quick-actions {
-  display: flex;
-  justify-content: flex-end;
   margin-bottom: var(--space-3);
 }
 
-.hours-day-toggles {
+.hours-style-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--surface-secondary);
+  gap: 3px;
+}
+
+.hours-style-tab {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: calc(var(--radius-lg) - 3px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hours-style-tab:hover:not(:disabled):not(.is-active) {
+  color: var(--text-primary);
+}
+
+.hours-style-tab.is-active {
+  background: var(--surface-primary);
+  color: var(--accent);
+  box-shadow: var(--shadow-xs);
+}
+
+.hours-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hours-presets-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.hours-preset-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-full);
+  background: var(--surface-primary);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.hours-preset-btn:hover:not(:disabled) {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ── Same-Every-Day Simple Card ──────────────────────────── */
+.hours-simple-card {
   display: flex;
   flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--surface-primary);
+}
+
+.hours-simple-days,
+.hours-simple-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hours-simple-days__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.hours-simple-label {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.hours-simple-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.hours-quick-chips {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hours-day-chip {
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.hours-day-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.hours-day-chip.is-selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text, #ffffff);
+}
+
+.hours-group-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.hours-time-select {
+  flex: 1 1 108px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.hours-next-day-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.hours-customer-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: var(--space-3);
+  padding: 8px var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.hours-customer-preview__label {
+  font-weight: 700;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.hours-customer-preview__text {
+  color: var(--text-primary);
+}
+
+/* ── Shared 3-way Mode Segmented Pill ────────────────────── */
+.hours-mode-segment {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+  flex-shrink: 0;
+}
+
+.hours-mode-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: calc(var(--radius-md) - 2px);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.hours-mode-btn:hover:not(:disabled):not(.is-active) {
+  color: var(--text-primary);
+}
+
+.hours-mode-btn.is-active {
+  background: var(--surface-primary);
+  color: var(--accent);
+  box-shadow: var(--shadow-xs);
+}
+
+/* ── Compact Single-Card Weekly Schedule ─────────────────── */
+.hours-weekly-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--surface-primary);
+  overflow: hidden;
+}
+
+.hours-day-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px var(--space-3);
+  border-top: 1px solid var(--border-secondary);
+  min-width: 0;
+}
+
+.hours-day-row:first-child {
+  border-top: 0;
+}
+
+.hours-day-row.is-today {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-primary));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.hours-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
+  min-width: 0;
+}
+
+.hours-day-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  min-width: 0;
+}
+
+.hours-day-label-short {
+  display: none;
+}
+
+.hours-today-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hours-day-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.hours-closed-label {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
 }
 
 .hours-24h-badge {
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  padding: 6px 12px;
+  padding: 4px 10px;
   border-radius: var(--radius-md);
   background: var(--surface-secondary);
   border: 1px solid var(--border-primary);
   color: var(--text-primary);
-  font-size: var(--font-size-sm);
+  font-size: var(--font-size-xs);
   font-weight: 600;
 }
 
-.hours-closed-toggle,
 .hours-acceptance-controls label {
   display: flex;
   align-items: flex-start;
@@ -84,12 +346,6 @@
   font-size: var(--font-size-sm);
 }
 
-.hours-closed-toggle {
-  align-items: center;
-  white-space: nowrap;
-}
-
-.hours-closed-toggle input,
 .hours-acceptance-controls input {
   width: 18px;
   height: 18px;
@@ -99,19 +355,19 @@
 
 .hours-periods {
   display: flex;
+  flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .hours-period-row {
   display: flex;
-  align-items: end;
-  gap: var(--space-2);
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
-.hours-period-row label,
 .hours-closure-editor > label {
   display: flex;
   min-width: 0;
@@ -122,7 +378,19 @@
   font-weight: 600;
 }
 
-.hours-period-row input,
+.hours-period-row input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-xs);
+}
+
 .hours-closure-editor input,
 .hours-closure-editor select {
   width: 100%;
@@ -136,29 +404,53 @@
   font: inherit;
 }
 
-.hours-period-separator {
-  padding-bottom: 10px;
+.hours-time-dash {
   color: var(--text-muted);
   font-size: var(--font-size-xs);
+  flex-shrink: 0;
 }
 
 .hours-remove-period,
 .hours-add-period,
+.hours-copy-all-btn,
 .hours-closure-actions button {
-  min-height: 36px;
-  padding: 4px 8px;
+  min-height: 30px;
+  padding: 2px 8px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: var(--font-size-xs);
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hours-add-period:hover:not(:disabled),
+.hours-copy-all-btn:hover:not(:disabled) {
+  background: var(--accent-subtle);
+}
+
+.hours-copy-all-btn {
+  color: var(--text-secondary);
+}
+
+.hours-copy-all-btn:hover:not(:disabled) {
+  color: var(--accent);
 }
 
 .hours-remove-period {
+  min-width: 28px;
+  padding: 2px 6px;
+  font-size: 15px;
+  line-height: 1;
   color: var(--text-danger, #9b1c1c);
+}
+
+.hours-remove-period:hover:not(:disabled) {
+  background: var(--status-error-bg, rgba(220, 38, 38, 0.1));
 }
 
 .hours-acceptance-controls {
@@ -312,37 +604,30 @@
 }
 
 @media (max-width: 640px) {
-  .hours-day-row {
-    grid-template-columns: 1fr auto;
+  .hours-day-label-full {
+    display: none;
   }
 
-  .hours-day-name {
-    grid-column: 1;
+  .hours-day-label-short {
+    display: inline;
   }
 
-  .hours-closed-toggle {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .hours-periods {
-    grid-column: 1 / -1;
+  .hours-day-body {
+    flex-wrap: wrap;
   }
 
   .hours-period-row {
     flex-wrap: wrap;
   }
 
-  .hours-period-row label {
-    flex: 1 1 110px;
+  .hours-period-row input,
+  .hours-time-select {
+    min-height: 40px;
   }
 
-  .hours-period-separator {
-    display: none;
-  }
-
-  .hours-remove-period {
-    align-self: end;
+  .hours-style-tab {
+    font-size: 11px;
+    padding: 4px 4px;
   }
 
   .hours-acceptance-controls,

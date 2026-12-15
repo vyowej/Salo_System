@@ -42,6 +42,15 @@ const COMMON_SECTIONS = [
     title: 'Appearance',
     description: 'Customize theme and display preferences.',
   },
+  {
+    id: 'danger',
+    group: ACCOUNT_GROUP,
+    scope: 'account',
+    label: 'Danger Zone',
+    eyebrow: 'Danger Zone',
+    title: 'Danger Zone',
+    description: 'Manage account deactivation, account deletion, and irreversible workspace actions.',
+  },
 ];
 
 const ROLE_SPECIFIC_SECTIONS = {
@@ -115,6 +124,7 @@ export function getSettingsSectionsForRole(role) {
       ...roleSpecific,    // Saved Addresses
       COMMON_SECTIONS[2], // Password & Security
       COMMON_SECTIONS[3], // Appearance
+      COMMON_SECTIONS[4], // Danger Zone
     ];
   }
   return [
@@ -122,6 +132,7 @@ export function getSettingsSectionsForRole(role) {
     COMMON_SECTIONS[0], // Profile & Email
     COMMON_SECTIONS[2], // Password & Security
     COMMON_SECTIONS[3], // Appearance
+    COMMON_SECTIONS[4], // Danger Zone
   ];
 }
 

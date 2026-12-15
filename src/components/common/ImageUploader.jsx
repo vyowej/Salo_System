@@ -1,12 +1,50 @@
 import UiIcon from './AppIcons';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import restaurantService, { buildRestaurantStoragePath } from '../../services/restaurantService';
 import Button from './Button';
+import Modal from './Modal';
+import ImageCropModal from './ImageCropModal';
 import './ImageUploader.css';
 
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const MIN_DIMENSION = 300;
+
+const VARIANT_CROP_DEFAULTS = {
+  logo: {
+    aspectRatio: 1,
+    outputWidth: 800,
+    cropShape: 'round',
+    title: 'Crop & adjust restaurant logo',
+    aspectOptions: [
+      { label: '1:1 Square', value: 1 },
+      { label: 'Original', value: 'original' },
+    ],
+  },
+  cover: {
+    aspectRatio: 16 / 9,
+    outputWidth: 1280,
+    cropShape: 'rect',
+    title: 'Crop & adjust cover photo',
+    aspectOptions: [
+      { label: '16:9 Wide', value: 16 / 9 },
+      { label: '3:1 Banner', value: 3 },
+      { label: '4:3', value: 4 / 3 },
+      { label: 'Original', value: 'original' },
+    ],
+  },
+  default: {
+    aspectRatio: 4 / 3,
+    outputWidth: 960,
+    cropShape: 'rect',
+    title: 'Crop & adjust photo',
+    aspectOptions: [
+      { label: '4:3 Standard', value: 4 / 3 },
+      { label: '1:1 Square', value: 1 },
+      { label: '16:9 Wide', value: 16 / 9 },
+      { label: 'Original', value: 'original' },
+    ],
+  },
+};
 
 function formatFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
@@ -28,7 +66,7 @@ function validateFileBasic(file) {
 function inspectImageDimensions(file) {
   return new Promise((resolve, reject) => {
     if (typeof Image === 'undefined' || typeof URL === 'undefined') {
-      resolve({ width: MIN_DIMENSION, height: MIN_DIMENSION });
+      resolve({ width: 0, height: 0 });
       return;
     }
     const objectUrl = URL.createObjectURL(file);
@@ -114,12 +152,17 @@ function ImageUploader({
   storageCategory = 'menu',
   stageBeforeUpload = false,
   helperText,
+  enableCrop = true,
+  cropAspectRatio,
+  cropOutputWidth,
+  cropAspectOptions,
 }) {
   const generatedId = useId();
   const inputId = id || `image-upload-${generatedId}`;
   const inputRef = useRef(null);
   const temporaryUrlRef = useRef(null);
   const progressTimerRef = useRef(null);
+  const originalStagedFileRef = useRef(null);
 
   const [savedPreviewUrl, setSavedPreviewUrl] = useState(value?.src || '');
   const [stagedFile, setStagedFile] = useState(null);
@@ -131,6 +174,24 @@ function ImageUploader({
   const [error, setError] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
+  const [cropSession, setCropSession] = useState({
+    open: false,
+    file: null,
+    imageSrc: '',
+    returnToPreview: false,
+  });
+
+  const cropConfig = useMemo(() => {
+    const preset = VARIANT_CROP_DEFAULTS[variant] || VARIANT_CROP_DEFAULTS.default;
+    return {
+      aspectRatio: cropAspectRatio ?? preset.aspectRatio,
+      outputWidth: cropOutputWidth ?? preset.outputWidth,
+      cropShape: preset.cropShape,
+      title: preset.title,
+      aspectOptions: cropAspectOptions ?? preset.aspectOptions,
+    };
+  }, [cropAspectOptions, cropAspectRatio, cropOutputWidth, variant]);
 
   useEffect(() => {
     setAlt(value?.alt || '');
@@ -163,6 +224,8 @@ function ImageUploader({
       URL.revokeObjectURL(temporaryUrlRef.current);
       temporaryUrlRef.current = null;
     }
+    originalStagedFileRef.current = null;
+    setPreviewModalOpen(false);
     setStagedFile(null);
     setStagedMeta(null);
     setStagedPreviewUrl('');
@@ -198,6 +261,7 @@ function ImageUploader({
         temporaryUrlRef.current = previewUrl;
         finishProgressSimulation();
 
+        setPreviewModalOpen(false);
         setStagedFile(null);
         setStagedMeta(null);
         setStagedPreviewUrl('');
@@ -226,6 +290,7 @@ function ImageUploader({
         URL.revokeObjectURL(temporaryUrlRef.current);
         temporaryUrlRef.current = null;
       }
+      setPreviewModalOpen(false);
       setStagedFile(null);
       setStagedMeta(null);
       setStagedPreviewUrl('');
@@ -260,6 +325,45 @@ function ImageUploader({
     }
   }
 
+  async function stageForPreviewModal(file, knownDimensions = null, originalFile = null) {
+    const basicError = validateFileBasic(file);
+    if (basicError) {
+      setError(basicError);
+      return;
+    }
+
+    const dimensions = knownDimensions || await inspectImageDimensions(file);
+
+    setError('');
+    if (temporaryUrlRef.current) URL.revokeObjectURL(temporaryUrlRef.current);
+    const tempUrl = URL.createObjectURL(file);
+    temporaryUrlRef.current = tempUrl;
+
+    if (originalFile) {
+      originalStagedFileRef.current = originalFile;
+    } else if (!originalStagedFileRef.current) {
+      originalStagedFileRef.current = file;
+    }
+
+    const targetPath = buildRestaurantStoragePath(restaurantId, storageCategory, file.name);
+    const meta = {
+      name: file.name,
+      size: file.size,
+      width: dimensions.width,
+      height: dimensions.height,
+      type: file.type,
+      targetPath,
+    };
+
+    setStagedFile(file);
+    setStagedMeta(meta);
+    setStagedPreviewUrl(tempUrl);
+    setPreviewModalOpen(true);
+    if (stageBeforeUpload) {
+      onStagedPreviewChange?.({ src: tempUrl, alt: alt || label, path: targetPath });
+    }
+  }
+
   async function handleFileSelect(file) {
     if (!file) return;
     setConfirmRemove(false);
@@ -271,49 +375,59 @@ function ImageUploader({
 
     try {
       const dimensions = await inspectImageDimensions(file);
-      if (dimensions.width < MIN_DIMENSION || dimensions.height < MIN_DIMENSION) {
-        setError(`Image dimensions (${dimensions.width} × ${dimensions.height} px) are too small. Minimum required is ${MIN_DIMENSION} × ${MIN_DIMENSION} pixels.`);
-        return;
-      }
-
       setError('');
-      if (temporaryUrlRef.current) URL.revokeObjectURL(temporaryUrlRef.current);
-      const tempUrl = URL.createObjectURL(file);
-      temporaryUrlRef.current = tempUrl;
-
-      const targetPath = buildRestaurantStoragePath(restaurantId, storageCategory, file.name);
-      const meta = {
-        name: file.name,
-        size: file.size,
-        width: dimensions.width,
-        height: dimensions.height,
-        type: file.type,
-        targetPath,
-      };
-
-      if (stageBeforeUpload) {
-        setStagedFile(file);
-        setStagedMeta(meta);
-        setStagedPreviewUrl(tempUrl);
-        onStagedPreviewChange?.({ src: tempUrl, alt: alt || label, path: targetPath });
-        if (deferCleanup) {
-          onChange?.({
-            file,
-            src: tempUrl,
-            name: file.name,
-            size: file.size,
-            width: dimensions.width,
-            height: dimensions.height,
-            alt: alt || label,
-            path: targetPath,
-          });
-        }
-      } else {
-        setStagedPreviewUrl(tempUrl);
-        await executeUpload(file, meta);
-      }
+      await stageForPreviewModal(file, dimensions, file);
     } catch (validationErr) {
       setError(validationErr.message || 'Unable to read the selected image.');
+    }
+  }
+
+  function openCropForCurrent() {
+    if (!enableCrop || busy) return;
+    if (stagedFile) {
+      setPreviewModalOpen(false);
+      setCropSession({
+        open: true,
+        file: originalStagedFileRef.current || stagedFile,
+        imageSrc: '',
+        returnToPreview: true,
+      });
+      return;
+    }
+    if (value?.file) {
+      setCropSession({
+        open: true,
+        file: value.file,
+        imageSrc: '',
+        returnToPreview: false,
+      });
+      return;
+    }
+    if (savedPreviewUrl) {
+      setCropSession({
+        open: true,
+        file: null,
+        imageSrc: savedPreviewUrl,
+        returnToPreview: false,
+      });
+    }
+  }
+
+  function closeCropModal() {
+    const shouldReturn = cropSession.returnToPreview && Boolean(stagedFile);
+    setCropSession({ open: false, file: null, imageSrc: '', returnToPreview: false });
+    if (shouldReturn) {
+      setPreviewModalOpen(true);
+    }
+  }
+
+  async function handleCropConfirm(croppedFile) {
+    const sourceFile = cropSession.file;
+    setCropSession({ open: false, file: null, imageSrc: '', returnToPreview: false });
+    try {
+      await stageForPreviewModal(croppedFile, null, sourceFile || croppedFile);
+    } catch (cropErr) {
+      setError(cropErr.message || 'Unable to apply the cropped image.');
     }
   }
 
@@ -345,12 +459,19 @@ function ImageUploader({
     }
   }
 
-  const activePreviewUrl = stagedPreviewUrl || savedPreviewUrl;
+  const activePreviewUrl = savedPreviewUrl;
   const hasSavedImage = Boolean(value && (savedPreviewUrl || value.id || value.src));
   const isStaged = Boolean(stagedFile && stagedPreviewUrl);
-  const targetStoragePath = stagedMeta?.targetPath
-    || value?.path
-    || buildRestaurantStoragePath(restaurantId, storageCategory, value?.name || `${storageCategory}-image.webp`);
+  const uploadActionLabel = variant === 'logo'
+    ? 'Save & upload logo'
+    : variant === 'cover'
+      ? 'Save & upload cover'
+      : 'Save & upload photo';
+  const previewModalTitle = variant === 'logo'
+    ? 'Preview restaurant logo'
+    : variant === 'cover'
+      ? 'Preview restaurant cover photo'
+      : `Preview ${label.toLowerCase()}`;
 
   const variantClass = variant === 'logo'
     ? ' image-uploader--logo'
@@ -361,18 +482,18 @@ function ImageUploader({
   return (
     <section className={`image-uploader${variantClass}`} aria-label={label}>
       <div className="image-uploader-header">
-        <div>
+        <div className="image-uploader-header-top">
           <span className="image-uploader-title">{label}</span>
-          {variant === 'logo' && (
-            <span className="image-uploader-subtitle">Square 1:1 emblem shown on cards & storefront header</span>
-          )}
-          {variant === 'cover' && (
-            <span className="image-uploader-subtitle">Wide 16:9 hero banner shown across your restaurant page</span>
-          )}
+          <span className={`image-uploader-badge${isStaged ? ' is-staged' : hasSavedImage ? ' is-saved' : ''}`}>
+            {isStaged ? 'Preview Ready' : hasSavedImage ? 'Uploaded' : 'No Image'}
+          </span>
         </div>
-        <span className={`image-uploader-badge${isStaged ? ' is-staged' : hasSavedImage ? ' is-saved' : ''}`}>
-          {isStaged ? 'Preview Ready' : hasSavedImage ? 'Uploaded' : 'No Image'}
-        </span>
+        {variant === 'logo' && (
+          <span className="image-uploader-subtitle">Square 1:1 emblem shown on cards &amp; storefront header</span>
+        )}
+        {variant === 'cover' && (
+          <span className="image-uploader-subtitle">Wide 16:9 hero banner shown across your restaurant page</span>
+        )}
       </div>
 
       <div
@@ -414,7 +535,7 @@ function ImageUploader({
               Choose {label.toLowerCase()} or drag & drop here
             </strong>
             <span className="image-uploader-prompt-hint">
-              JPG, PNG, or WebP · Up to 5 MB · Min 300 × 300 px
+              JPG, PNG, or WebP · Up to 5 MB · Auto-fits frame
             </span>
           </div>
         )}
@@ -428,52 +549,6 @@ function ImageUploader({
           </div>
         )}
       </div>
-
-      {isStaged && stagedMeta && (
-        <div className="image-uploader-staged-bar" role="region" aria-label="Selected image preview details">
-          <div className="image-uploader-staged-info">
-            <strong>Selected preview: {stagedMeta.name}</strong>
-            <span>
-              {stagedMeta.width} × {stagedMeta.height} px · {formatFileSize(stagedMeta.size)} · Ready to upload
-            </span>
-            <code className="image-uploader-storage-path" title="Target Laravel public disk relative path">
-              storage/app/public/{stagedMeta.targetPath}
-            </code>
-          </div>
-          <div className="image-uploader-staged-actions">
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => executeUpload(stagedFile, stagedMeta)}
-              loading={busy}
-            >
-              Confirm & upload
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={clearStagedSelection}
-              disabled={busy}
-            >
-              Cancel selection
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {!isStaged && hasSavedImage && (
-        <div className="image-uploader-meta">
-          <span>
-            {value?.width && value?.height ? `${value.width} × ${value.height} px` : 'Optimized WebP'}
-            {value?.size ? ` · ${formatFileSize(value.size)}` : ''}
-          </span>
-          <code className="image-uploader-storage-path" title="Relative path for MySQL storage">
-            /storage/{targetStoragePath}
-          </code>
-        </div>
-      )}
 
       <label className="image-uploader-alt">
         Alt text (accessibility description)
@@ -506,15 +581,141 @@ function ImageUploader({
       />
 
       <div className="image-uploader-actions">
-        <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={busy}>
-          {hasSavedImage || isStaged ? 'Replace image' : 'Choose image'}
-        </Button>
+        <div className="image-uploader-actions-group">
+          <Button type="button" variant="outline" size="sm" onClick={() => inputRef.current?.click()} disabled={busy}>
+            {hasSavedImage ? 'Replace' : 'Choose image'}
+          </Button>
+          {enableCrop && hasSavedImage && !isStaged && (
+            <Button type="button" variant="outline" size="sm" onClick={openCropForCurrent} disabled={busy}>
+              <UiIcon name="edit" size={14} /> Adjust
+            </Button>
+          )}
+        </div>
         {hasSavedImage && !isStaged && (
-          <Button type="button" variant="danger-outline" size="sm" onClick={() => setConfirmRemove(true)} disabled={busy}>
-            Remove image
+          <Button
+            type="button"
+            variant="danger-outline"
+            size="sm"
+            className="image-uploader-remove-icon-btn"
+            onClick={() => setConfirmRemove(true)}
+            disabled={busy}
+            aria-label={`Remove ${label.toLowerCase()}`}
+            title={`Remove ${label.toLowerCase()}`}
+          >
+            <UiIcon name="trash" size={14} />
           </Button>
         )}
       </div>
+
+      <Modal
+        open={previewModalOpen && isStaged}
+        onClose={busy ? undefined : clearStagedSelection}
+        title={previewModalTitle}
+        size="md"
+        footer={(
+          <div className="image-uploader-preview-modal-footer">
+            <div className="image-uploader-preview-modal-footer-left">
+              {enableCrop && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={openCropForCurrent}
+                  disabled={busy}
+                >
+                  <UiIcon name="edit" size={14} /> Crop &amp; adjust
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => inputRef.current?.click()}
+                disabled={busy}
+              >
+                Change photo
+              </Button>
+            </div>
+            <div className="image-uploader-preview-modal-footer-right">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearStagedSelection}
+                disabled={busy}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => executeUpload(stagedFile, stagedMeta)}
+                loading={busy}
+              >
+                {uploadActionLabel}
+              </Button>
+            </div>
+          </div>
+        )}
+      >
+        <div className="image-uploader-preview-modal-body">
+          <div className={`image-uploader-preview-stage${variant === 'logo' ? ' is-logo' : variant === 'cover' ? ' is-cover' : ''}`}>
+            {stagedPreviewUrl && (
+              <img
+                src={stagedPreviewUrl}
+                alt={alt || label}
+                className="image-uploader-preview-stage-img"
+              />
+            )}
+          </div>
+
+          {stagedMeta && (
+            <div className="image-uploader-preview-details">
+              <div className="image-uploader-preview-details-row">
+                <strong className="image-uploader-preview-filename">{stagedMeta.name}</strong>
+                <span className="image-uploader-badge is-staged">Ready to upload</span>
+              </div>
+              <span className="image-uploader-preview-dimensions">
+                {stagedMeta.width && stagedMeta.height ? `${stagedMeta.width} × ${stagedMeta.height} px · ` : ''}
+                {formatFileSize(stagedMeta.size)}
+              </span>
+            </div>
+          )}
+
+          {busy && (
+            <div className="image-uploader-inline-progress" role="status">
+              <div className="image-uploader-progress-track" role="progressbar" aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100}>
+                <div className="image-uploader-progress-fill" style={{ width: `${uploadProgress}%` }} />
+              </div>
+              <span>Uploading &amp; optimizing image ({uploadProgress}%)...</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="image-uploader-error-banner" role="alert">
+              <span className="image-uploader-error-icon" aria-hidden="true"><UiIcon name="alert" size={15} /></span>
+              <p className="image-uploader-error">{error}</p>
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      {enableCrop && (
+        <ImageCropModal
+          open={cropSession.open}
+          file={cropSession.file}
+          imageSrc={cropSession.imageSrc}
+          title={cropConfig.title}
+          aspectRatio={cropConfig.aspectRatio}
+          aspectOptions={cropConfig.aspectOptions}
+          cropShape={cropConfig.cropShape}
+          outputWidth={cropConfig.outputWidth}
+          confirmLabel="Apply crop"
+          onCancel={closeCropModal}
+          onConfirm={handleCropConfirm}
+        />
+      )}
 
       {error && (
         <div className="image-uploader-error-banner" role="alert">
@@ -534,7 +735,7 @@ function ImageUploader({
       )}
 
       <p className="image-uploader-help">
-        {helperText || 'JPG, PNG, or WebP. Maximum 5 MB; minimum 300 × 300 pixels.'}
+        {helperText || 'JPG, PNG, or WebP. Maximum 5 MB. Images automatically adjust to fit.'}
       </p>
     </section>
   );
@@ -569,10 +770,7 @@ export function ImageGalleryUploader({
       for (const file of selected) {
         const validationError = validateFileBasic(file);
         if (validationError) throw new Error(`${file.name}: ${validationError}`);
-        const dims = await inspectImageDimensions(file);
-        if (dims.width < MIN_DIMENSION || dims.height < MIN_DIMENSION) {
-          throw new Error(`${file.name}: Image dimensions (${dims.width} × ${dims.height} px) must be at least ${MIN_DIMENSION} × ${MIN_DIMENSION} pixels.`);
-        }
+        await inspectImageDimensions(file);
       }
 
       for (let i = 0; i < selected.length; i += 1) {
@@ -646,9 +844,6 @@ export function ImageGalleryUploader({
             Showcase your dining room, signature dishes, and ambiance ({images.length} uploaded)
           </span>
         </div>
-        <code className="image-uploader-storage-path">
-          /storage/restaurants/{restaurantId}/gallery/
-        </code>
       </div>
 
       {images.length > 0 ? (
@@ -714,7 +909,7 @@ export function ImageGalleryUploader({
           <Button type="button" variant="ghost" size="sm" onClick={() => setPendingRemoval(null)} disabled={busy}>Keep image</Button>
         </div>
       )}
-      <p className="image-uploader-help">JPG, PNG, or WebP. Maximum 5 MB and minimum 300 × 300 pixels per image.</p>
+      <p className="image-uploader-help">JPG, PNG, or WebP. Maximum 5 MB per image.</p>
     </section>
   );
 }

@@ -10,7 +10,7 @@ import AddressFormModal from '../components/AddressFormModal';
 import { formatFormalAddress } from '../../../utils/addressFormatter';
 import ContactNumbersManager from '../components/ContactNumbersManager';
 import UnifiedSettingsShell from '../../../components/settings/UnifiedSettingsShell';
-import { AccountLifecycleModals } from '../../../components/settings/AccountLifecycleModals';
+import { AccountLifecycleCard, AccountLifecycleModals } from '../../../components/settings/AccountLifecycleModals';
 import {
   SettingsAccountSection,
   SettingsCard,
@@ -60,6 +60,7 @@ export default function CustomerSettingsPage() {
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [lifecycleRefreshKey, setLifecycleRefreshKey] = useState(0);
   const addAddressBtnRef = useRef(null);
 
   useEffect(() => {
@@ -321,6 +322,15 @@ export default function CustomerSettingsPage() {
       case 'preferences':
         return <SettingsPreferencesSection />;
 
+      case 'danger':
+        return (
+          <AccountLifecycleCard
+            refreshKey={lifecycleRefreshKey}
+            onOpenDeactivate={() => setDeactivateOpen(true)}
+            onOpenDelete={() => setDeleteOpen(true)}
+          />
+        );
+
       default:
         return null;
     }
@@ -355,6 +365,7 @@ export default function CustomerSettingsPage() {
         onCloseDeactivate={() => setDeactivateOpen(false)}
         deleteOpen={deleteOpen}
         onCloseDelete={() => setDeleteOpen(false)}
+        onDeletionRequested={() => setLifecycleRefreshKey((k) => k + 1)}
         onNotice={(msg) => setNotice(msg)}
       />
     </CustomerLayout>

@@ -102,9 +102,10 @@ export default function OwnerLayout({ children }) {
         : location.pathname.startsWith(item.href)
     )?.id || 'overview';
 
-  const initials = getInitials(user?.name || user?.username);
-  const profileName = user?.name || selectedRestaurant?.name || 'Restaurant Team';
-  const profileEmail = user?.email || user?.username || 'Restaurant workspace';
+  const profileName = selectedRestaurant?.displayName || selectedRestaurant?.name || user?.name || 'Restaurant Team';
+  const initials = getInitials(profileName);
+  const profileEmail = selectedRestaurant?.contactEmail || selectedRestaurant?.business_email || user?.email || user?.username || 'Restaurant workspace';
+  const restaurantAvatar = selectedRestaurant?.logoUrl || selectedRestaurant?.logoImage?.src || selectedRestaurant?.logo_image || '';
 
   const [acceptingOrdersOverride, setAcceptingOrdersOverride] = useState(null);
   const isRestaurantOpenNow = acceptingOrdersOverride !== null
@@ -145,6 +146,7 @@ export default function OwnerLayout({ children }) {
 
   const profileMenuItems = buildProfileMenuItems({
     profileHref: resolvedProfileHref,
+    profileLabel: 'Business Profile',
     settingsHref: ROLE_META.restaurant.settingsHref,
     canViewSettings,
     onSwitchAccount: () => setSwitchAccountOpen(true),
@@ -301,7 +303,7 @@ export default function OwnerLayout({ children }) {
               profileName={profileName}
               profileEmail={profileEmail}
               profileInitials={initials}
-              profileAvatar={user?.avatar}
+              profileAvatar={restaurantAvatar || undefined}
               roleLabel={ROLE_META.restaurant.label}
               roleTone={ROLE_META.restaurant.tone}
               menuItems={profileMenuItems}

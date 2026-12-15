@@ -59,7 +59,7 @@ export const OWNER_NAV_ITEMS = Object.freeze([
   { id: 'reservations', label: 'Reservations', href: '/owner/reservations', section: 'Operations', icon: 'reservation', allOf: ['reservations.view'] },
   { id: 'tables', label: 'Tables', href: '/owner/tables', section: 'Operations', icon: 'tables', allOf: ['tables.view'] },
   { id: 'inventory', label: 'Inventory', href: '/owner/inventory', section: 'Operations', icon: 'inventory', allOf: ['inventory.view'] },
-  { id: 'promotions', label: 'Promotions', href: '/owner/promotions', section: 'Growth', icon: 'promotions', anyOf: ['promotions.view', 'promotions.create', 'promotions.edit'] },
+  { id: 'promotions', label: 'Vouchers', href: '/owner/promotions', section: 'Growth', icon: 'promotions', anyOf: ['promotions.view', 'promotions.create', 'promotions.edit'] },
   { id: 'team', label: 'Team and Staff', href: '/owner/team', section: 'Management', icon: 'team', anyOf: ['team.view', 'team.invite', 'team.permissions.manage'] },
   { id: 'reports', label: 'Reports and Statistics', href: '/owner/reports', section: 'Management', icon: 'reports', anyOf: ['reports.sales.view', 'reports.orders.view', 'reports.reservations.view', 'reports.inventory.view'] },
   { id: 'activity', label: 'Activity Logs', href: '/owner/activity', section: 'Management', icon: 'activity', anyOf: ['activity.view'] },

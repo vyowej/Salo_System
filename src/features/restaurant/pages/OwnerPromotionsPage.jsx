@@ -95,16 +95,13 @@ export default function OwnerPromotionsPage() {
     <OwnerLayout>
       <div className="owner-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 'var(--space-5)' }}>
         <div>
-          <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
-            Marketing & Discounts
-          </p>
-          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, margin: '4px 0' }}>Promotions</h1>
+          <h1 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700, margin: '0 0 4px' }}>Vouchers</h1>
           <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', margin: 0 }}>
-            Create and manage restaurant-funded promo codes for your customers.
+            Create and manage discount vouchers for your customers.
           </p>
         </div>
         <Button variant="primary" onClick={() => setShowForm((v) => !v)}>
-          {showForm ? 'Close Form' : 'Create Promo'}
+          {showForm ? 'Close Form' : '+ Create Voucher'}
         </Button>
       </div>
 
@@ -123,7 +120,7 @@ export default function OwnerPromotionsPage() {
           }}
         >
           <div>
-            <label className="label">Promo Code *</label>
+            <label className="label">Voucher Code *</label>
             <input
               className="input"
               required
@@ -133,7 +130,7 @@ export default function OwnerPromotionsPage() {
             />
           </div>
           <div>
-            <label className="label">Promo Name *</label>
+            <label className="label">Voucher Name *</label>
             <input
               className="input"
               required
@@ -247,7 +244,7 @@ export default function OwnerPromotionsPage() {
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
         <input
           className="input"
-          placeholder="Search promo code or name..."
+          placeholder="Search voucher code or name..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{ maxWidth: 280 }}
@@ -265,14 +262,14 @@ export default function OwnerPromotionsPage() {
       </div>
 
       {loading ? (
-        <StateView state="loading" title="Loading promotions..." />
+        <StateView state="loading" title="Loading vouchers..." />
       ) : error ? (
-        <StateView state="error" title="Could not load promotions" errorDescription={error} onRetry={loadPromos} />
+        <StateView state="error" title="Could not load vouchers" errorDescription={error} onRetry={loadPromos} />
       ) : items.length === 0 ? (
         <StateView
           state="empty"
-          title="No promotions yet"
-          emptyDescription="Create a restaurant promo code to attract more orders."
+          title="No vouchers yet"
+          emptyDescription="Create a discount voucher to attract more orders."
         />
       ) : (
         <div style={{ display: 'grid', gap: 'var(--space-3)' }}>

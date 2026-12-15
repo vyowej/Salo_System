@@ -26,12 +26,14 @@ class AccountLifecycleController extends Controller
     {
         $validated = $request->validate([
             'reason' => ['nullable', 'string', 'max:500'],
+            'current_password' => ['nullable', 'string', 'max:255'],
         ]);
 
         $result = $this->accountLifecycleService->deactivate(
             $request->user(),
             $validated['reason'] ?? null,
             $request,
+            $validated['current_password'] ?? null,
         );
 
         return ApiResponse::success(
@@ -44,12 +46,14 @@ class AccountLifecycleController extends Controller
     {
         $validated = $request->validate([
             'reason' => ['nullable', 'string', 'max:500'],
+            'current_password' => ['nullable', 'string', 'max:255'],
         ]);
 
         $result = $this->accountLifecycleService->requestDeletion(
             $request->user(),
             $validated['reason'] ?? null,
             $request,
+            $validated['current_password'] ?? null,
         );
 
         return ApiResponse::success(

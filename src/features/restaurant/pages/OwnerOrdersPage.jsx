@@ -10,19 +10,12 @@ import { EmptyState, ErrorState, LoadingSpinner } from '../../../components/feed
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
 
 const TABS = [
-  { id: 'all', label: 'All Orders' },
-  { id: 'action', label: 'Needs Action' },
-  { id: 'pending', label: 'Pending' },
-  { id: 'accepted', label: 'Accepted' },
-  { id: 'preparing', label: 'Preparing' },
-  { id: 'ready', label: 'Ready' },
-  { id: 'out_for_delivery', label: 'Out for Delivery' },
-  { id: 'arrived', label: 'Rider Arrived' },
-  { id: 'customer_reached', label: 'Customer Reached' },
-  { id: 'delivered', label: 'Delivered' },
-  { id: 'completed', label: 'Completed' },
-  { id: 'rejected', label: 'Rejected' },
-  { id: 'cancelled', label: 'Cancelled' },
+  { id: 'all', label: 'All', statuses: null },
+  { id: 'pending', label: 'Pending', statuses: ['pending'], urgent: true },
+  { id: 'preparing', label: 'Preparing', statuses: ['accepted', 'preparing'] },
+  { id: 'ready', label: 'Ready', statuses: ['ready'] },
+  { id: 'completed', label: 'Completed', statuses: ['delivered', 'completed'] },
+  { id: 'cancelled', label: 'Cancelled', statuses: ['rejected', 'cancelled'] },
 ];
 
 const STATUS_VARIANTS = {
@@ -88,10 +81,6 @@ function orderAmount(order) {
   return Number(order.subtotal || 0) + Number(order.deliveryFee || 0);
 }
 
-function matchesActionFilter(order) {
-  return String(order.status || '').toLowerCase() === 'pending';
-}
-
 export default function OwnerOrdersPage() {
   const access = useRestaurantAccess();
   const { selectedRestaurantId } = access;
@@ -114,11 +103,10 @@ export default function OwnerOrdersPage() {
     setLoading(true);
     setError('');
     try {
-      const apiStatus = filter === 'action' ? 'pending' : (filter === 'all' ? '' : filter);
       const result = await ownerService.fetchRestaurantOrders({
-        status: apiStatus,
+        status: '',
         page,
-        perPage: 15,
+        perPage: 50,
         restaurantId: selectedRestaurantId,
       });
       setOrders(Array.isArray(result.orders) ? result.orders : []);
@@ -130,18 +118,44 @@ export default function OwnerOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [filter, page, selectedRestaurantId]);
+  }, [page, selectedRestaurantId]);
 
   useEffect(() => {
     reload();
   }, [reload]);
 
+  const tabCounts = useMemo(() => {
+    const counts = { all: orders.length };
+    for (const tab of TABS) {
+      if (tab.statuses) {
+        counts[tab.id] = orders.filter((order) => tab.statuses.includes(String(order.status || '').toLowerCase())).length;
+      }
+    }
+    return counts;
+  }, [orders]);
+
+  const activeTab = useMemo(
+    () => TABS.find((tab) => tab.id === filter) || TABS[0],
+    [filter],
+  );
+
+  const hasActiveFilters = Boolean(
+    filter !== 'all' || query.trim() || dateFilter || fulfillmentFilter !== 'all',
+  );
+
+  const clearFilters = () => {
+    setFilter('all');
+    setQuery('');
+    setDateFilter('');
+    setFulfillmentFilter('all');
+    setPage(1);
+  };
+
   const filteredOrders = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
     return orders.filter((order) => {
-      const tabMatches = filter === 'all'
-        || (filter === 'action' && matchesActionFilter(order))
-        || String(order.status || '').toLowerCase() === filter;
+      const statusKey = String(order.status || '').toLowerCase();
+      const tabMatches = !activeTab.statuses || activeTab.statuses.includes(statusKey);
       const customerSearch = access.canAccess(['orders.customer.view'])
         ? `${order.customerName || ''} ${order.customerPhone || ''} `
         : '';
@@ -150,7 +164,7 @@ export default function OwnerOrdersPage() {
       const fulfillmentMatches = fulfillmentFilter === 'all' || order.fulfillment === fulfillmentFilter;
       return tabMatches && dateMatches && fulfillmentMatches && (!normalizedQuery || searchText.includes(normalizedQuery));
     });
-  }, [access, dateFilter, filter, fulfillmentFilter, orders, query]);
+  }, [access, activeTab, dateFilter, fulfillmentFilter, orders, query]);
 
   async function toggleExpand(order) {
     const nextId = expandedId === order.id ? null : order.id;
@@ -223,53 +237,145 @@ export default function OwnerOrdersPage() {
   if (loading) return <OwnerLayout><LoadingSpinner size="lg" label="Loading orders..." /></OwnerLayout>;
   if (error && orders.length === 0) return <OwnerLayout><ErrorState description={error} onRetry={reload} /></OwnerLayout>;
 
-  const actionRequiredCount = orders.filter(matchesActionFilter).length;
   const needsReason = pendingAction?.type === 'reject';
 
   return (
     <OwnerLayout>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
-        <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-          {access.selectedRestaurant?.displayName || access.selectedRestaurant?.name || 'Orders'}
-        </div>
-        <div role="status" style={{ background: 'var(--status-warning-bg)', color: 'var(--status-warning-text)', padding: '8px 12px', borderRadius: 'var(--radius-full)', fontWeight: 700, fontSize: 'var(--font-size-xs)' }}>
-          {actionRequiredCount} order{actionRequiredCount === 1 ? '' : 's'} need action
-        </div>
-      </header>
+      <div
+        style={{
+          display: 'grid',
+          gap: 'var(--space-3)',
+          padding: 'var(--space-3) var(--space-4)',
+          marginBottom: 'var(--space-4)',
+          background: 'var(--surface-primary)',
+          border: '1px solid var(--border-primary)',
+          borderRadius: 'var(--radius-xl)',
+        }}
+      >
+        <nav
+          aria-label="Order lifecycle stages"
+          role="tablist"
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'nowrap',
+            overflowX: 'auto',
+            paddingBottom: 2,
+          }}
+        >
+          {TABS.map((tab) => {
+            const count = tabCounts[tab.id] ?? 0;
+            const isActive = filter === tab.id;
+            const isUrgent = Boolean(tab.urgent && count > 0 && !isActive);
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setFilter(tab.id)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexShrink: 0,
+                  padding: '7px 13px',
+                  borderRadius: 'var(--radius-full)',
+                  border: isActive
+                    ? '1.5px solid var(--accent)'
+                    : isUrgent
+                      ? '1.5px solid var(--status-warning-text)'
+                      : '1px solid var(--border-primary)',
+                  background: isActive
+                    ? 'var(--accent)'
+                    : isUrgent
+                      ? 'var(--status-warning-bg)'
+                      : 'var(--bg-secondary)',
+                  color: isActive
+                    ? '#fff'
+                    : isUrgent
+                      ? 'var(--status-warning-text)'
+                      : 'var(--text-secondary)',
+                  fontSize: 'var(--font-size-xs)',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <span>{tab.label}</span>
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 5px',
+                    borderRadius: 'var(--radius-full)',
+                    background: isActive
+                      ? 'rgba(255, 255, 255, 0.22)'
+                      : isUrgent
+                        ? 'var(--status-warning-text)'
+                        : 'var(--surface-primary)',
+                    color: isActive || isUrgent ? '#fff' : 'var(--text-primary)',
+                    fontSize: 11,
+                    fontWeight: 700,
+                  }}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
 
-      <section aria-label="Order filters" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: 10, marginBottom: 'var(--space-4)' }}>
-        <input aria-label="Search order reference or customer" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search reference, status, or customer" style={controlStyle} />
-        <input aria-label="Filter by order date" type="date" value={dateFilter} onChange={(event) => setDateFilter(event.target.value)} style={controlStyle} />
-        <select aria-label="Filter by fulfillment method" value={fulfillmentFilter} onChange={(event) => setFulfillmentFilter(event.target.value)} style={controlStyle}>
-          <option value="all">All fulfillment methods</option>
-          <option value="delivery">Delivery</option>
-          <option value="pickup">Pickup</option>
-        </select>
-      </section>
-
-      <nav aria-label="Order status filters" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 'var(--space-5)' }}>
-        {TABS.map((tab) => {
-          const count = tab.id === 'action' ? actionRequiredCount
-            : tab.id === 'all' ? (pagination.total || orders.length)
-              : null;
-          return (
-            <button key={tab.id} type="button" aria-pressed={filter === tab.id} onClick={() => { setFilter(tab.id); setPage(1); }} style={{
-              padding: '7px 12px', borderRadius: 'var(--radius-full)',
-              border: filter === tab.id ? '1.5px solid var(--accent)' : '1px solid var(--border-primary)',
-              background: filter === tab.id ? 'var(--accent)' : 'var(--surface-primary)',
-              color: filter === tab.id ? '#fff' : 'var(--text-secondary)',
-              fontSize: 'var(--font-size-xs)', fontWeight: 600, cursor: 'pointer',
-            }}>
-              {tab.label}{count !== null ? ` (${count})` : ''}
-            </button>
-          );
-        })}
-      </nav>
+        <section
+          aria-label="Order filters"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <input
+            aria-label="Search order reference or customer"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search order # or customer"
+            style={{ ...controlStyle, flex: '2 1 240px' }}
+          />
+          <select
+            aria-label="Filter by fulfillment method"
+            value={fulfillmentFilter}
+            onChange={(event) => setFulfillmentFilter(event.target.value)}
+            style={{ ...controlStyle, flex: '0 1 180px' }}
+          >
+            <option value="all">All fulfillment</option>
+            <option value="delivery">Delivery</option>
+            <option value="pickup">Pickup</option>
+          </select>
+          <input
+            aria-label="Filter by order date"
+            type="date"
+            value={dateFilter}
+            onChange={(event) => setDateFilter(event.target.value)}
+            style={{ ...controlStyle, flex: '0 1 170px' }}
+          />
+          {hasActiveFilters && (
+            <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+              Clear
+            </Button>
+          )}
+        </section>
+      </div>
 
       {filteredOrders.length === 0 ? (
         <EmptyState
-          title={orders.length ? 'No orders match these filters' : 'No orders yet'}
-          description={orders.length ? 'Try another status, fulfillment method, date, or search term.' : 'Customer orders for this restaurant will appear here.'}
+          title={hasActiveFilters ? 'No orders match these filters' : 'No orders yet'}
+          description={hasActiveFilters ? 'Try another stage tab, fulfillment method, date, or search term.' : 'Customer orders for this restaurant will appear here.'}
+          action={hasActiveFilters ? <Button variant="outline" size="sm" onClick={clearFilters}>Clear filters</Button> : null}
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

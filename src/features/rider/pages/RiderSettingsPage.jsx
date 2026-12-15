@@ -7,7 +7,7 @@ import Button from '../../../components/common/Button';
 import Badge from '../../../components/common/Badge';
 import Modal from '../../../components/common/Modal';
 import UnifiedSettingsShell from '../../../components/settings/UnifiedSettingsShell';
-import { AccountLifecycleModals } from '../../../components/settings/AccountLifecycleModals';
+import { AccountLifecycleCard, AccountLifecycleModals } from '../../../components/settings/AccountLifecycleModals';
 import {
   SettingsAccountSection,
   SettingsCard,
@@ -101,6 +101,7 @@ export default function RiderSettingsPage() {
   const [gpsStatus, setGpsStatus] = useState('unchecked');
   const [deactivateOpen, setDeactivateOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [lifecycleRefreshKey, setLifecycleRefreshKey] = useState(0);
 
   const loadSettings = useCallback(async () => {
     setLoadingState('loading');
@@ -597,6 +598,15 @@ export default function RiderSettingsPage() {
       case 'preferences':
         return <SettingsPreferencesSection />;
 
+      case 'danger':
+        return (
+          <AccountLifecycleCard
+            refreshKey={lifecycleRefreshKey}
+            onOpenDeactivate={() => setDeactivateOpen(true)}
+            onOpenDelete={() => setDeleteOpen(true)}
+          />
+        );
+
       default:
         return null;
     }
@@ -759,6 +769,7 @@ export default function RiderSettingsPage() {
         onCloseDeactivate={() => setDeactivateOpen(false)}
         deleteOpen={deleteOpen}
         onCloseDelete={() => setDeleteOpen(false)}
+        onDeletionRequested={() => setLifecycleRefreshKey((k) => k + 1)}
         onNotice={(msg) => setNotice(msg)}
       />
     </>

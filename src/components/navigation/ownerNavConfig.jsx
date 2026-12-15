@@ -87,6 +87,16 @@ export const OWNER_NAV_CONFIG = [
     ),
   },
   {
+    id: 'activity',
+    label: 'Activity Logs',
+    href: '/owner/activity',
+    icon: (
+      <svg {...iconProps}>
+        <path d="M3 12h4l3-8 4 16 3-8h4" />
+      </svg>
+    ),
+  },
+  {
     id: 'settings',
     label: 'Settings',
     href: '/owner/settings',

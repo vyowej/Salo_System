@@ -222,7 +222,7 @@ function AppShell() {
       '/owner/reservations': { title: 'Reservations | SALO Owner', description: 'Review restaurant reservations.' },
       '/owner/tables': { title: 'Tables | SALO Owner', description: 'Restaurant table management.' },
       '/owner/inventory': { title: 'Inventory | SALO Owner', description: 'Restaurant inventory management.' },
-      '/owner/promotions': { title: 'Promotions | SALO Owner', description: 'Restaurant promotions.' },
+      '/owner/promotions': { title: 'Vouchers | SALO Owner', description: 'Manage restaurant discount vouchers.' },
       '/owner/team': { title: 'Team and Staff | SALO Owner', description: 'Restaurant team access.' },
       '/owner/reports': { title: 'Reports and Statistics | SALO Owner', description: 'Restaurant reports and earnings.' },
       '/owner/activity': { title: 'Activity Logs | SALO Owner', description: 'Restaurant activity history.' },
