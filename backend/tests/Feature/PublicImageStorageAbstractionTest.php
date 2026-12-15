@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Support\FileStorageService;
-use App\Support\Storage\GoogleDrivePublicImageStore;
 use App\Support\Storage\ImageStorageUnavailableException;
 use App\Support\Storage\LocalPublicImageStore;
 use App\Support\Storage\PublicImageStore;
@@ -25,14 +24,6 @@ class PublicImageStorageAbstractionTest extends TestCase
         $this->assertInstanceOf(LocalPublicImageStore::class, app(PublicImageStore::class));
     }
 
-    public function test_google_drive_driver_resolves_when_configured(): void
-    {
-        config(['salo.uploads.public_image_driver' => 'google_drive']);
-        app()->forgetInstance(PublicImageStore::class);
-
-        $this->assertInstanceOf(GoogleDrivePublicImageStore::class, app(PublicImageStore::class));
-    }
-
     public function test_file_storage_service_delegates_public_images_to_bound_store(): void
     {
         $fake = new FakePublicImageStore;
@@ -45,7 +36,7 @@ class PublicImageStorageAbstractionTest extends TestCase
         $file = UploadedFile::fake()->image('logo.png', 150, 150);
         $stored = $service->storePublicImage($file, 'restaurants/10', 'logo_image');
 
-        $this->assertStringStartsWith('gdrive:fake_', $stored['path']);
+        $this->assertStringStartsWith('restaurants/10/', $stored['path']);
         $this->assertCount(1, $fake->putCalls);
         $this->assertTrue($fake->exists($stored['path']));
 

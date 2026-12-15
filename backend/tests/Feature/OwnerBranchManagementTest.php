@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Support\AddressService;
 use App\Support\RestaurantBranchService;
-use App\Support\Storage\GoogleDrivePublicImageStore;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Config;
@@ -488,20 +487,6 @@ class OwnerBranchManagementTest extends TestCase
             ->assertOk();
 
         Storage::disk('public')->assertExists(ltrim(str_replace('/storage/', '', $sharedPhotoPath), '/'));
-
-        // Verify Google Drive path reference protection too: mock GoogleDrivePublicImageStore->delete() must NOT be called
-        $driveMock = $this->mock(GoogleDrivePublicImageStore::class);
-        $driveMock->shouldReceive('delete')->never();
-
-        $gdrivePath = 'gdrive:shared_file_id_123';
-        DB::table('menu_items')->whereIn('menu_item_id', [$rootItemId, $branchItemId])->update(['photo_image' => $gdrivePath]);
-
-        $this->actingAs($owner)
-            ->withHeader('X-Restaurant-Id', (string) $branchId)
-            ->post('/api/restaurant/menu/items/'.$branchItemId, [
-                'remove_photo' => true,
-            ], ['Accept' => 'application/json'])
-            ->assertOk();
     }
 
     public function test_cors_preflight_allows_x_restaurant_id_header(): void

@@ -711,8 +711,8 @@ class OwnerProfileService
             'reservation_max_party_size' => (int) ($row->reservation_max_party_size ?? 8),
             'reservation_notes' => $row->reservation_notes,
             'reservation_duration_minutes' => (int) ($row->reservation_duration_minutes ?? 90),
-            'reservation_duration_tiers' => ReservationDurationTiers::resolveTiers(
-                $row->reservation_duration_tiers ?? null,
+            'reservation_duration_tiers' => ReservationDurationTiers::loadForRestaurant(
+                (int) $row->restaurant_id,
                 (int) ($row->reservation_duration_minutes ?? 90),
             ),
             'reservation_turnover_buffer_minutes' => isset($row->reservation_turnover_buffer_minutes)
@@ -856,11 +856,6 @@ class OwnerProfileService
             'reservation_duration_minutes' => array_key_exists('reservation_duration_minutes', $validated)
                 ? (int) $validated['reservation_duration_minutes']
                 : (int) ($restaurant->reservation_duration_minutes ?? 90),
-            'reservation_duration_tiers' => array_key_exists('reservation_duration_tiers', $validated)
-                ? ($validated['reservation_duration_tiers'] === null
-                    ? null
-                    : json_encode(ReservationDurationTiers::validateTiers($validated['reservation_duration_tiers']), JSON_UNESCAPED_SLASHES))
-                : ($restaurant->reservation_duration_tiers ?? null),
             'reservation_turnover_buffer_minutes' => array_key_exists('reservation_turnover_buffer_minutes', $validated)
                 ? (int) $validated['reservation_turnover_buffer_minutes']
                 : (isset($restaurant->reservation_turnover_buffer_minutes)
@@ -894,8 +889,8 @@ class OwnerProfileService
             'reservation_max_party_size' => (int) ($restaurant->reservation_max_party_size ?? 8),
             'reservation_notes' => $restaurant->reservation_notes,
             'reservation_duration_minutes' => (int) ($restaurant->reservation_duration_minutes ?? 90),
-            'reservation_duration_tiers' => ReservationDurationTiers::resolveTiers(
-                $restaurant->reservation_duration_tiers ?? null,
+            'reservation_duration_tiers' => ReservationDurationTiers::loadForRestaurant(
+                (int) $targetId,
                 (int) ($restaurant->reservation_duration_minutes ?? 90),
             ),
             'reservation_turnover_buffer_minutes' => isset($restaurant->reservation_turnover_buffer_minutes)
@@ -910,8 +905,22 @@ class OwnerProfileService
             'reservation_service_fee' => round((float) ($restaurant->reservation_service_fee ?? 0), 2),
         ];
 
-        DB::transaction(function () use ($targetId, $oldValues, $updates, $user, $request): void {
+        $hasDurationTiersInput = array_key_exists('reservation_duration_tiers', $validated);
+        $validatedDurationTiers = $hasDurationTiersInput && $validated['reservation_duration_tiers'] !== null
+            ? ReservationDurationTiers::validateTiers($validated['reservation_duration_tiers'])
+            : null;
+
+        DB::transaction(function () use ($targetId, $oldValues, $updates, $hasDurationTiersInput, $validatedDurationTiers, $user, $request): void {
             DB::table('restaurants')->where('restaurant_id', $targetId)->update($updates);
+
+            if ($hasDurationTiersInput) {
+                ReservationDurationTiers::syncForRestaurant($targetId, $validatedDurationTiers);
+            }
+
+            $auditNewValues = $updates;
+            if ($hasDurationTiersInput) {
+                $auditNewValues['reservation_duration_tiers'] = $validatedDurationTiers;
+            }
 
             $this->auditLogService->record(
                 actorUserId: (int) $user->user_id,
@@ -919,7 +928,7 @@ class OwnerProfileService
                 entityType: 'restaurants',
                 entityId: $targetId,
                 oldValues: $oldValues,
-                newValues: $updates,
+                newValues: $auditNewValues,
                 request: $request,
             );
         });

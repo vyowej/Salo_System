@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Features\Riders\Services\RiderCompensationCalculator;
 use App\Features\Riders\Services\RiderService;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -75,7 +76,12 @@ class RiderPhaseR1FoundationsTest extends TestCase
 
     private function createRiderRecord(User $user, int $baseCityId, array $overrides = []): int
     {
-        return (int) DB::table('riders')->insertGetId(array_merge([
+        $availableDays = $overrides['available_days'] ?? null;
+        $preferredShifts = $overrides['preferred_shifts'] ?? null;
+        $preferredHubs = $overrides['preferred_hubs'] ?? null;
+        unset($overrides['available_days'], $overrides['preferred_shifts'], $overrides['preferred_hubs']);
+
+        $riderId = (int) DB::table('riders')->insertGetId(array_merge([
             'user_id' => $user->user_id,
             'vehicle_type' => 'motorcycle',
             'vehicle_year' => 2023,
@@ -90,6 +96,20 @@ class RiderPhaseR1FoundationsTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ], $overrides));
+
+        if ($availableDays !== null || $preferredShifts !== null || $preferredHubs !== null) {
+            RiderScheduleStore::syncRider(
+                riderId: $riderId,
+                availableDays: is_array($availableDays) ? $availableDays : ($availableDays !== null ? explode(',', (string) $availableDays) : null),
+                preferredShifts: is_array($preferredShifts) ? $preferredShifts : ($preferredShifts !== null ? explode(',', (string) $preferredShifts) : null),
+                preferredHubs: $preferredHubs,
+                syncDays: $availableDays !== null,
+                syncShifts: $preferredShifts !== null,
+                syncHubs: $preferredHubs !== null,
+            );
+        }
+
+        return $riderId;
     }
 
     public function test_rider_location_rejects_invalid_zero_and_unauthorized_inputs_and_refreshes_ttl(): void

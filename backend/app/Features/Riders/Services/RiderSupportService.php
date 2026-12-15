@@ -213,7 +213,6 @@ class RiderSupportService
         $ticketId = DB::table('rider_support_tickets')->insertGetId([
             'ticket_reference' => $reference,
             'rider_id' => $riderId,
-            'user_id' => (int) $user->user_id,
             'order_id' => $orderId,
             'category' => (string) $validated['category'],
             'priority' => (string) ($validated['priority'] ?? 'normal'),

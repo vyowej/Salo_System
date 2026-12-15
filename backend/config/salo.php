@@ -134,8 +134,8 @@ return [
     ],
 
     'uploads' => [
-        'public_image_driver' => env('PUBLIC_IMAGE_STORAGE', 'local'),
-        'private_file_driver' => env('PRIVATE_FILE_STORAGE', 'local'),
+        'public_image_driver' => 'local',
+        'private_file_driver' => 'local',
         'delivery_proof_required' => filter_var(env('SALO_DELIVERY_PROOF_REQUIRED', false), FILTER_VALIDATE_BOOLEAN),
         'max_size_kb' => (int) env('MAX_UPLOAD_SIZE_KB', 5120),
         'allowed_image_types' => array_values(array_filter(array_map(
@@ -146,14 +146,6 @@ return [
             static fn (string $ext): string => strtolower(trim($ext)),
             explode(',', (string) env('ALLOWED_DOCUMENT_TYPES', 'pdf,jpg,jpeg,png')),
         ))),
-        'google_drive' => [
-            'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
-            'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
-            'refresh_token' => env('GOOGLE_DRIVE_REFRESH_TOKEN'),
-            'public_folder_id' => env('GOOGLE_DRIVE_PUBLIC_FOLDER_ID'),
-            'timeout_seconds' => max(5, (int) env('GOOGLE_DRIVE_TIMEOUT_SECONDS', 20)),
-            'proxy_cache' => filter_var(env('GOOGLE_DRIVE_PROXY_CACHE', true), FILTER_VALIDATE_BOOLEAN),
-        ],
     ],
 
     'orders' => [
@@ -200,7 +192,6 @@ return [
         // Temporary table hold duration (minutes) during online reservation checkout.
         'payment_hold_minutes' => max(5, (int) env('SALO_RESERVATION_PAYMENT_HOLD_MINUTES', 15)),
         // Approved online payment channels for unified reservation checkout.
-        // Empty until online bank payment channels are verified on the configured Xendit account.
         'allowed_payment_channels' => [],
         // Confirmed reservations receive a reminder this many minutes before reservation_start.
         'reminder_lead_minutes' => max(15, (int) env('SALO_RESERVATION_REMINDER_LEAD_MINUTES', 120)),

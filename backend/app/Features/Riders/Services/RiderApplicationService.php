@@ -5,6 +5,7 @@ namespace App\Features\Riders\Services;
 use App\Features\Auth\Services\OtpService;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Riders\Requests\SubmitRiderApplicationRequest;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use App\Support\AddressService;
 use App\Support\AuditLogService;
@@ -152,9 +153,6 @@ class RiderApplicationService
             'emergency_contact_phone' => trim((string) ($validated['emergency_contact_phone'] ?? $validated['contact_phone'])),
             'emergency_contact_alt_phone' => ! empty($validated['emergency_contact_alt_phone']) ? trim((string) $validated['emergency_contact_alt_phone']) : null,
             'base_city_id' => $baseCityId,
-            'preferred_hubs' => $validated['preferred_hubs'] ?? null,
-            'preferred_shifts' => ! empty($validated['preferred_shifts']) ? implode(',', $validated['preferred_shifts']) : null,
-            'available_days' => ! empty($validated['available_days']) ? implode(',', $validated['available_days']) : null,
             'rider_status' => 'pending',
             'approved_at' => null,
             'updated_at' => now(),
@@ -163,14 +161,24 @@ class RiderApplicationService
         $existingRiderId = DB::table('riders')->where('user_id', $user->user_id)->value('rider_id');
         if ($existingRiderId) {
             DB::table('riders')->where('rider_id', $existingRiderId)->update($riderData);
-
-            return (int) $existingRiderId;
+            $riderId = (int) $existingRiderId;
+        } else {
+            $riderData['user_id'] = $user->user_id;
+            $riderData['created_at'] = now();
+            $riderId = (int) DB::table('riders')->insertGetId($riderData);
         }
 
-        $riderData['user_id'] = $user->user_id;
-        $riderData['created_at'] = now();
+        RiderScheduleStore::syncRider(
+            riderId: $riderId,
+            availableDays: is_array($validated['available_days'] ?? null) ? $validated['available_days'] : [],
+            preferredShifts: is_array($validated['preferred_shifts'] ?? null) ? $validated['preferred_shifts'] : [],
+            preferredHubs: $validated['preferred_hubs'] ?? null,
+            syncDays: true,
+            syncShifts: true,
+            syncHubs: true,
+        );
 
-        return (int) DB::table('riders')->insertGetId($riderData);
+        return $riderId;
     }
 
     /**
@@ -498,9 +506,6 @@ class RiderApplicationService
                 'r.emergency_contact_relationship',
                 'r.emergency_contact_phone',
                 'r.emergency_contact_alt_phone',
-                'r.preferred_hubs',
-                'r.preferred_shifts',
-                'r.available_days',
                 'r.rider_status',
                 'r.approved_at as rider_approved_at',
                 'bc.city_name as base_city_name',
@@ -613,9 +618,11 @@ class RiderApplicationService
             'bicycle_type' => $row->bicycle_type,
             'motor_wattage' => $row->motor_wattage,
             'base_city' => $row->base_city_name,
-            'preferred_hubs' => $row->preferred_hubs,
-            'preferred_shifts' => $row->preferred_shifts ? explode(',', $row->preferred_shifts) : [],
-            'available_days' => $row->available_days ? explode(',', $row->available_days) : [],
+            ...($schedule = RiderScheduleStore::loadForRider((int) $row->rider_id)) ? [
+                'preferred_hubs' => RiderScheduleStore::formatHubsCsv($schedule['preferred_hubs']),
+                'preferred_shifts' => $schedule['preferred_shifts'],
+                'available_days' => $schedule['available_days'],
+            ] : [],
             'emergency_contact_name' => $row->emergency_contact_name,
             'emergency_contact_relationship' => $row->emergency_contact_relationship,
             'emergency_contact_phone' => $row->emergency_contact_phone,

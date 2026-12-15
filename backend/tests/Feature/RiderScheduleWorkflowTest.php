@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Features\Riders\Services\RiderScheduleService;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -44,19 +45,33 @@ class RiderScheduleWorkflowTest extends TestCase
     {
         $cityId = $this->ensureCityId();
 
-        return (int) DB::table('riders')->insertGetId(array_merge([
+        $availableDays = $overrides['available_days'] ?? 'mon,tue,wed,thu,fri';
+        $preferredShifts = $overrides['preferred_shifts'] ?? 'lunch,dinner';
+        $preferredHubs = $overrides['preferred_hubs'] ?? 'Diliman, Katipunan';
+        unset($overrides['available_days'], $overrides['preferred_shifts'], $overrides['preferred_hubs']);
+
+        $riderId = (int) DB::table('riders')->insertGetId(array_merge([
             'user_id' => $user->user_id,
             'vehicle_type' => 'bicycle',
             'emergency_contact_name' => 'Test Contact',
             'emergency_contact_relationship' => 'sibling',
             'emergency_contact_phone' => '+639171234567',
             'base_city_id' => $cityId,
-            'preferred_hubs' => 'Diliman, Katipunan',
-            'preferred_shifts' => 'lunch,dinner',
-            'available_days' => 'mon,tue,wed,thu,fri',
             'rider_status' => 'active',
             'approved_at' => now()->subDays(10),
         ], $overrides));
+
+        RiderScheduleStore::syncRider(
+            riderId: $riderId,
+            availableDays: is_array($availableDays) ? $availableDays : explode(',', (string) $availableDays),
+            preferredShifts: is_array($preferredShifts) ? $preferredShifts : explode(',', (string) $preferredShifts),
+            preferredHubs: $preferredHubs,
+            syncDays: true,
+            syncShifts: true,
+            syncHubs: true,
+        );
+
+        return $riderId;
     }
 
     public function test_rider_can_view_approved_schedule_and_submit_request_notifying_admins(): void
@@ -89,9 +104,9 @@ class RiderScheduleWorkflowTest extends TestCase
 
         $requestId = (int) $submitRes->json('data.request.id');
 
-        // Approved schedule on riders table must remain unchanged while pending
-        $riderRow = DB::table('riders')->where('rider_id', $riderId)->first();
-        $this->assertSame('mon,tue,wed,thu,fri', $riderRow->available_days);
+        // Approved schedule on normalized rider schedule tables must remain unchanged while pending
+        $sched = RiderScheduleStore::loadForRider($riderId);
+        $this->assertSame(['mon', 'tue', 'wed', 'thu', 'fri'], $sched['available_days']);
 
         // Duplicate pending request is blocked
         $dupRes = $this->actingAs($riderUser)->postJson('/api/rider/schedule/requests', [
@@ -184,10 +199,10 @@ class RiderScheduleWorkflowTest extends TestCase
             ->assertJsonPath('data.request.status', 'approved')
             ->assertJsonPath('data.request.admin_remarks', 'Approved for immediate morning coverage.');
 
-        $riderRow = DB::table('riders')->where('rider_id', $riderId)->first();
-        $this->assertSame('mon,wed,fri,sat', $riderRow->available_days);
-        $this->assertSame('breakfast', $riderRow->preferred_shifts);
-        $this->assertSame('UP Town', $riderRow->preferred_hubs);
+        $sched = RiderScheduleStore::loadForRider($riderId);
+        $this->assertSame(['mon', 'wed', 'fri', 'sat'], $sched['available_days']);
+        $this->assertSame(['breakfast'], $sched['preferred_shifts']);
+        $this->assertSame(['UP Town'], $sched['preferred_hubs']);
 
         // Rider notification created
         $this->assertTrue(
@@ -215,8 +230,8 @@ class RiderScheduleWorkflowTest extends TestCase
         $this->actingAs($admin)->postJson("/api/admin/rider-schedule-requests/{$req2Id}/approve")->assertOk();
 
         // Active schedule remains mon,wed,fri,sat until future date arrives
-        $riderAfterFutureApproval = DB::table('riders')->where('rider_id', $riderId)->first();
-        $this->assertSame('mon,wed,fri,sat', $riderAfterFutureApproval->available_days);
+        $schedAfterFutureApproval = RiderScheduleStore::loadForRider($riderId);
+        $this->assertSame(['mon', 'wed', 'fri', 'sat'], $schedAfterFutureApproval['available_days']);
 
         $riderView = $this->actingAs($riderUser)->getJson('/api/rider/schedule')->assertOk();
         $riderView->assertJsonPath('data.approved_schedule.available_days', ['mon', 'wed', 'fri', 'sat'])
@@ -228,9 +243,9 @@ class RiderScheduleWorkflowTest extends TestCase
             ->update(['effective_date' => $today]);
 
         app(RiderScheduleService::class)->promoteDueApprovedSchedules($riderId);
-        $riderPromoted = DB::table('riders')->where('rider_id', $riderId)->first();
-        $this->assertSame('sat,sun', $riderPromoted->available_days);
-        $this->assertSame('flexible', $riderPromoted->preferred_shifts);
+        $schedPromoted = RiderScheduleStore::loadForRider($riderId);
+        $this->assertSame(['sat', 'sun'], $schedPromoted['available_days']);
+        $this->assertSame(['flexible'], $schedPromoted['preferred_shifts']);
     }
 
     public function test_admin_rejection_requires_remarks_preserves_schedule_and_notifies_rider(): void
@@ -261,8 +276,8 @@ class RiderScheduleWorkflowTest extends TestCase
             ->assertJsonPath('data.request.admin_remarks', 'Late night Sunday coverage is already at capacity.');
 
         // Approved schedule unchanged
-        $riderRow = DB::table('riders')->where('rider_id', $riderId)->first();
-        $this->assertSame('mon,tue,wed,thu,fri', $riderRow->available_days);
+        $sched = RiderScheduleStore::loadForRider($riderId);
+        $this->assertSame(['mon', 'tue', 'wed', 'thu', 'fri'], $sched['available_days']);
 
         // Rider notification created
         $this->assertTrue(
@@ -337,8 +352,8 @@ class RiderScheduleWorkflowTest extends TestCase
         $this->actingAs($riderUser)->postJson("/api/rider/schedule/requests/{$reqId}/cancel")->assertStatus(409);
 
         // Approved schedule unchanged
-        $riderRow = DB::table('riders')->where('rider_id', $riderId)->first();
-        $this->assertSame('mon,tue,wed,thu,fri', $riderRow->available_days);
+        $sched = RiderScheduleStore::loadForRider($riderId);
+        $this->assertSame(['mon', 'tue', 'wed', 'thu', 'fri'], $sched['available_days']);
 
         // Admin list reflects cancelled status and Admin notification exists
         $adminList = $this->actingAs($admin)->getJson('/api/admin/rider-schedule-requests?status=cancelled')->assertOk();

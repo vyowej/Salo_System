@@ -362,7 +362,6 @@ export default function AdminFinancePage() {
                 Provider
                 <select aria-label="Filter by provider" value={refundProviderFilter} onChange={(e) => setRefundProviderFilter(e.target.value)}>
                   <option value="all">All providers</option>
-                  <option value="xendit">Xendit</option>
                   <option value="sandbox">Sandbox</option>
                 </select>
               </label>

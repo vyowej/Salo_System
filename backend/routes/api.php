@@ -32,7 +32,6 @@ use App\Features\Locations\Controllers\CustomerAddressController;
 use App\Features\Locations\Controllers\LocationLookupController;
 use App\Features\Locations\Controllers\RestaurantLocationController;
 use App\Features\Locations\Controllers\TrackingController;
-use App\Features\Media\Controllers\PublicImageProxyController;
 use App\Features\Notifications\Controllers\NotificationController;
 use App\Features\Orders\Controllers\CustomerOrderController;
 use App\Features\Orders\Controllers\DeliveryFeeQuoteController;
@@ -73,10 +72,6 @@ use App\Features\Riders\Controllers\RiderSupportController;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-
-Route::get('/media/images/{fileId}', [PublicImageProxyController::class, 'show'])
-    ->where('fileId', '[A-Za-z0-9_-]{10,128}')
-    ->middleware('throttle:600,1');
 
 Route::get('/health', function () {
     $database = 'down';
@@ -507,8 +502,6 @@ Route::prefix('admin')->middleware(['auth', 'role:admin'])->group(function (): v
 });
 
 Route::post('/payments/webhook', [PaymentController::class, 'webhook'])->middleware('throttle:60,1');
-Route::post('/payments/xendit/webhook', [PaymentController::class, 'xenditWebhook'])->middleware('throttle:60,1');
-Route::post('/payments/xendit/refund-webhook', [PaymentController::class, 'xenditRefundWebhook'])->middleware('throttle:60,1');
 
 Route::prefix('locations')->middleware('throttle:120,1')->group(function (): void {
     Route::get('/provinces', [LocationLookupController::class, 'provinces']);

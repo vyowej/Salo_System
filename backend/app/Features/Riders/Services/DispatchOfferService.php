@@ -6,6 +6,7 @@ use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Services\DeliveryFeeCalculator;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Reviews\Services\PlatformSettingsService;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Features\Riders\Exceptions\DispatchConflictException;
 use App\Models\User;
 use App\Support\AuditLogService;
@@ -205,13 +206,20 @@ class DispatchOfferService
                 'r.rider_id',
                 'r.user_id',
                 'r.vehicle_type',
-                'r.available_days',
-                'r.preferred_shifts',
             ])
             ->get();
 
         if ($riders->isEmpty()) {
             return [];
+        }
+
+        $scheduleMap = RiderScheduleStore::loadForRiders(
+            $riders->pluck('rider_id')->map(static fn ($id): int => (int) $id)->all()
+        );
+        foreach ($riders as $r) {
+            $sched = $scheduleMap[(int) $r->rider_id] ?? ['available_days' => [], 'preferred_shifts' => []];
+            $r->available_days = $sched['available_days'];
+            $r->preferred_shifts = $sched['preferred_shifts'];
         }
 
         $attemptedRiderIds = DB::table('batch_offer_attempts')

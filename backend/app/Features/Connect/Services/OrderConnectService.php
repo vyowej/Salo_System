@@ -188,7 +188,6 @@ class OrderConnectService
             $callLogId = (int) DB::table('call_logs')->insertGetId([
                 'order_id' => $orderId,
                 'rider_id' => $riderId,
-                'customer_id' => (int) $order->customer_id,
                 'attempt_no' => $attemptNo,
                 'status' => 'pending',
                 'counted_as_strike' => false,
@@ -846,7 +845,6 @@ class OrderConnectService
             ->all();
 
         DB::table('customer_incidents')->insert([
-            'user_id' => (int) $order->customer_id,
             'order_id' => $orderId,
             'type' => 'unreachable_cancelled',
             'details' => json_encode([

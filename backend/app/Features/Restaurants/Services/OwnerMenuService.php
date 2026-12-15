@@ -252,10 +252,6 @@ class OwnerMenuService
             );
         });
 
-        if ($newName !== $category->category_name) {
-            $this->bestEffortRenameCategoryFolder($restaurant, $categoryId, $newName);
-        }
-
         return collect($this->listCategories($user, $targetId))->firstWhere('id', $categoryId);
     }
 
@@ -393,7 +389,7 @@ class OwnerMenuService
         });
 
         if ((int) $category->is_published !== 1) {
-            $this->bestEffortTrashCategoryFolder($restaurant, $categoryId, (string) $category->category_name);
+            // Local storage deletes unreferenced item photos individually.
         }
     }
 
@@ -967,7 +963,7 @@ class OwnerMenuService
         $this->deleteOldMenuPhotoIfReplaced($oldPhoto, $newPhoto);
 
         if ($categoryId !== (int) $existing->menu_category_id && $newlyStoredPath === null && ! $removePhoto && $newPhoto !== null) {
-            $this->fileStorageService->moveMenuPhotoToCategory($newPhoto, $this->buildCategoryFolderContext($restaurant, $categoryId));
+            // Photo stays on local public disk.
         }
 
         return $this->getFormattedItem($itemId, $targetId);
@@ -1221,52 +1217,6 @@ class OwnerMenuService
             'menu_category_id' => $categoryId,
             'category_name' => $resolvedCatName,
         ];
-    }
-
-    private function bestEffortEnsureCategoryFolder(object $restaurant, int $categoryId, string $categoryName): void
-    {
-        if (strtolower(trim((string) config('salo.uploads.public_image_driver', 'local'))) !== 'google_drive') {
-            return;
-        }
-
-        try {
-            $this->fileStorageService->folders()->resolveMenuCategoryFolder(
-                $this->buildCategoryFolderContext($restaurant, $categoryId, $categoryName)
-            );
-        } catch (\Throwable $e) {
-            Log::warning('Best-effort Drive category folder creation failed.', ['category_id' => $categoryId, 'error' => $e->getMessage()]);
-        }
-    }
-
-    private function bestEffortRenameCategoryFolder(object $restaurant, int $categoryId, string $newName): void
-    {
-        if (strtolower(trim((string) config('salo.uploads.public_image_driver', 'local'))) !== 'google_drive') {
-            return;
-        }
-
-        try {
-            $this->fileStorageService->folders()->renameMenuCategoryFolder(
-                $this->buildCategoryFolderContext($restaurant, $categoryId, $newName),
-                $newName,
-            );
-        } catch (\Throwable $e) {
-            Log::warning('Best-effort Drive category folder rename failed.', ['category_id' => $categoryId, 'error' => $e->getMessage()]);
-        }
-    }
-
-    private function bestEffortTrashCategoryFolder(object $restaurant, int $categoryId, string $categoryName): void
-    {
-        if (strtolower(trim((string) config('salo.uploads.public_image_driver', 'local'))) !== 'google_drive') {
-            return;
-        }
-
-        try {
-            $this->fileStorageService->folders()->trashMenuCategoryFolder(
-                $this->buildCategoryFolderContext($restaurant, $categoryId, $categoryName)
-            );
-        } catch (\Throwable $e) {
-            Log::warning('Best-effort Drive category folder trash failed.', ['category_id' => $categoryId, 'error' => $e->getMessage()]);
-        }
     }
 
     /**

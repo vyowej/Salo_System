@@ -5,7 +5,6 @@ namespace App\Features\Payments\Services;
 use App\Features\Admin\Services\LedgerService;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderTimestampFormatter;
-use App\Features\Payments\Exceptions\XenditTimeoutException;
 use App\Features\Payments\Providers\PaymentProviderInterface;
 use App\Features\Payments\Providers\PaymentProviderResolver;
 use App\Features\Payments\Support\PaymentStatusMapper;
@@ -234,13 +233,6 @@ class PaymentService
             return $newPaymentId;
         });
 
-        $driver = strtolower(trim((string) config('salo.payments.driver', 'sandbox')));
-        if ($driver === 'xendit') {
-            $this->initiateProviderPayment($paymentId, [
-                'payer_email' => $user->email,
-            ], $user);
-        }
-
         return $this->getCustomerPayment($user, $paymentId);
     }
 
@@ -307,7 +299,7 @@ class PaymentService
             'allowed_payment_channels' => $allowedChannels,
             'online_bank_supported' => $onlineBankSupported,
             'payment_blocker_message' => $allowedChannels === []
-                ? 'Online bank payment channels are not yet verified on the configured Xendit account.'
+                ? 'Online bank payment channels are not yet enabled for reservation checkout.'
                 : null,
             'latest_payment' => $latestPaymentRow ? $this->formatPayment($latestPaymentRow) : null,
         ];
@@ -338,7 +330,7 @@ class PaymentService
             throw ValidationException::withMessages([
                 'payment_method' => [
                     $allowedChannels === []
-                        ? 'Approved online bank payment channels are not yet verified on the configured Xendit account.'
+                        ? 'Approved online bank payment channels are not yet enabled for reservation checkout.'
                         : "Payment method '{$cleanChannel}' is not permitted for reservation checkout. Allowed: ".implode(', ', $allowedChannels).'.',
                 ],
             ]);
@@ -524,13 +516,6 @@ class PaymentService
             return $newPaymentId;
         });
 
-        $driver = strtolower(trim((string) config('salo.payments.driver', 'sandbox')));
-        if ($driver === 'xendit') {
-            $this->initiateProviderPayment($paymentId, [
-                'payer_email' => $user->email,
-            ], $user);
-        }
-
         return $this->getCustomerPayment($user, $paymentId);
     }
 
@@ -630,9 +615,7 @@ class PaymentService
             }
 
             $wasVoided = $payment->payment_status === 'voided';
-            $allowLateWebhookOnVoided = $wasVoided && $customer === null && $providerName === 'xendit';
-
-            if (! $allowLateWebhookOnVoided && ! in_array($payment->payment_status, ['pending', 'requires_customer_action', 'processing', 'authorized'], true)) {
+            if (! in_array($payment->payment_status, ['pending', 'requires_customer_action', 'processing', 'authorized'], true)) {
                 throw new ConflictHttpException("Payment cannot be confirmed from status '{$payment->payment_status}'.");
             }
 
@@ -696,7 +679,7 @@ class PaymentService
             }
 
             $resolvedEventKey = $eventKey ?: "confirm_{$paymentId}";
-            $eventProviderName = str_starts_with($resolvedEventKey, 'xendit_') ? 'xendit' : $channel;
+            $eventProviderName = $providerName ?: $channel;
             DB::table('payment_events')->insertOrIgnore([
                 'provider_name' => $eventProviderName,
                 'event_key' => $resolvedEventKey,
@@ -855,7 +838,7 @@ class PaymentService
     }
 
     /**
-     * Initiate a provider payment (e.g. Xendit Test Mode) for an existing SALO online payment record.
+     * Initiate a provider payment for an existing SALO online payment record.
      * Protected by an atomic per-payment cache lock, short DB state checks, and safe timeout tracking.
      *
      * @param  array<string, mixed>  $context
@@ -932,9 +915,6 @@ class PaymentService
                     'currency' => 'PHP',
                     'payer_email' => $context['payer_email'] ?? null,
                 ]);
-            } catch (XenditTimeoutException $e) {
-                $this->recordInitiationOutcome($paymentId, 'uncertain', $payment->payment_reference);
-                throw new HttpException(504, 'Payment initiation timed out; outcome is uncertain. Please refresh payment status before retrying.', $e);
             } catch (\Throwable $e) {
                 $this->recordInitiationOutcome($paymentId, 'failed', $payment->payment_reference);
                 throw $e;
@@ -1013,179 +993,6 @@ class PaymentService
                 'updated_at' => now(),
             ]);
         });
-    }
-
-    /**
-     * Handle a verified Xendit Test Mode invoice webhook callback.
-     *
-     * @return array<string, mixed>
-     */
-    public function handleXenditWebhook(Request $request): array
-    {
-        if (
-            strtolower(trim((string) config('salo.payments.driver', ''))) !== 'xendit'
-            || app()->environment('production')
-            || strtolower(trim((string) config('services.xendit.mode', ''))) !== 'test'
-        ) {
-            throw new AccessDeniedHttpException('Xendit Test Mode webhook is disabled in this environment.');
-        }
-
-        $expectedToken = trim((string) config('services.xendit.webhook_token', ''));
-        $providedToken = trim((string) $request->header('x-callback-token', ''));
-
-        if ($expectedToken === '' || $providedToken === '' || ! hash_equals($expectedToken, $providedToken)) {
-            throw new AccessDeniedHttpException('Invalid Xendit callback verification token.');
-        }
-
-        $validated = $request->validate([
-            'id' => ['required', 'string', 'max:120'],
-            'external_id' => ['required', 'string', 'max:100'],
-            'status' => ['required', 'string', 'max:50'],
-            'amount' => ['required', 'numeric', 'gt:0'],
-            'currency' => ['required', 'string', 'size:3'],
-            'payment_method' => ['nullable', 'string', 'max:50'],
-            'payment_channel' => ['nullable', 'string', 'max:50'],
-        ]);
-
-        $rawStatus = strtoupper(trim((string) $validated['status']));
-        $mappedStatus = PaymentStatusMapper::mapXenditStatus($rawStatus);
-        if ($mappedStatus === null) {
-            throw ValidationException::withMessages([
-                'status' => ['Unsupported Xendit payment status.'],
-            ]);
-        }
-
-        $invoiceId = trim((string) $validated['id']);
-        $externalId = trim((string) $validated['external_id']);
-        $currency = strtoupper(trim((string) $validated['currency']));
-        $callbackAmountCents = (int) round(((float) $validated['amount']) * 100);
-        $eventKey = "xendit_{$invoiceId}_{$rawStatus}";
-
-        if ($currency !== 'PHP') {
-            throw ValidationException::withMessages([
-                'currency' => ['Unsupported callback currency.'],
-            ]);
-        }
-
-        $confirmedPaymentId = DB::transaction(function () use ($externalId, $invoiceId, $callbackAmountCents, $mappedStatus, $rawStatus, $eventKey, $validated, $request): int|array {
-            $locked = DB::table('payments')->where('payment_reference', $externalId)->lockForUpdate()->first();
-            if (! $locked) {
-                throw new NotFoundHttpException('Payment not found for external_id.');
-            }
-
-            if ($locked->payment_type !== 'payment' || $locked->payment_method === 'cash') {
-                throw new ConflictHttpException('Webhook target is not an online payment.');
-            }
-
-            $lockedMeta = $this->decodeMeta($locked->provider_response ?? null);
-            $storedProvider = $locked->provider_name ?? ($lockedMeta['provider'] ?? null);
-            if ($storedProvider !== null && $storedProvider !== '' && $storedProvider !== 'xendit') {
-                throw new ConflictHttpException('Webhook target does not belong to the Xendit provider.');
-            }
-
-            $expectedAmountCents = (int) round(((float) $locked->amount) * 100);
-            if ($callbackAmountCents !== $expectedAmountCents) {
-                throw ValidationException::withMessages([
-                    'amount' => ['Callback amount does not match payment amount.'],
-                ]);
-            }
-
-            $storedProviderId = $locked->provider_payment_id ?? ($lockedMeta['provider_payment_id'] ?? null);
-            if ($storedProviderId !== null && $storedProviderId !== '' && $storedProviderId !== $invoiceId) {
-                throw ValidationException::withMessages([
-                    'id' => ['Callback invoice ID does not match stored provider payment ID.'],
-                ]);
-            }
-
-            if ($mappedStatus === 'paid') {
-                return (int) $locked->payment_id;
-            }
-
-            $now = now();
-            $safeEventPayload = json_encode([
-                'status' => $rawStatus,
-                'mapped_status' => $mappedStatus,
-                'provider_payment_id' => $invoiceId,
-                'external_id' => $locked->payment_reference,
-                'payment_channel' => $validated['payment_channel'] ?? ($validated['payment_method'] ?? null),
-            ], JSON_UNESCAPED_SLASHES);
-
-            // Never overwrite an already-paid, refunded, or terminal payment with a failure/expired callback.
-            if (in_array($locked->payment_status, ['paid', 'partially_refunded', 'refunded', 'cancelled'], true) || $locked->payment_status === $mappedStatus) {
-                DB::table('payment_events')->insertOrIgnore([
-                    'provider_name' => 'xendit',
-                    'event_key' => $eventKey,
-                    'payment_id' => (int) $locked->payment_id,
-                    'payload' => $safeEventPayload,
-                    'processing_status' => 'ignored',
-                    'processed_at' => $now,
-                    'created_at' => $now,
-                ]);
-
-                return $this->formatPayment($locked);
-            }
-
-            if (in_array($mappedStatus, ['failed', 'declined', 'expired', 'voided', 'cancelled'], true)
-                && in_array($locked->payment_status, ['pending', 'requires_customer_action', 'processing', 'authorized'], true)) {
-                $lockedMeta['provider'] = 'xendit';
-                $lockedMeta['provider_payment_id'] = $invoiceId;
-                $lockedMeta['provider_reference'] = $invoiceId;
-                $lockedMeta['xendit_status'] = $rawStatus;
-
-                $updates = [
-                    'payment_status' => $mappedStatus,
-                    'provider_response' => json_encode($lockedMeta, JSON_UNESCAPED_SLASHES),
-                    'updated_at' => $now,
-                ];
-                if (Schema::hasColumn('payments', 'provider_name')) {
-                    $updates['provider_name'] = 'xendit';
-                }
-                if (Schema::hasColumn('payments', 'provider_payment_id')) {
-                    $updates['provider_payment_id'] = $invoiceId;
-                }
-
-                DB::table('payments')
-                    ->where('payment_id', $locked->payment_id)
-                    ->update($updates);
-
-                $this->auditLogService->record(
-                    actorUserId: (int) $locked->customer_id,
-                    action: "xendit_payment_{$mappedStatus}",
-                    entityType: 'payments',
-                    entityId: (int) $locked->payment_id,
-                    oldValues: ['payment_status' => $locked->payment_status],
-                    newValues: ['payment_status' => $mappedStatus, 'provider_reference' => $invoiceId],
-                    request: $request,
-                );
-            }
-
-            DB::table('payment_events')->insertOrIgnore([
-                'provider_name' => 'xendit',
-                'event_key' => $eventKey,
-                'payment_id' => (int) $locked->payment_id,
-                'payload' => $safeEventPayload,
-                'processing_status' => 'processed',
-                'processed_at' => $now,
-                'created_at' => $now,
-            ]);
-
-            $fresh = DB::table('payments')->where('payment_id', $locked->payment_id)->first();
-
-            return $this->formatPayment($fresh);
-        });
-
-        if (is_array($confirmedPaymentId)) {
-            return $confirmedPaymentId;
-        }
-
-        return $this->confirmOnlinePayment(
-            paymentId: $confirmedPaymentId,
-            customer: null,
-            providerReference: $invoiceId,
-            eventKey: $eventKey,
-            request: $request,
-            providerName: 'xendit',
-        );
     }
 
     /**

@@ -436,20 +436,6 @@ class ProfileChangeRequestService
             );
         });
 
-        if ($decision === 'approve' && $row->entity_type === 'restaurant' && ! empty($payload['restaurant_name']) && strtolower(trim((string) config('salo.uploads.public_image_driver', 'local'))) === 'google_drive') {
-            try {
-                $targetRestaurant = DB::table('restaurants')
-                    ->where('restaurant_id', $row->entity_id)
-                    ->first(['restaurant_id', 'parent_restaurant_id', 'brand_restaurant_id']);
-                $brandId = $targetRestaurant
-                    ? (int) ($targetRestaurant->brand_restaurant_id ?: ($targetRestaurant->parent_restaurant_id ?: $targetRestaurant->restaurant_id))
-                    : (int) $row->entity_id;
-                $this->fileStorageService->folders()->renameRestaurantBrandFolder($brandId, (string) $payload['restaurant_name']);
-            } catch (\Throwable) {
-                // Best-effort Drive folder rename; DB name update already committed.
-            }
-        }
-
         return $this->getChangeRequestById($requestId);
     }
 

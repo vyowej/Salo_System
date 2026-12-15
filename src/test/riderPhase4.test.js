@@ -103,10 +103,10 @@ test('Phase 4 Rider: deliveryFormatters, AvailableDeliveryCard, RiderAvatarContr
       rider_profile: {
         rider_id: 7,
         rider_status: 'active',
-        profile_photo: 'http://localhost/api/media/images/abc1234567890',
+        profile_photo: 'http://localhost/storage/riders/7/profile/avatar.jpg',
       },
     });
-    assert.equal(normalized.avatar, 'http://localhost/api/media/images/abc1234567890');
+    assert.equal(normalized.avatar, 'http://localhost/storage/riders/7/profile/avatar.jpg');
   } finally {
     await server.close();
   }

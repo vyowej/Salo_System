@@ -27,8 +27,7 @@ class FakePublicImageStore implements PublicImageStore
             throw $exception;
         }
 
-        $id = 'fake_'.Str::random(16);
-        $stored = 'gdrive:'.$id;
+        $stored = trim($directory, '/').'/'.$name;
         $content = (string) @file_get_contents($localPath);
 
         $this->files[$stored] = [
@@ -69,14 +68,14 @@ class FakePublicImageStore implements PublicImageStore
 
     public function url(string $storedValue): ?string
     {
-        if (! str_starts_with($storedValue, 'gdrive:')) {
+        $trimmed = ltrim(trim($storedValue), '/');
+        if ($trimmed === '') {
             return null;
         }
 
-        $id = substr($storedValue, strlen('gdrive:'));
         $appUrl = rtrim((string) config('app.url', 'http://localhost:8000'), '/');
 
-        return $appUrl.'/api/media/images/'.$id;
+        return $appUrl.'/storage/'.$trimmed;
     }
 
     public function readStream(string $storedValue): array

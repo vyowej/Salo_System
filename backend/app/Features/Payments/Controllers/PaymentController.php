@@ -113,24 +113,4 @@ class PaymentController extends Controller
             message: 'Webhook processed.',
         );
     }
-
-    public function xenditWebhook(Request $request): JsonResponse
-    {
-        $payment = $this->paymentService->handleXenditWebhook($request);
-
-        return ApiResponse::success(
-            data: ['payment' => $payment],
-            message: 'Xendit webhook processed.',
-        );
-    }
-
-    public function xenditRefundWebhook(Request $request): JsonResponse
-    {
-        $refund = $this->refundService->handleXenditRefundWebhook($request);
-
-        return ApiResponse::success(
-            data: ['refund' => $refund],
-            message: 'Xendit refund webhook processed.',
-        );
-    }
 }

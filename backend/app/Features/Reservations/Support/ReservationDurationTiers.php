@@ -2,6 +2,7 @@
 
 namespace App\Features\Reservations\Support;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class ReservationDurationTiers
@@ -201,5 +202,65 @@ final class ReservationDurationTiers
         }
 
         return $normalized;
+    }
+
+    /**
+     * Load normalized duration tiers for a restaurant from restaurant_reservation_duration_tiers.
+     *
+     * @return array<int, array{min_guests: int, max_guests: ?int, duration_minutes: int}>
+     */
+    public static function loadForRestaurant(int $restaurantId, ?int $legacyDurationMinutes = null): array
+    {
+        $rows = DB::table('restaurant_reservation_duration_tiers')
+            ->where('restaurant_id', $restaurantId)
+            ->orderBy('sort_order')
+            ->orderBy('min_guests')
+            ->get(['min_guests', 'max_guests', 'duration_minutes']);
+
+        if ($rows->isNotEmpty()) {
+            return $rows->map(static fn (object $r): array => [
+                'min_guests' => (int) $r->min_guests,
+                'max_guests' => $r->max_guests !== null ? (int) $r->max_guests : null,
+                'duration_minutes' => (int) $r->duration_minutes,
+            ])->values()->all();
+        }
+
+        return self::resolveTiers(null, $legacyDurationMinutes);
+    }
+
+    /**
+     * Replace a restaurant's normalized duration tiers (pass null to reset to defaults).
+     *
+     * @param  array<int, array<string, mixed>>|null  $tiers
+     * @return array<int, array{min_guests: int, max_guests: ?int, duration_minutes: int}>|null
+     */
+    public static function syncForRestaurant(int $restaurantId, ?array $tiers): ?array
+    {
+        DB::table('restaurant_reservation_duration_tiers')
+            ->where('restaurant_id', $restaurantId)
+            ->delete();
+
+        if ($tiers === null) {
+            return null;
+        }
+
+        $validated = self::validateTiers($tiers);
+        $now = now();
+        $rows = [];
+        foreach ($validated as $idx => $tier) {
+            $rows[] = [
+                'restaurant_id' => $restaurantId,
+                'min_guests' => $tier['min_guests'],
+                'max_guests' => $tier['max_guests'],
+                'duration_minutes' => $tier['duration_minutes'],
+                'sort_order' => $idx,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+
+        DB::table('restaurant_reservation_duration_tiers')->insert($rows);
+
+        return $validated;
     }
 }

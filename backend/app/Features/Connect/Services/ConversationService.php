@@ -69,7 +69,7 @@ class ConversationService
             'conversation' => [
                 'id' => (int) $conversation->id,
                 'order_id' => $orderId,
-                'customer_id' => (int) $conversation->customer_id,
+                'customer_id' => (int) $context->customer_id,
                 'rider_id' => (int) $conversation->rider_id,
                 'is_read_only' => $isReadOnly,
             ],
@@ -210,7 +210,6 @@ class ConversationService
         $now = now();
         $id = (int) DB::table('conversations')->insertGetId([
             'order_id' => (int) $context->order_id,
-            'customer_id' => (int) $context->customer_id,
             'rider_id' => (int) $context->rider_id,
             'created_at' => $now,
             'updated_at' => $now,

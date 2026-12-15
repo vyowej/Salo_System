@@ -442,7 +442,6 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
         $callLogId = (int) DB::table('call_logs')->insertGetId([
             'order_id' => $fx['orderId'],
             'rider_id' => $fx['riderId'],
-            'customer_id' => $fx['customer']->user_id,
             'attempt_no' => (int) config('salo.connect.max_strikes', 3),
             'status' => 'pending',
             'counted_as_strike' => false,
@@ -485,7 +484,6 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
         DB::table('call_logs')->insert([
             'order_id' => $fx['orderId'],
             'rider_id' => $fx['riderId'],
-            'customer_id' => $fx['customer']->user_id,
             'attempt_no' => (int) config('salo.connect.max_strikes', 3),
             'status' => 'pending',
             'counted_as_strike' => false,
@@ -529,7 +527,6 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
         $nullCallId = (int) DB::table('call_logs')->insertGetId([
             'order_id' => $fxNull['orderId'],
             'rider_id' => $fxNull['riderId'],
-            'customer_id' => $fxNull['customer']->user_id,
             'attempt_no' => (int) config('salo.connect.max_strikes', 3),
             'status' => 'pending',
             'counted_as_strike' => false,

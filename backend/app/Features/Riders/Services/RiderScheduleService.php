@@ -3,6 +3,7 @@
 namespace App\Features\Riders\Services;
 
 use App\Features\Notifications\Services\NotificationService;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use App\Support\AuditLogService;
 use Carbon\Carbon;
@@ -64,18 +65,13 @@ class RiderScheduleService
                 throw new ConflictHttpException('You already have a pending schedule change request awaiting review.');
             }
 
+            $currentSchedule = RiderScheduleStore::loadForRider((int) $rider->rider_id);
             $now = now();
             $requestId = (int) DB::table('rider_schedule_change_requests')->insertGetId([
                 'rider_id' => $rider->rider_id,
                 'entry_type' => 'rider_request',
                 'status' => 'pending',
-                'previous_available_days' => $rider->available_days,
-                'previous_preferred_shifts' => $rider->preferred_shifts,
-                'previous_preferred_hubs' => $rider->preferred_hubs,
                 'previous_effective_date' => $rider->schedule_effective_date ?? ($rider->approved_at ? Carbon::parse($rider->approved_at)->toDateString() : null),
-                'requested_available_days' => implode(',', $normalized['available_days']),
-                'requested_preferred_shifts' => implode(',', $normalized['preferred_shifts']),
-                'requested_preferred_hubs' => $normalized['preferred_hubs'],
                 'effective_date' => $normalized['effective_date'],
                 'reason' => $normalized['reason'],
                 'submitted_by_user_id' => $user->user_id,
@@ -83,6 +79,21 @@ class RiderScheduleService
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+
+            RiderScheduleStore::syncRequestScope(
+                $requestId,
+                'previous',
+                $currentSchedule['available_days'],
+                $currentSchedule['preferred_shifts'],
+                $currentSchedule['preferred_hubs'],
+            );
+            RiderScheduleStore::syncRequestScope(
+                $requestId,
+                'requested',
+                $normalized['available_days'],
+                $normalized['preferred_shifts'],
+                $normalized['preferred_hubs'],
+            );
 
             $this->auditLogService->record(
                 actorUserId: (int) $user->user_id,
@@ -229,8 +240,14 @@ class RiderScheduleService
             ->orderByDesc('req.schedule_request_id')
             ->paginate($perPage);
 
-        $items = collect($paginator->items())
-            ->map(fn (object $row): array => $this->formatRequestRow($row))
+        $pageRows = $paginator->items();
+        $scheduleMap = RiderScheduleStore::loadForRequests(array_map(
+            static fn (object $row): int => (int) $row->schedule_request_id,
+            $pageRows,
+        ));
+
+        $items = collect($pageRows)
+            ->map(fn (object $row): array => $this->formatRequestRow($row, $scheduleMap[(int) $row->schedule_request_id] ?? null))
             ->values()
             ->all();
 
@@ -287,17 +304,28 @@ class RiderScheduleService
 
             abort_unless($rider !== null, 404, 'Rider not found.');
 
+            $currentSchedule = RiderScheduleStore::loadForRider((int) $rider->rider_id);
+            $reqSchedules = RiderScheduleStore::loadForRequests([$requestId])[$requestId] ?? null;
+            $requested = $reqSchedules['requested'] ?? ['available_days' => [], 'preferred_shifts' => [], 'preferred_hubs' => []];
+
             $now = now();
             $todayManila = now('Asia/Manila')->toDateString();
             $shouldApplyNow = (string) $reqRow->effective_date <= $todayManila;
 
             if ($shouldApplyNow) {
+                RiderScheduleStore::syncRider(
+                    riderId: (int) $rider->rider_id,
+                    availableDays: $requested['available_days'],
+                    preferredShifts: $requested['preferred_shifts'],
+                    preferredHubs: $requested['preferred_hubs'],
+                    syncDays: true,
+                    syncShifts: true,
+                    syncHubs: true,
+                );
+
                 DB::table('riders')
                     ->where('rider_id', $rider->rider_id)
                     ->update([
-                        'available_days' => $reqRow->requested_available_days,
-                        'preferred_shifts' => $reqRow->requested_preferred_shifts,
-                        'preferred_hubs' => $reqRow->requested_preferred_hubs,
                         'schedule_effective_date' => $reqRow->effective_date,
                         'updated_at' => $now,
                     ]);
@@ -320,14 +348,14 @@ class RiderScheduleService
                 entityType: 'rider_schedule_change_requests',
                 entityId: $requestId,
                 oldValues: [
-                    'available_days' => $rider->available_days,
-                    'preferred_shifts' => $rider->preferred_shifts,
-                    'preferred_hubs' => $rider->preferred_hubs,
+                    'available_days' => implode(',', $currentSchedule['available_days']),
+                    'preferred_shifts' => implode(',', $currentSchedule['preferred_shifts']),
+                    'preferred_hubs' => RiderScheduleStore::formatHubsCsv($currentSchedule['preferred_hubs']),
                 ],
                 newValues: [
-                    'available_days' => $reqRow->requested_available_days,
-                    'preferred_shifts' => $reqRow->requested_preferred_shifts,
-                    'preferred_hubs' => $reqRow->requested_preferred_hubs,
+                    'available_days' => implode(',', $requested['available_days']),
+                    'preferred_shifts' => implode(',', $requested['preferred_shifts']),
+                    'preferred_hubs' => RiderScheduleStore::formatHubsCsv($requested['preferred_hubs']),
                     'effective_date' => $reqRow->effective_date,
                     'applied_immediately' => $shouldApplyNow,
                 ],
@@ -442,6 +470,7 @@ class RiderScheduleService
 
             abort_unless($rider !== null, 404, 'Rider not found.');
 
+            $currentSchedule = RiderScheduleStore::loadForRider($riderId);
             $now = now();
             $todayManila = now('Asia/Manila')->toDateString();
             $shouldApplyNow = $normalized['effective_date'] <= $todayManila;
@@ -453,13 +482,7 @@ class RiderScheduleService
                 'rider_id' => $riderId,
                 'entry_type' => 'admin_update',
                 'status' => 'approved',
-                'previous_available_days' => $rider->available_days,
-                'previous_preferred_shifts' => $rider->preferred_shifts,
-                'previous_preferred_hubs' => $rider->preferred_hubs,
                 'previous_effective_date' => $rider->schedule_effective_date ?? ($rider->approved_at ? Carbon::parse($rider->approved_at)->toDateString() : null),
-                'requested_available_days' => $daysCsv,
-                'requested_preferred_shifts' => $shiftsCsv,
-                'requested_preferred_hubs' => $normalized['preferred_hubs'],
                 'effective_date' => $normalized['effective_date'],
                 'reason' => $normalized['reason'],
                 'submitted_by_user_id' => $admin->user_id,
@@ -472,13 +495,35 @@ class RiderScheduleService
                 'updated_at' => $now,
             ]);
 
+            RiderScheduleStore::syncRequestScope(
+                $historyId,
+                'previous',
+                $currentSchedule['available_days'],
+                $currentSchedule['preferred_shifts'],
+                $currentSchedule['preferred_hubs'],
+            );
+            RiderScheduleStore::syncRequestScope(
+                $historyId,
+                'requested',
+                $normalized['available_days'],
+                $normalized['preferred_shifts'],
+                $normalized['preferred_hubs'],
+            );
+
             if ($shouldApplyNow) {
+                RiderScheduleStore::syncRider(
+                    riderId: $riderId,
+                    availableDays: $normalized['available_days'],
+                    preferredShifts: $normalized['preferred_shifts'],
+                    preferredHubs: $normalized['preferred_hubs'],
+                    syncDays: true,
+                    syncShifts: true,
+                    syncHubs: true,
+                );
+
                 DB::table('riders')
                     ->where('rider_id', $riderId)
                     ->update([
-                        'available_days' => $daysCsv,
-                        'preferred_shifts' => $shiftsCsv,
-                        'preferred_hubs' => $normalized['preferred_hubs'],
                         'schedule_effective_date' => $normalized['effective_date'],
                         'updated_at' => $now,
                     ]);
@@ -490,9 +535,9 @@ class RiderScheduleService
                 entityType: 'riders',
                 entityId: $riderId,
                 oldValues: [
-                    'available_days' => $rider->available_days,
-                    'preferred_shifts' => $rider->preferred_shifts,
-                    'preferred_hubs' => $rider->preferred_hubs,
+                    'available_days' => implode(',', $currentSchedule['available_days']),
+                    'preferred_shifts' => implode(',', $currentSchedule['preferred_shifts']),
+                    'preferred_hubs' => RiderScheduleStore::formatHubsCsv($currentSchedule['preferred_hubs']),
                 ],
                 newValues: [
                     'available_days' => $daysCsv,
@@ -558,14 +603,27 @@ class RiderScheduleService
             }
 
             $latest = $dueRows->last();
+            $latestId = (int) $latest->schedule_request_id;
+            $latestSchedule = RiderScheduleStore::loadForRequests([$latestId])[$latestId]['requested'] ?? [
+                'available_days' => [],
+                'preferred_shifts' => [],
+                'preferred_hubs' => [],
+            ];
             $now = now();
+
+            RiderScheduleStore::syncRider(
+                riderId: $riderId,
+                availableDays: $latestSchedule['available_days'],
+                preferredShifts: $latestSchedule['preferred_shifts'],
+                preferredHubs: $latestSchedule['preferred_hubs'],
+                syncDays: true,
+                syncShifts: true,
+                syncHubs: true,
+            );
 
             DB::table('riders')
                 ->where('rider_id', $riderId)
                 ->update([
-                    'available_days' => $latest->requested_available_days,
-                    'preferred_shifts' => $latest->requested_preferred_shifts,
-                    'preferred_hubs' => $latest->requested_preferred_hubs,
                     'schedule_effective_date' => $latest->effective_date,
                     'updated_at' => $now,
                 ]);
@@ -730,7 +788,11 @@ class RiderScheduleService
             ->orderByDesc('req.schedule_request_id')
             ->get();
 
-        $formatted = $rows->map(fn (object $row): array => $this->formatRequestRow($row))->values()->all();
+        $requestIds = $rows->pluck('schedule_request_id')->map(static fn ($id): int => (int) $id)->all();
+        $scheduleMap = RiderScheduleStore::loadForRequests($requestIds);
+        $riderSchedule = RiderScheduleStore::loadForRider((int) $rider->rider_id);
+
+        $formatted = $rows->map(fn (object $row): array => $this->formatRequestRow($row, $scheduleMap[(int) $row->schedule_request_id] ?? null))->values()->all();
         $pending = collect($formatted)->firstWhere('status', 'pending');
 
         $todayManila = now('Asia/Manila')->toDateString();
@@ -752,9 +814,9 @@ class RiderScheduleService
             'rider_status' => $rider->rider_status,
             'base_city' => $rider->base_city_name ?? null,
             'approved_schedule' => [
-                'available_days' => $this->parseCsv($rider->available_days),
-                'preferred_shifts' => $this->parseCsv($rider->preferred_shifts),
-                'preferred_hubs' => $this->parseHubsCsv($rider->preferred_hubs),
+                'available_days' => $riderSchedule['available_days'],
+                'preferred_shifts' => $riderSchedule['preferred_shifts'],
+                'preferred_hubs' => $riderSchedule['preferred_hubs'],
                 'effective_date' => $effectiveDate,
             ],
             'upcoming_schedule' => $upcoming,
@@ -764,10 +826,17 @@ class RiderScheduleService
     }
 
     /**
+     * @param  array{previous: array{available_days: array<int, string>, preferred_shifts: array<int, string>, preferred_hubs: array<int, string>}, requested: array{available_days: array<int, string>, preferred_shifts: array<int, string>, preferred_hubs: array<int, string>}}|null  $preloadedSchedule
      * @return array<string, mixed>
      */
-    private function formatRequestRow(object $row): array
+    private function formatRequestRow(object $row, ?array $preloadedSchedule = null): array
     {
+        $reqId = (int) $row->schedule_request_id;
+        $schedules = $preloadedSchedule ?? (RiderScheduleStore::loadForRequests([$reqId])[$reqId] ?? [
+            'previous' => ['available_days' => [], 'preferred_shifts' => [], 'preferred_hubs' => []],
+            'requested' => ['available_days' => [], 'preferred_shifts' => [], 'preferred_hubs' => []],
+        ]);
+
         $riderName = trim("{$row->rider_first_name} {$row->rider_last_name}") ?: ($row->rider_username ?? 'Rider');
         $reviewerName = trim(($row->reviewer_first_name ?? '').' '.($row->reviewer_last_name ?? ''));
         if ($reviewerName === '' && ! empty($row->reviewer_username)) {
@@ -775,8 +844,8 @@ class RiderScheduleService
         }
 
         return [
-            'id' => (int) $row->schedule_request_id,
-            'schedule_request_id' => (int) $row->schedule_request_id,
+            'id' => $reqId,
+            'schedule_request_id' => $reqId,
             'rider_id' => (int) $row->rider_id,
             'rider_name' => $riderName,
             'rider_username' => $row->rider_username,
@@ -784,14 +853,14 @@ class RiderScheduleService
             'entry_type' => $row->entry_type,
             'status' => $row->status,
             'previous_schedule' => [
-                'available_days' => $this->parseCsv($row->previous_available_days),
-                'preferred_shifts' => $this->parseCsv($row->previous_preferred_shifts),
-                'preferred_hubs' => $this->parseHubsCsv($row->previous_preferred_hubs),
+                'available_days' => $schedules['previous']['available_days'],
+                'preferred_shifts' => $schedules['previous']['preferred_shifts'],
+                'preferred_hubs' => $schedules['previous']['preferred_hubs'],
                 'effective_date' => $row->previous_effective_date,
             ],
-            'available_days' => $this->parseCsv($row->requested_available_days),
-            'preferred_shifts' => $this->parseCsv($row->requested_preferred_shifts),
-            'preferred_hubs' => $this->parseHubsCsv($row->requested_preferred_hubs),
+            'available_days' => $schedules['requested']['available_days'],
+            'preferred_shifts' => $schedules['requested']['preferred_shifts'],
+            'preferred_hubs' => $schedules['requested']['preferred_hubs'],
             'effective_date' => $row->effective_date,
             'reason' => $row->reason,
             'submitted_at' => $row->submitted_at ? Carbon::parse($row->submitted_at)->toIso8601String() : null,
@@ -800,25 +869,5 @@ class RiderScheduleService
             'admin_remarks' => $row->admin_remarks,
             'applied_at' => $row->applied_at ? Carbon::parse($row->applied_at)->toIso8601String() : null,
         ];
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function parseCsv(?string $value): array
-    {
-        if ($value === null || trim($value) === '') {
-            return [];
-        }
-
-        return array_values(array_filter(array_map('trim', explode(',', $value)), static fn (string $v): bool => $v !== ''));
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function parseHubsCsv(?string $value): array
-    {
-        return $this->parseCsv($value);
     }
 }

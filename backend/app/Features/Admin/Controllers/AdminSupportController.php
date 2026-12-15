@@ -67,7 +67,7 @@ class AdminSupportController extends Controller
 
         $riderTickets = DB::table('rider_support_tickets as rst')
             ->join('riders as rd', 'rd.rider_id', '=', 'rst.rider_id')
-            ->join('users as u', 'u.user_id', '=', 'rst.user_id')
+            ->join('users as u', 'u.user_id', '=', 'rd.user_id')
             ->whereIn('rst.status', ['open', 'in_review'])
             ->orderByDesc('rst.created_at')
             ->limit(25)

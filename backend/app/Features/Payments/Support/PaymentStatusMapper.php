@@ -36,40 +36,4 @@ final class PaymentStatusMapper
 
         return in_array($normalized, self::INTERNAL_STATUSES, true) ? $normalized : null;
     }
-
-    /**
-     * Map future Xendit payment/invoice statuses to SALO internal payment_status.
-     * Unknown statuses MUST return null and never default to 'paid'.
-     */
-    public static function mapXenditStatus(string $providerStatus): ?string
-    {
-        return match (strtoupper(trim($providerStatus))) {
-            'PENDING' => 'pending',
-            'REQUIRES_ACTION', 'AWAITING_CUSTOMER_ACTION' => 'requires_customer_action',
-            'PROCESSING' => 'processing',
-            'AUTHORIZED', 'AWAITING_CAPTURE' => 'authorized',
-            'PAID', 'SETTLED', 'SUCCEEDED', 'CAPTURED' => 'paid',
-            'DECLINED' => 'declined',
-            'FAILED' => 'failed',
-            'EXPIRED' => 'expired',
-            'VOIDED' => 'voided',
-            'CANCELLED', 'CANCELED' => 'cancelled',
-            default => null,
-        };
-    }
-
-    /**
-     * Map Xendit Refund API statuses into SALO payments.refund_status enum values.
-     * Unknown statuses return null (fail-closed; never mapped to 'successful').
-     */
-    public static function mapXenditRefundStatus(string $providerStatus): ?string
-    {
-        return match (strtoupper(trim($providerStatus))) {
-            'SUCCEEDED' => 'successful',
-            'PENDING' => 'submitted',
-            'PROCESSING' => 'processing',
-            'FAILED' => 'failed',
-            default => null,
-        };
-    }
 }

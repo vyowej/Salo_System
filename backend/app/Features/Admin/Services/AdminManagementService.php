@@ -4,6 +4,7 @@ namespace App\Features\Admin\Services;
 
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Riders\Services\RiderService;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -689,7 +690,7 @@ class AdminManagementService
             ->select([
                 'r.rider_id', 'r.user_id', 'r.vehicle_type', 'r.vehicle_brand',
                 'r.vehicle_model', 'r.vehicle_color', 'r.plate_number',
-                'r.preferred_shifts', 'r.available_days', 'r.preferred_hubs', 'r.schedule_effective_date',
+                'r.schedule_effective_date',
                 'r.emergency_contact_name',
                 'r.emergency_contact_phone', 'r.rider_status', 'r.approved_at',
                 'r.created_at', 'u.first_name', 'u.last_name', 'u.username',
@@ -727,8 +728,14 @@ class AdminManagementService
                 ->groupBy('rider_id')
                 ->pluck('total_cod', 'rider_id');
 
+        $scheduleMap = RiderScheduleStore::loadForRiders($riderIds);
+
         foreach ($items as $item) {
             $rid = (int) $item->rider_id;
+            $sched = $scheduleMap[$rid] ?? ['available_days' => [], 'preferred_shifts' => [], 'preferred_hubs' => []];
+            $item->preferred_shifts = $sched['preferred_shifts'] !== [] ? implode(',', $sched['preferred_shifts']) : null;
+            $item->available_days = $sched['available_days'] !== [] ? implode(',', $sched['available_days']) : null;
+            $item->preferred_hubs = RiderScheduleStore::formatHubsCsv($sched['preferred_hubs']);
             $item->is_online = $this->riderService->isOnline($rid);
             $item->on_delivery = $activeDeliveries->has($rid);
             $item->cod_pending_amount = round((float) ($codPending->get($rid) ?? 0), 2);

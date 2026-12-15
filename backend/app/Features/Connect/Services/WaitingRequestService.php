@@ -79,7 +79,6 @@ class WaitingRequestService
 
             $id = (int) DB::table('waiting_requests')->insertGetId([
                 'order_id' => $orderId,
-                'customer_id' => (int) $customerUser->user_id,
                 'rider_id' => (int) $delivery->rider_id,
                 'request_no' => $requestNo,
                 'status' => 'pending',
@@ -239,7 +238,6 @@ class WaitingRequestService
 
             $recentMessages = $this->loadRecentChatContext((int) $order->order_id);
             DB::table('customer_incidents')->insert([
-                'user_id' => (int) $order->customer_id,
                 'order_id' => (int) $order->order_id,
                 'type' => 'rider_declined_wait',
                 'details' => json_encode([

@@ -167,7 +167,7 @@ class PaymentSecurityHardeningTest extends TestCase
         }
 
         // 2. Rejected when driver is not sandbox
-        config(['salo.payments.driver' => 'xendit']);
+        config(['salo.payments.driver' => 'external_disabled']);
         $this->actingAs($customer)
             ->postJson("/api/customer/payments/{$paymentId}/confirm")
             ->assertStatus(403);

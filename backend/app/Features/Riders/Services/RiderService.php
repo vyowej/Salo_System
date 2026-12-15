@@ -3,6 +3,7 @@
 namespace App\Features\Riders\Services;
 
 use App\Features\Reviews\Services\PlatformSettingsService;
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -122,37 +123,59 @@ class RiderService
             'emergency_contact_relationship',
             'emergency_contact_phone',
             'emergency_contact_alt_phone',
-            'preferred_hubs',
         ] as $field) {
             if (array_key_exists($field, $validated)) {
                 $updates[$field] = $validated[$field];
             }
         }
 
-        if (array_key_exists('preferred_shifts', $validated)) {
-            $updates['preferred_shifts'] = is_array($validated['preferred_shifts']) && $validated['preferred_shifts'] !== []
+        $syncHubs = array_key_exists('preferred_hubs', $validated);
+        $syncShifts = array_key_exists('preferred_shifts', $validated);
+        $syncDays = array_key_exists('available_days', $validated);
+
+        $auditNewValues = $updates;
+        if ($syncHubs) {
+            $auditNewValues['preferred_hubs'] = $validated['preferred_hubs'];
+        }
+        if ($syncShifts) {
+            $auditNewValues['preferred_shifts'] = is_array($validated['preferred_shifts']) && $validated['preferred_shifts'] !== []
                 ? implode(',', $validated['preferred_shifts'])
                 : null;
         }
-
-        if (array_key_exists('available_days', $validated)) {
-            $updates['available_days'] = is_array($validated['available_days']) && $validated['available_days'] !== []
+        if ($syncDays) {
+            $auditNewValues['available_days'] = is_array($validated['available_days']) && $validated['available_days'] !== []
                 ? implode(',', $validated['available_days'])
                 : null;
         }
 
-        if ($updates !== []) {
-            $updates['updated_at'] = now();
-            DB::table('riders')->where('rider_id', $rider->rider_id)->update($updates);
+        if ($updates !== [] || $syncHubs || $syncShifts || $syncDays) {
+            DB::transaction(function () use ($rider, $updates, $validated, $syncDays, $syncShifts, $syncHubs, $user, $auditNewValues, $request): void {
+                if ($updates !== []) {
+                    $updates['updated_at'] = now();
+                    DB::table('riders')->where('rider_id', $rider->rider_id)->update($updates);
+                } else {
+                    DB::table('riders')->where('rider_id', $rider->rider_id)->update(['updated_at' => now()]);
+                }
 
-            $this->auditLogService->record(
-                actorUserId: (int) $user->user_id,
-                action: 'rider_profile_updated',
-                entityType: 'riders',
-                entityId: $rider->rider_id,
-                newValues: $updates,
-                request: $request,
-            );
+                RiderScheduleStore::syncRider(
+                    riderId: (int) $rider->rider_id,
+                    availableDays: $syncDays && is_array($validated['available_days']) ? $validated['available_days'] : null,
+                    preferredShifts: $syncShifts && is_array($validated['preferred_shifts']) ? $validated['preferred_shifts'] : null,
+                    preferredHubs: $syncHubs ? $validated['preferred_hubs'] : null,
+                    syncDays: $syncDays,
+                    syncShifts: $syncShifts,
+                    syncHubs: $syncHubs,
+                );
+
+                $this->auditLogService->record(
+                    actorUserId: (int) $user->user_id,
+                    action: 'rider_profile_updated',
+                    entityType: 'riders',
+                    entityId: $rider->rider_id,
+                    newValues: $auditNewValues,
+                    request: $request,
+                );
+            });
         }
 
         return $this->getProfile($user);
@@ -389,20 +412,23 @@ class RiderService
         $manilaNow = ($at ?? CarbonImmutable::now())->setTimezone('Asia/Manila');
         $dayKey = strtolower($manilaNow->format('D'));
 
-        $daysRaw = trim((string) ($rider->available_days ?? ''));
-        if ($daysRaw !== '') {
-            $days = array_filter(array_map('trim', explode(',', strtolower($daysRaw))));
-            if ($days !== [] && ! in_array($dayKey, $days, true)) {
-                return false;
-            }
+        if (property_exists($rider, 'available_days') && property_exists($rider, 'preferred_shifts')) {
+            $days = is_array($rider->available_days)
+                ? RiderScheduleStore::normalizeDays($rider->available_days)
+                : RiderScheduleStore::normalizeDays(explode(',', (string) ($rider->available_days ?? '')));
+            $shifts = is_array($rider->preferred_shifts)
+                ? RiderScheduleStore::normalizeShifts($rider->preferred_shifts)
+                : RiderScheduleStore::normalizeShifts(explode(',', (string) ($rider->preferred_shifts ?? '')));
+        } else {
+            $schedule = RiderScheduleStore::loadForRider((int) $rider->rider_id);
+            $days = $schedule['available_days'];
+            $shifts = $schedule['preferred_shifts'];
         }
 
-        $shiftsRaw = trim((string) ($rider->preferred_shifts ?? ''));
-        if ($shiftsRaw === '') {
-            return true;
+        if ($days !== [] && ! in_array($dayKey, $days, true)) {
+            return false;
         }
 
-        $shifts = array_filter(array_map('trim', explode(',', strtolower($shiftsRaw))));
         if ($shifts === [] || in_array('flexible', $shifts, true)) {
             return true;
         }
@@ -528,6 +554,8 @@ class RiderService
      */
     private function formatRiderProfile(User $user, object $rider, array $availability): array
     {
+        $schedule = RiderScheduleStore::loadForRider((int) $rider->rider_id);
+
         return [
             'rider_id' => (int) $rider->rider_id,
             'user_id' => (int) $user->user_id,
@@ -543,9 +571,9 @@ class RiderService
             'vehicle_year' => $rider->vehicle_year ? (int) $rider->vehicle_year : null,
             'plate_number' => $rider->plate_number,
             'base_city' => $rider->base_city_name,
-            'preferred_hubs' => $rider->preferred_hubs,
-            'preferred_shifts' => $rider->preferred_shifts ? explode(',', $rider->preferred_shifts) : [],
-            'available_days' => $rider->available_days ? explode(',', $rider->available_days) : [],
+            'preferred_hubs' => RiderScheduleStore::formatHubsCsv($schedule['preferred_hubs']),
+            'preferred_shifts' => $schedule['preferred_shifts'],
+            'available_days' => $schedule['available_days'],
             'emergency_contact_name' => $rider->emergency_contact_name,
             'emergency_contact_relationship' => $rider->emergency_contact_relationship,
             'emergency_contact_phone' => $rider->emergency_contact_phone,

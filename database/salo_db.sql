@@ -343,7 +343,6 @@ CREATE TABLE `call_logs` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `order_id` bigint(20) unsigned NOT NULL,
   `rider_id` bigint(20) unsigned NOT NULL,
-  `customer_id` bigint(20) unsigned NOT NULL,
   `attempt_no` int(10) unsigned NOT NULL,
   `status` enum('pending','answered','declined','timed_out') NOT NULL DEFAULT 'pending',
   `counted_as_strike` tinyint(1) NOT NULL DEFAULT 0,
@@ -354,9 +353,7 @@ CREATE TABLE `call_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_call_logs_order_status` (`order_id`,`status`),
   KEY `idx_call_logs_order_attempt` (`order_id`,`attempt_no`),
-  KEY `idx_call_logs_customer_created` (`customer_id`,`created_at`),
   KEY `idx_call_logs_rider_created` (`rider_id`,`created_at`),
-  CONSTRAINT `fk_call_logs_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_call_logs_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_call_logs_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -399,6 +396,7 @@ CREATE TABLE `cities` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`city_id`),
   UNIQUE KEY `uk_cities_province_name` (`province_id`,`city_name`),
+  UNIQUE KEY `uk_cities_id_province` (`city_id`,`province_id`),
   KEY `idx_cities_province` (`province_id`),
   CONSTRAINT `fk_cities_province` FOREIGN KEY (`province_id`) REFERENCES `provinces` (`province_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -414,15 +412,12 @@ DROP TABLE IF EXISTS `conversations`;
 CREATE TABLE `conversations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `order_id` bigint(20) unsigned NOT NULL,
-  `customer_id` bigint(20) unsigned NOT NULL,
   `rider_id` bigint(20) unsigned NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_conversations_order` (`order_id`),
-  KEY `idx_conversations_customer` (`customer_id`,`updated_at`),
   KEY `idx_conversations_rider` (`rider_id`,`updated_at`),
-  CONSTRAINT `fk_conversations_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_conversations_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_conversations_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -458,16 +453,13 @@ DROP TABLE IF EXISTS `customer_incidents`;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `customer_incidents` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `user_id` bigint(20) unsigned NOT NULL,
   `order_id` bigint(20) unsigned NOT NULL,
   `type` enum('rider_declined_wait','unreachable_cancelled') NOT NULL,
   `details` text DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  KEY `idx_customer_incidents_user_created` (`user_id`,`created_at`),
   KEY `idx_customer_incidents_order_type` (`order_id`,`type`),
-  CONSTRAINT `fk_customer_incidents_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_customer_incidents_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
+  CONSTRAINT `fk_customer_incidents_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -516,6 +508,7 @@ CREATE TABLE `deliveries` (
   KEY `fk_deliveries_cod_confirmed_by` (`cod_confirmed_by`),
   KEY `idx_deliveries_order` (`order_id`),
   KEY `idx_deliveries_batch_seq` (`batch_id`,`pickup_seq`,`dropoff_seq`),
+  KEY `idx_deliveries_rider_status_delivered` (`rider_id`,`delivery_status`,`delivered_at`),
   CONSTRAINT `fk_deliveries_batch` FOREIGN KEY (`batch_id`) REFERENCES `delivery_batches` (`batch_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_deliveries_cod_confirmed_by` FOREIGN KEY (`cod_confirmed_by`) REFERENCES `users` (`user_id`),
   CONSTRAINT `fk_deliveries_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`),
@@ -894,8 +887,9 @@ CREATE TABLE `menu_items` (
   KEY `idx_menu_items_approval` (`approval_status`),
   KEY `idx_menu_items_public` (`restaurant_id`,`is_published`,`availability_status`),
   KEY `idx_menu_items_published_category` (`published_menu_category_id`),
+  KEY `idx_menu_items_published_category_rest` (`published_menu_category_id`,`restaurant_id`),
   CONSTRAINT `fk_menu_items_category` FOREIGN KEY (`menu_category_id`, `restaurant_id`) REFERENCES `menu_categories` (`menu_category_id`, `restaurant_id`),
-  CONSTRAINT `fk_menu_items_published_category` FOREIGN KEY (`published_menu_category_id`) REFERENCES `menu_categories` (`menu_category_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_menu_items_published_category` FOREIGN KEY (`published_menu_category_id`, `restaurant_id`) REFERENCES `menu_categories` (`menu_category_id`, `restaurant_id`),
   CONSTRAINT `fk_menu_items_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_menu_items_price` CHECK (`base_price` >= 0),
   CONSTRAINT `chk_menu_items_published_price` CHECK (`published_base_price` is null or `published_base_price` >= 0)
@@ -1106,6 +1100,9 @@ CREATE TABLE `orders` (
   KEY `idx_orders_status` (`order_status`),
   KEY `idx_orders_priority` (`order_priority`),
   KEY `idx_orders_placed_at` (`placed_at`),
+  KEY `idx_orders_status_placed` (`order_status`,`placed_at`),
+  KEY `idx_orders_customer_status_placed` (`customer_id`,`order_status`,`placed_at`),
+  KEY `idx_orders_restaurant_status_placed` (`restaurant_id`,`order_status`,`placed_at`),
   KEY `fk_orders_delivery_address` (`delivery_address_id`),
   KEY `fk_orders_promo` (`promo_id`),
   CONSTRAINT `fk_orders_checkout` FOREIGN KEY (`checkout_id`) REFERENCES `checkouts` (`checkout_id`),
@@ -1233,6 +1230,7 @@ CREATE TABLE `payments` (
   KEY `idx_payments_related` (`related_payment_id`),
   KEY `idx_payments_provider_payment` (`provider_name`,`provider_payment_id`),
   KEY `idx_payments_provider_tx` (`provider_transaction_id`),
+  KEY `idx_payments_type_status_paid` (`payment_type`,`payment_status`,`paid_at`),
   CONSTRAINT `fk_payments_checkout` FOREIGN KEY (`checkout_id`) REFERENCES `checkouts` (`checkout_id`),
   CONSTRAINT `fk_payments_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`user_id`),
   CONSTRAINT `fk_payments_related` FOREIGN KEY (`related_payment_id`) REFERENCES `payments` (`payment_id`),
@@ -1297,12 +1295,15 @@ CREATE TABLE `platform_service_areas` (
   UNIQUE KEY `uk_platform_service_area` (`province_id`,`city_key`,`barangay_key`),
   KEY `idx_platform_service_areas_active` (`is_active`),
   KEY `idx_platform_service_areas_city` (`city_id`),
+  KEY `idx_platform_service_areas_city_province` (`city_id`,`province_id`),
   KEY `idx_platform_service_areas_barangay` (`barangay_id`,`city_id`),
   KEY `fk_platform_sa_updated_by` (`updated_by`),
   CONSTRAINT `fk_platform_sa_barangay_city` FOREIGN KEY (`barangay_id`, `city_id`) REFERENCES `barangays` (`barangay_id`, `city_id`),
   CONSTRAINT `fk_platform_sa_city` FOREIGN KEY (`city_id`) REFERENCES `cities` (`city_id`),
+  CONSTRAINT `fk_platform_sa_city_province` FOREIGN KEY (`city_id`, `province_id`) REFERENCES `cities` (`city_id`, `province_id`),
   CONSTRAINT `fk_platform_sa_province` FOREIGN KEY (`province_id`) REFERENCES `provinces` (`province_id`),
-  CONSTRAINT `fk_platform_sa_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL
+  CONSTRAINT `fk_platform_sa_updated_by` FOREIGN KEY (`updated_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL,
+  CONSTRAINT `chk_platform_sa_level_match` CHECK (`area_level` = 'province' and `city_id` is null and `barangay_id` is null or `area_level` = 'city' and `city_id` is not null and `barangay_id` is null or `area_level` = 'barangay' and `city_id` is not null and `barangay_id` is not null)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -1706,6 +1707,31 @@ CREATE TABLE `restaurant_owners` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `restaurant_reservation_duration_tiers`
+--
+
+DROP TABLE IF EXISTS `restaurant_reservation_duration_tiers`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `restaurant_reservation_duration_tiers` (
+  `tier_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `restaurant_id` bigint(20) unsigned NOT NULL,
+  `min_guests` smallint(5) unsigned NOT NULL,
+  `max_guests` smallint(5) unsigned DEFAULT NULL,
+  `duration_minutes` smallint(5) unsigned NOT NULL,
+  `sort_order` tinyint(3) unsigned NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`tier_id`),
+  UNIQUE KEY `uk_rrdt_restaurant_min` (`restaurant_id`,`min_guests`),
+  KEY `idx_rrdt_restaurant_sort` (`restaurant_id`,`sort_order`),
+  CONSTRAINT `fk_rrdt_restaurant` FOREIGN KEY (`restaurant_id`) REFERENCES `restaurants` (`restaurant_id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_rrdt_guests` CHECK (`min_guests` >= 1 and (`max_guests` is null or `max_guests` >= `min_guests`)),
+  CONSTRAINT `chk_rrdt_duration` CHECK (`duration_minutes` between 30 and 360)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `restaurant_staff`
 --
 
@@ -1785,8 +1811,8 @@ CREATE TABLE `restaurants` (
   `contact_phone` varchar(30) DEFAULT NULL,
   `business_email` varchar(255) NOT NULL,
   `address_id` bigint(20) unsigned NOT NULL,
-  `logo_image` varchar(500) DEFAULT NULL COMMENT 'Relative local path or gdrive:{fileId}',
-  `cover_image` varchar(500) DEFAULT NULL COMMENT 'Relative local path or gdrive:{fileId}',
+  `logo_image` varchar(500) DEFAULT NULL COMMENT 'Relative local storage path',
+  `cover_image` varchar(500) DEFAULT NULL COMMENT 'Relative local storage path',
   `delivery_radius` decimal(6,2) DEFAULT NULL COMMENT 'Radius in kilometers',
   `offers_delivery` tinyint(1) NOT NULL DEFAULT 1,
   `offers_pickup` tinyint(1) NOT NULL DEFAULT 1,
@@ -1798,7 +1824,6 @@ CREATE TABLE `restaurants` (
   `reservation_min_notice_hours` smallint(5) unsigned NOT NULL DEFAULT 2,
   `reservation_max_party_size` smallint(5) unsigned NOT NULL DEFAULT 8,
   `reservation_duration_minutes` smallint(5) unsigned NOT NULL DEFAULT 90,
-  `reservation_duration_tiers` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`reservation_duration_tiers`)),
   `reservation_turnover_buffer_minutes` smallint(5) unsigned NOT NULL DEFAULT 15,
   `reservation_max_advance_days` smallint(5) unsigned NOT NULL DEFAULT 30,
   `reservation_cancellation_cutoff_minutes` smallint(5) unsigned NOT NULL DEFAULT 120,
@@ -1940,6 +1965,22 @@ CREATE TABLE `rider_applications` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `rider_available_days`
+--
+
+DROP TABLE IF EXISTS `rider_available_days`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rider_available_days` (
+  `rider_id` bigint(20) unsigned NOT NULL,
+  `day_of_week` enum('mon','tue','wed','thu','fri','sat','sun') NOT NULL,
+  PRIMARY KEY (`rider_id`,`day_of_week`),
+  KEY `idx_rad_day` (`day_of_week`),
+  CONSTRAINT `fk_rad_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `rider_delivery_declines`
 --
 
@@ -1985,6 +2026,41 @@ CREATE TABLE `rider_locations` (
   CONSTRAINT `fk_rider_locations_delivery` FOREIGN KEY (`delivery_id`) REFERENCES `deliveries` (`delivery_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rider_locations_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_rider_locations_coords` CHECK (`latitude` between -90 and 90 and `longitude` between -180 and 180)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `rider_preferred_hubs`
+--
+
+DROP TABLE IF EXISTS `rider_preferred_hubs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rider_preferred_hubs` (
+  `rider_hub_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `rider_id` bigint(20) unsigned NOT NULL,
+  `hub_name` varchar(100) NOT NULL,
+  `sort_order` smallint(5) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`rider_hub_id`),
+  UNIQUE KEY `uk_rph_rider_hub` (`rider_id`,`hub_name`),
+  KEY `idx_rph_rider_sort` (`rider_id`,`sort_order`),
+  CONSTRAINT `fk_rph_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `rider_preferred_shifts`
+--
+
+DROP TABLE IF EXISTS `rider_preferred_shifts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rider_preferred_shifts` (
+  `rider_id` bigint(20) unsigned NOT NULL,
+  `shift_window` enum('breakfast','lunch','afternoon','dinner','late_night','flexible') NOT NULL,
+  PRIMARY KEY (`rider_id`,`shift_window`),
+  KEY `idx_rps_shift` (`shift_window`),
+  CONSTRAINT `fk_rps_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2051,13 +2127,7 @@ CREATE TABLE `rider_schedule_change_requests` (
   `rider_id` bigint(20) unsigned NOT NULL,
   `entry_type` enum('rider_request','admin_update') NOT NULL DEFAULT 'rider_request',
   `status` enum('pending','approved','rejected','cancelled') NOT NULL DEFAULT 'pending',
-  `previous_available_days` varchar(100) DEFAULT NULL,
-  `previous_preferred_shifts` varchar(150) DEFAULT NULL,
-  `previous_preferred_hubs` varchar(255) DEFAULT NULL,
   `previous_effective_date` date DEFAULT NULL,
-  `requested_available_days` varchar(100) NOT NULL,
-  `requested_preferred_shifts` varchar(150) NOT NULL,
-  `requested_preferred_hubs` varchar(255) DEFAULT NULL,
   `effective_date` date NOT NULL,
   `reason` text NOT NULL,
   `submitted_by_user_id` bigint(20) unsigned NOT NULL,
@@ -2081,6 +2151,58 @@ CREATE TABLE `rider_schedule_change_requests` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `rider_schedule_request_days`
+--
+
+DROP TABLE IF EXISTS `rider_schedule_request_days`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rider_schedule_request_days` (
+  `schedule_request_id` bigint(20) unsigned NOT NULL,
+  `scope` enum('previous','requested') NOT NULL,
+  `day_of_week` enum('mon','tue','wed','thu','fri','sat','sun') NOT NULL,
+  PRIMARY KEY (`schedule_request_id`,`scope`,`day_of_week`),
+  CONSTRAINT `fk_rsrd_request` FOREIGN KEY (`schedule_request_id`) REFERENCES `rider_schedule_change_requests` (`schedule_request_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `rider_schedule_request_hubs`
+--
+
+DROP TABLE IF EXISTS `rider_schedule_request_hubs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rider_schedule_request_hubs` (
+  `request_hub_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `schedule_request_id` bigint(20) unsigned NOT NULL,
+  `scope` enum('previous','requested') NOT NULL,
+  `hub_name` varchar(100) NOT NULL,
+  `sort_order` smallint(5) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`request_hub_id`),
+  UNIQUE KEY `uk_rsrh_req_scope_hub` (`schedule_request_id`,`scope`,`hub_name`),
+  KEY `idx_rsrh_req_scope_sort` (`schedule_request_id`,`scope`,`sort_order`),
+  CONSTRAINT `fk_rsrh_request` FOREIGN KEY (`schedule_request_id`) REFERENCES `rider_schedule_change_requests` (`schedule_request_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `rider_schedule_request_shifts`
+--
+
+DROP TABLE IF EXISTS `rider_schedule_request_shifts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `rider_schedule_request_shifts` (
+  `schedule_request_id` bigint(20) unsigned NOT NULL,
+  `scope` enum('previous','requested') NOT NULL,
+  `shift_window` enum('breakfast','lunch','afternoon','dinner','late_night','flexible') NOT NULL,
+  PRIMARY KEY (`schedule_request_id`,`scope`,`shift_window`),
+  CONSTRAINT `fk_rsrs_request` FOREIGN KEY (`schedule_request_id`) REFERENCES `rider_schedule_change_requests` (`schedule_request_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `rider_support_tickets`
 --
 
@@ -2091,7 +2213,6 @@ CREATE TABLE `rider_support_tickets` (
   `ticket_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `ticket_reference` varchar(32) NOT NULL,
   `rider_id` bigint(20) unsigned NOT NULL,
-  `user_id` bigint(20) unsigned NOT NULL,
   `order_id` bigint(20) unsigned DEFAULT NULL,
   `category` varchar(40) NOT NULL,
   `priority` varchar(20) NOT NULL DEFAULT 'normal',
@@ -2107,13 +2228,11 @@ CREATE TABLE `rider_support_tickets` (
   UNIQUE KEY `rider_support_tickets_ticket_reference_unique` (`ticket_reference`),
   KEY `idx_rider_support_rider_status` (`rider_id`,`status`,`created_at`),
   KEY `idx_rider_support_status_created` (`status`,`created_at`),
-  KEY `fk_rider_support_user` (`user_id`),
   KEY `fk_rider_support_order` (`order_id`),
   KEY `fk_rider_support_resolver` (`resolved_by`),
   CONSTRAINT `fk_rider_support_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_rider_support_resolver` FOREIGN KEY (`resolved_by`) REFERENCES `users` (`user_id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_rider_support_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_rider_support_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
+  CONSTRAINT `fk_rider_support_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -2144,10 +2263,7 @@ CREATE TABLE `riders` (
   `emergency_contact_phone` varchar(30) NOT NULL,
   `emergency_contact_alt_phone` varchar(30) DEFAULT NULL,
   `base_city_id` bigint(20) unsigned NOT NULL COMMENT 'Primary city where shifts begin',
-  `preferred_hubs` varchar(255) DEFAULT NULL,
   `profile_photo` varchar(500) DEFAULT NULL,
-  `preferred_shifts` set('breakfast','lunch','afternoon','dinner','late_night','flexible') DEFAULT NULL,
-  `available_days` set('mon','tue','wed','thu','fri','sat','sun') DEFAULT NULL,
   `schedule_effective_date` date DEFAULT NULL,
   `rider_status` enum('pending','approved','rejected','active','inactive','suspended') NOT NULL DEFAULT 'pending',
   `approved_at` timestamp NULL DEFAULT NULL,
@@ -2344,7 +2460,6 @@ DROP TABLE IF EXISTS `waiting_requests`;
 CREATE TABLE `waiting_requests` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `order_id` bigint(20) unsigned NOT NULL,
-  `customer_id` bigint(20) unsigned NOT NULL,
   `rider_id` bigint(20) unsigned NOT NULL,
   `request_no` tinyint(3) unsigned NOT NULL,
   `status` enum('pending','accepted','declined','expired') NOT NULL DEFAULT 'pending',
@@ -2356,9 +2471,7 @@ CREATE TABLE `waiting_requests` (
   PRIMARY KEY (`id`),
   KEY `idx_waiting_requests_order_status` (`order_id`,`status`),
   KEY `idx_waiting_requests_order_no` (`order_id`,`request_no`),
-  KEY `fk_waiting_requests_customer` (`customer_id`),
   KEY `fk_waiting_requests_rider` (`rider_id`),
-  CONSTRAINT `fk_waiting_requests_customer` FOREIGN KEY (`customer_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_waiting_requests_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`order_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_waiting_requests_rider` FOREIGN KEY (`rider_id`) REFERENCES `riders` (`rider_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2397,7 +2510,7 @@ CREATE TABLE `waiting_requests` (
 
 -- Dump completed
 
--- Synced Laravel migration history (33 migrations)
+-- Synced Laravel migration history (37 migrations)
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES
   (1, '2026_11_21_000001_extend_reviews_table_for_moderation_and_ratings', 1),
   (2, '2026_11_21_000002_create_rider_reviews_table', 1),
@@ -2431,4 +2544,8 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES
   (30, '2026_12_07_000002_set_r3_dispatch_state_default_to_building', 1),
   (31, '2026_12_11_000001_add_simplified_reservation_policy_columns', 1),
   (32, '2026_12_13_000001_create_failed_jobs_table', 2),
-  (33, '2026_12_13_000002_add_fk_to_menu_items_published_category', 2);
+  (33, '2026_12_13_000002_add_fk_to_menu_items_published_category', 2),
+  (34, '2026_12_15_000001_normalize_rider_schedule_tables', 3),
+  (35, '2026_12_15_000002_normalize_restaurant_duration_tiers', 3),
+  (36, '2026_12_15_000003_drop_redundant_fks_on_connect_and_support_tables', 3),
+  (37, '2026_12_15_000004_harden_relational_integrity_and_clustering_indexes', 3);

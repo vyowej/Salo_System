@@ -865,7 +865,7 @@ class AdminFinanceService
             'currency' => 'PHP',
             'provider_name' => $provider,
             'provider_refund_id' => $providerRefundId,
-            'provider_refund_status' => $meta['xendit_refund_status'] ?? null,
+            'provider_refund_status' => $meta['provider_refund_status'] ?? null,
             'submission_state' => $submissionState,
             'submission_attempted_at' => OrderTimestampFormatter::toManilaIso($meta['refund_attempted_at'] ?? null),
             'failure_reason' => $meta['failure_reason'] ?? null,

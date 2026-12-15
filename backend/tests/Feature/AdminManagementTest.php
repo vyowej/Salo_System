@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Features\Riders\Support\RiderScheduleStore;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -134,12 +135,18 @@ class AdminManagementTest extends TestCase
             'emergency_contact_relationship' => 'sibling',
             'emergency_contact_phone' => '+639170001111',
             'base_city_id' => $barangay->city_id,
-            'preferred_shifts' => 'lunch,dinner',
-            'available_days' => 'mon,tue,wed',
             'rider_status' => 'active',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        RiderScheduleStore::syncRider(
+            riderId: (int) $riderId,
+            availableDays: ['mon', 'tue', 'wed'],
+            preferredShifts: ['lunch', 'dinner'],
+            syncDays: true,
+            syncShifts: true,
+        );
 
         $this->actingAs($owner)->getJson('/api/admin/restaurants')->assertStatus(403);
         $this->actingAs($riderUser)->getJson('/api/admin/riders')->assertStatus(403);
