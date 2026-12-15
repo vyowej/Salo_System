@@ -1149,53 +1149,188 @@ export default function OwnerMenuPage() {
             </section>
           )}
           {access.canAccess(['menu.addons.manage']) && (
-            <section style={{ borderTop: '1px solid var(--border-secondary)', paddingTop: 14 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <h3 style={{ fontSize: 'var(--font-size-md)' }}>Add-on groups</h3>
-                <Button type="button" variant="outline" size="sm" onClick={() => setFormData({ ...formData, addOns: [...formData.addOns, addOnGroup()] })}>Add group</Button>
+            <section className="owner-addon-section">
+              <div className="owner-addon-section__header">
+                <div>
+                  <h3 className="owner-addon-section__title">Add-on groups</h3>
+                  <p className="owner-addon-section__subtitle">
+                    Group optional or required customizations (sizes, toppings, boosters).
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFormData({ ...formData, addOns: [...formData.addOns, addOnGroup()] })}
+                >
+                  + Add group
+                </Button>
               </div>
+
               {formData.addOns.map((group, groupIndex) => (
-                <fieldset key={group.id || groupIndex} style={{ border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', padding: 12, margin: '12px 0' }}>
-                  <legend>Add-on group {groupIndex + 1}</legend>
-                  {formErrors[`addOnGroup${groupIndex}`] && <p className="form-error" role="alert">{formErrors[`addOnGroup${groupIndex}`]}</p>}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8, alignItems: 'end' }}>
-                    <Field label="Group name"><input value={group.name} onChange={(event) => updateAddOnGroup(groupIndex, { name: event.target.value })} style={CONTROL_STYLE} /></Field>
+                <div key={group.id || groupIndex} className="owner-addon-group">
+                  <div className="owner-addon-group__head">
+                    <h4 className="owner-addon-group__title">
+                      {group.name ? group.name : `Add-on group ${groupIndex + 1}`}
+                    </h4>
+                    <div className="owner-addon-group__head-actions">
+                      <label className="owner-addon-toggle">
+                        <input
+                          type="checkbox"
+                          checked={group.isAvailable !== false}
+                          onChange={(event) => updateAddOnGroup(groupIndex, { isAvailable: event.target.checked })}
+                        />
+                        <span>Available to customers</span>
+                      </label>
+                      <Button
+                        type="button"
+                        variant="danger-outline"
+                        size="sm"
+                        onClick={() => setFormData({ ...formData, addOns: formData.addOns.filter((_, index) => index !== groupIndex) })}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+
+                  {formErrors[`addOnGroup${groupIndex}`] && (
+                    <p className="form-error" role="alert">{formErrors[`addOnGroup${groupIndex}`]}</p>
+                  )}
+
+                  <div className="owner-addon-group__fields">
+                    <Field label="Group name">
+                      <input
+                        value={group.name}
+                        placeholder="e.g. Salad Boosters"
+                        onChange={(event) => updateAddOnGroup(groupIndex, { name: event.target.value })}
+                        style={CONTROL_STYLE}
+                      />
+                    </Field>
                     <Field label="Selection">
-                      <select value={Number(group.minSelection) > 0 ? 'required' : 'optional'} onChange={(event) => updateAddOnGroup(groupIndex, { minSelection: event.target.value === 'required' ? Math.max(1, Number(group.minSelection) || 0) : 0 })} style={CONTROL_STYLE}>
+                      <select
+                        value={Number(group.minSelection) > 0 ? 'required' : 'optional'}
+                        onChange={(event) => updateAddOnGroup(groupIndex, { minSelection: event.target.value === 'required' ? Math.max(1, Number(group.minSelection) || 0) : 0 })}
+                        style={CONTROL_STYLE}
+                      >
                         <option value="required">Required</option>
                         <option value="optional">Optional</option>
                       </select>
                     </Field>
-                    <Field label="Min"><input type="number" min="0" value={group.minSelection} onChange={(event) => updateAddOnGroup(groupIndex, { minSelection: Number(event.target.value) })} style={CONTROL_STYLE} /></Field>
-                    <Field label="Max"><input type="number" min="1" value={group.maxSelection} onChange={(event) => updateAddOnGroup(groupIndex, { maxSelection: Number(event.target.value) })} style={CONTROL_STYLE} /></Field>
-                    <Button type="button" variant="danger-outline" size="sm" onClick={() => setFormData({ ...formData, addOns: formData.addOns.filter((_, index) => index !== groupIndex) })}>Remove</Button>
+                    <Field label="Min">
+                      <input
+                        type="number"
+                        min="0"
+                        value={group.minSelection}
+                        onChange={(event) => updateAddOnGroup(groupIndex, { minSelection: Number(event.target.value) })}
+                        style={CONTROL_STYLE}
+                      />
+                    </Field>
+                    <Field label="Max">
+                      <input
+                        type="number"
+                        min="1"
+                        value={group.maxSelection}
+                        onChange={(event) => updateAddOnGroup(groupIndex, { maxSelection: Number(event.target.value) })}
+                        style={CONTROL_STYLE}
+                      />
+                    </Field>
                   </div>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: 'var(--font-size-xs)' }}>
-                    <input type="checkbox" checked={group.isAvailable !== false} onChange={(event) => updateAddOnGroup(groupIndex, { isAvailable: event.target.checked })} />
-                    Group available to customers
-                  </label>
-                  {group.options.map((option, optionIndex) => (
-                    <div key={`${group.id || groupIndex}-${optionIndex}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8, alignItems: 'end', marginTop: 8 }}>
-                      <Field label="Option name"><input value={option.name} onChange={(event) => updateAddOnOption(groupIndex, optionIndex, { name: event.target.value })} style={CONTROL_STYLE} /></Field>
-                      <Field label="Extra price (₱)"><input type="number" min="0" step="0.01" value={option.price} onChange={(event) => updateAddOnOption(groupIndex, optionIndex, { price: event.target.value })} style={CONTROL_STYLE} /></Field>
-                      <label style={{ fontSize: 12 }}><input type="checkbox" checked={option.isAvailable !== false} onChange={(event) => updateAddOnOption(groupIndex, optionIndex, { isAvailable: event.target.checked })} /> Available</label>
-                      <Button type="button" variant="ghost" size="sm" onClick={() => updateAddOnGroup(groupIndex, { options: group.options.filter((_, index) => index !== optionIndex) })}>Remove option</Button>
+
+                  <div className="owner-addon-options">
+                    {group.options.length > 0 && (
+                      <div className="owner-addon-options__head" aria-hidden="true">
+                        <span>Option name</span>
+                        <span>Extra price (₱)</span>
+                        <span style={{ textAlign: 'center' }}>Available</span>
+                        <span />
+                      </div>
+                    )}
+
+                    {group.options.map((option, optionIndex) => (
+                      <div key={`${group.id || groupIndex}-${optionIndex}`} className="owner-addon-options__row">
+                        <input
+                          aria-label={`Option ${optionIndex + 1} name`}
+                          placeholder="e.g. Extra Grilled Chicken"
+                          value={option.name}
+                          onChange={(event) => updateAddOnOption(groupIndex, optionIndex, { name: event.target.value })}
+                          style={CONTROL_STYLE}
+                        />
+                        <input
+                          aria-label={`Option ${optionIndex + 1} extra price`}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={option.price}
+                          onChange={(event) => updateAddOnOption(groupIndex, optionIndex, { price: event.target.value })}
+                          style={CONTROL_STYLE}
+                        />
+                        <label className="owner-addon-options__avail">
+                          <input
+                            type="checkbox"
+                            aria-label={`Option ${optionIndex + 1} available`}
+                            checked={option.isAvailable !== false}
+                            onChange={(event) => updateAddOnOption(groupIndex, optionIndex, { isAvailable: event.target.checked })}
+                          />
+                          <span className="owner-addon-options__avail-label">Available</span>
+                        </label>
+                        <button
+                          type="button"
+                          className="owner-addon-remove-btn"
+                          aria-label={`Remove option ${option.name || optionIndex + 1}`}
+                          title="Remove option"
+                          onClick={() => updateAddOnGroup(groupIndex, { options: group.options.filter((_, index) => index !== optionIndex) })}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6" />
+                            <path d="M14 11v6" />
+                            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                          </svg>
+                        </button>
+                      </div>
+                    ))}
+
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => updateAddOnGroup(groupIndex, { options: [...group.options, { name: '', price: 0, isAvailable: true }] })}
+                      >
+                        + Add option
+                      </Button>
                     </div>
-                  ))}
-                  <Button type="button" variant="outline" size="sm" onClick={() => updateAddOnGroup(groupIndex, { options: [...group.options, { name: '', price: 0, isAvailable: true }] })} style={{ marginTop: 8 }}>Add option</Button>
-                </fieldset>
+                  </div>
+                </div>
               ))}
+
               {formData.addOns.length > 0 && (
-                <div role="region" aria-label="Customer add-on preview" style={{ background: 'var(--bg-secondary)', borderRadius: 'var(--radius-md)', padding: 14 }}>
-                  <strong style={{ fontSize: 'var(--font-size-sm)' }}>Customer customization preview</strong>
+                <div role="region" aria-label="Customer add-on preview" className="owner-addon-preview">
+                  <div className="owner-addon-preview__head">
+                    <strong style={{ fontSize: 'var(--font-size-sm)' }}>Customer customization preview</strong>
+                    <Badge variant="default" size="sm">Live preview</Badge>
+                  </div>
                   {formData.addOns.filter((group) => group.isAvailable !== false).map((group, groupIndex) => (
-                    <div key={group.id || groupIndex} style={{ marginTop: 10 }}>
+                    <div key={group.id || groupIndex} style={{ marginTop: 4 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, fontWeight: 600 }}>
                         <span>{group.name || 'Unnamed group'}</span>
-                        <span>{Number(group.minSelection) > 0 ? `Choose at least ${group.minSelection}` : 'Optional'} · Max {group.maxSelection}</span>
+                        <span style={{ color: 'var(--text-secondary)' }}>
+                          {Number(group.minSelection) > 0 ? `Choose at least ${group.minSelection}` : 'Optional'} · Max {group.maxSelection}
+                        </span>
                       </div>
                       {group.options.map((option, optionIndex) => (
-                        <div key={`${option.name}-${optionIndex}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, padding: '4px 0', color: option.isAvailable === false ? 'var(--text-muted)' : 'var(--text-secondary)' }}>
+                        <div
+                          key={`${option.name}-${optionIndex}`}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            fontSize: 12,
+                            padding: '4px 0',
+                            color: option.isAvailable === false ? 'var(--text-muted)' : 'var(--text-secondary)',
+                          }}
+                        >
                           <span>{option.name || 'Unnamed option'}{option.isAvailable === false && ' · Unavailable'}</span>
                           <span>{Number(option.price) > 0 ? `+₱${Number(option.price).toLocaleString('en-PH')}` : 'Free'}</span>
                         </div>

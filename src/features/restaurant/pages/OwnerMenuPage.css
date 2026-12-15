@@ -534,3 +534,193 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Add-on Groups Editor (inside Add/Edit Menu Item Modal) ─── */
+.owner-addon-section {
+  display: grid;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border-secondary);
+  padding-top: var(--space-4);
+}
+
+.owner-addon-section__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.owner-addon-section__title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.owner-addon-section__subtitle {
+  margin: 2px 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.owner-addon-group {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-primary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-lg);
+}
+
+.owner-addon-group__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border-secondary);
+}
+
+.owner-addon-group__title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.owner-addon-group__head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.owner-addon-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.owner-addon-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.owner-addon-group__fields {
+  display: grid;
+  grid-template-columns: minmax(180px, 2fr) minmax(120px, 1fr) 76px 76px;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+.owner-addon-options {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-md);
+}
+
+.owner-addon-options__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px 82px 34px;
+  gap: var(--space-2);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.owner-addon-options__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px 82px 34px;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.owner-addon-options__avail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.owner-addon-options__avail input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.owner-addon-options__avail-label {
+  display: none;
+}
+
+.owner-addon-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  background: var(--surface-primary);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.owner-addon-remove-btn:hover {
+  color: var(--status-error-text);
+  border-color: var(--status-error-text);
+  background: var(--status-error-bg);
+}
+
+.owner-addon-preview {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+}
+
+.owner-addon-preview__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .owner-addon-group__fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .owner-addon-options__head {
+    display: none;
+  }
+  .owner-addon-options__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .owner-addon-options__avail {
+    justify-content: flex-start;
+  }
+  .owner-addon-options__avail-label {
+    display: inline;
+  }
+}
