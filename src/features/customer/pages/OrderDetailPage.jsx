@@ -1,8 +1,6 @@
-import UiIcon from '../../../components/common/AppIcons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
-import { useCart } from '../../../hooks/useCart';
 import customerService from '../../../services/customerService';
 import { getEcho, subscribeEchoConnectionStatus } from '../../../services/echoService';
 import Button from '../../../components/common/Button';
@@ -50,7 +48,6 @@ export default function OrderDetailPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const rateRequested = searchParams.get('rate') === '1';
-  const { addItem, setRestaurantFulfillment, setRestaurantAddress } = useCart();
 
   const [allOrders, setAllOrders] = useState([]);
   const [selectedSubIdx, setSelectedSubIdx] = useState(0);
@@ -58,7 +55,6 @@ export default function OrderDetailPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
-  const [shareCopied, setShareCopied] = useState(false);
   const [lookupQuery, setLookupQuery] = useState('');
 
   const [order, setOrder] = useState(null);
@@ -867,44 +863,6 @@ export default function OrderDetailPage() {
     }
   };
 
-  const handleReorder = () => {
-    (order.subOrders || []).forEach((subOrder) => {
-      const restaurantId = subOrder.restaurantId;
-      const fulfillment = subOrder.fulfillment || 'delivery';
-
-      setRestaurantFulfillment(restaurantId, fulfillment);
-      if (fulfillment === 'delivery' && defaultAddress) {
-        setRestaurantAddress(restaurantId, defaultAddress);
-      }
-
-      (subOrder.items || []).forEach((item) => {
-        addItem({
-          id: item.menuItemId || item.id,
-          name: item.name,
-          price: Number(item.price || 0),
-          quantity: Number(item.qty || item.quantity || 1),
-          restaurantId,
-          restaurantName: subOrder.restaurantName,
-          image: 'R',
-          deliveryFee: subOrder.deliveryFee ?? undefined,
-          selectedAddOns: Array.isArray(item.addOns)
-            ? item.addOns.map((addOn) => (typeof addOn === 'string' ? { name: addOn, price: 0 } : addOn))
-            : [],
-        });
-      });
-    });
-
-    navigate('/customer/cart');
-  };
-
-  const handleShareTracking = () => {
-    if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(window.location.href).catch(() => {});
-    }
-    setShareCopied(true);
-    window.setTimeout(() => setShareCopied(false), 2500);
-  };
-
   const isCancellable = canCustomerCancelOrder(order);
 
   const timelineSteps = buildOrderTimelineSteps({
@@ -1426,14 +1384,20 @@ export default function OrderDetailPage() {
 
             {/* Customer Action Buttons */}
             <div className="customer-track-actions">
-              <div className="customer-track-actions__row">
-                <Button variant="primary" size="sm" onClick={handleShareTracking}>
-                  {shareCopied ? '✓ Tracking Link Copied' : <><UiIcon name="link" size={14} /> Share Live Tracking</>}
+              {showLiveDeliveryMap && !isOrderFinalized && simulation.canSimulate && (
+                <Button
+                  variant={simulation.isSimulating ? 'outline' : 'primary'}
+                  size="sm"
+                  fullWidth
+                  onClick={simulation.isSimulating ? simulation.stopSimulation : simulation.startSimulation}
+                >
+                  {simulation.isSimulating
+                    ? `Simulating rider (${Math.round(simulation.progress * 100)}%) — Stop`
+                    : simulation.hasCompletedSimulation
+                      ? `Replay route simulation (~${simulation.durationSec}s)`
+                      : `Simulate rider movement (~${simulation.durationSec}s)`}
                 </Button>
-                <Button variant="secondary" size="sm" onClick={handleReorder}>
-                  Reorder Items
-                </Button>
-              </div>
+              )}
               {isCancellable && (
                 <Button
                   variant="danger-outline"
@@ -1580,22 +1544,6 @@ export default function OrderDetailPage() {
                   </div>
                 </div>
               </div>
-
-              {showLiveDeliveryMap && !isOrderFinalized && simulation.canSimulate && (
-                <div className="customer-track-map-simulation">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={simulation.isSimulating ? simulation.stopSimulation : simulation.startSimulation}
-                  >
-                    {simulation.isSimulating
-                      ? `Simulating rider (${Math.round(simulation.progress * 100)}%) — Stop`
-                      : simulation.hasCompletedSimulation
-                        ? `Replay route simulation (~${simulation.durationSec}s)`
-                        : `Simulate rider movement (~${simulation.durationSec}s)`}
-                  </Button>
-                </div>
-              )}
 
               {showLiveDeliveryMap && fulfillment === 'delivery' && (order.riderFirstName || tracking?.rider) && (
                 <OrderChatPanel
