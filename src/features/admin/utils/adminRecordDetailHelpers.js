@@ -51,10 +51,16 @@ export function normalizeAdminRecord(entity, raw) {
       .join(' ')
       .trim();
 
+    const roleSummary = Array.isArray(raw.capabilities) && raw.capabilities.length > 0
+      ? raw.capabilities.join(', ')
+      : (Array.isArray(raw.roles) && raw.roles.length > 0
+        ? raw.roles.join(', ')
+        : (raw.user_role || 'customer'));
+
     return {
       id: raw.user_id,
       title: fullName || raw.username || raw.email || `User #${raw.user_id}`,
-      subtitle: `${raw.email || '—'} · Role: ${raw.user_role || 'customer'}`,
+      subtitle: `${raw.email || '—'} · Roles: ${roleSummary}`,
       status: raw.account_status || 'pending',
       fields: [
         { label: 'User ID', value: String(raw.user_id) },
@@ -62,7 +68,7 @@ export function normalizeAdminRecord(entity, raw) {
         { label: 'Full Name', value: fullName || '—' },
         { label: 'Email', value: raw.email || '—' },
         { label: 'Phone', value: raw.phone_number || '—' },
-        { label: 'Role', value: raw.user_role || '—' },
+        { label: 'Roles', value: roleSummary },
         { label: 'Account Status', value: raw.account_status || '—' },
         { label: 'Email Verified', value: raw.email_verified_at ? formatDateTime(raw.email_verified_at) : 'Not verified' },
         { label: 'Created', value: raw.created_at ? formatDateTime(raw.created_at) : '—' },

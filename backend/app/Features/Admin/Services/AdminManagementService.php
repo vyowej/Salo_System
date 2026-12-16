@@ -48,7 +48,34 @@ class AdminManagementService
         $this->applyLikeSearch($query, $search, ['username', 'first_name', 'last_name', 'email']);
 
         if ($role !== '' && $role !== 'all') {
-            $query->where('user_role', $role);
+            $normalizedRole = strtolower($role);
+            if ($normalizedRole === 'admin') {
+                $query->where('user_role', 'admin');
+            } elseif ($normalizedRole === 'customer') {
+                $query->where('user_role', 'customer');
+            } elseif ($normalizedRole === 'owner' || $normalizedRole === 'restaurant_owner') {
+                $query->whereExists(function ($sub): void {
+                    $sub->selectRaw('1')
+                        ->from('restaurant_owners as ro')
+                        ->whereColumn('ro.user_id', 'users.user_id');
+                });
+            } elseif ($normalizedRole === 'staff' || $normalizedRole === 'restaurant_staff') {
+                $query->whereExists(function ($sub): void {
+                    $sub->selectRaw('1')
+                        ->from('restaurant_staff as rs')
+                        ->whereColumn('rs.user_id', 'users.user_id')
+                        ->where('rs.staff_status', 'active');
+                });
+            } elseif ($normalizedRole === 'rider') {
+                $query->whereExists(function ($sub): void {
+                    $sub->selectRaw('1')
+                        ->from('riders as rd')
+                        ->whereColumn('rd.user_id', 'users.user_id')
+                        ->whereIn('rd.rider_status', ['approved', 'active']);
+                });
+            } else {
+                $query->where('user_role', $normalizedRole);
+            }
         }
 
         if ($status !== '' && $status !== 'all') {
@@ -79,16 +106,29 @@ class AdminManagementService
             $uid = (int) $item->user_id;
             $item->orders_count = (int) ($orderCounts->get($uid) ?? 0);
             $item->reservations_count = (int) ($resCounts->get($uid) ?? 0);
-            $caps = [$item->user_role === 'admin' ? 'Admin' : 'Customer'];
-            if ($ownerIds->has($uid)) {
+            $isAdmin = $item->user_role === 'admin';
+            $isOwner = $ownerIds->has($uid);
+            $isStaff = $staffIds->has($uid);
+            $isRider = $riderIds->has($uid);
+
+            $roles = ['customer'];
+            $caps = [$isAdmin ? 'Admin' : 'Customer'];
+            if ($isAdmin) {
+                $roles[] = 'admin';
+            }
+            if ($isOwner) {
+                $roles[] = 'owner';
                 $caps[] = 'Restaurant Owner';
             }
-            if ($staffIds->has($uid)) {
+            if ($isStaff) {
+                $roles[] = 'staff';
                 $caps[] = 'Restaurant Staff';
             }
-            if ($riderIds->has($uid)) {
+            if ($isRider) {
+                $roles[] = 'rider';
                 $caps[] = 'Rider';
             }
+            $item->roles = $roles;
             $item->capabilities = $caps;
         }
 

@@ -445,6 +445,12 @@ class AdminApplicationService
 
             if ($type === 'restaurant') {
                 if ($nextStatus === 'approved') {
+                    DB::table('restaurant_owners')->insertOrIgnore([
+                        'restaurant_id' => $app->restaurant_id,
+                        'user_id' => $app->applicant_user_id,
+                        'joined_at' => $now,
+                    ]);
+
                     DB::table('restaurants')->where('restaurant_id', $app->restaurant_id)->update([
                         'restaurant_status' => 'active',
                         'is_published' => 1,

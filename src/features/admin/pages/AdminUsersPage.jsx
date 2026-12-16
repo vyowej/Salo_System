@@ -36,6 +36,9 @@ function mapBackendUser(user) {
     username: user.username,
     email: user.email,
     phone: user.phone_number || '',
+    roles: Array.isArray(user.roles) && user.roles.length > 0
+      ? user.roles
+      : [user.user_role === 'admin' ? 'admin' : 'customer'],
     capabilities: Array.isArray(user.capabilities) && user.capabilities.length > 0
       ? user.capabilities
       : [user.user_role === 'admin' ? 'Admin' : 'Customer'],

@@ -8,7 +8,7 @@ export const ADMIN_ACCOUNT_STATUSES = [
 ];
 
 export const ADMIN_INVITATION_STATUSES = ['Pending', 'Accepted', 'Expired', 'Revoked'];
-export const ADMIN_ACCOUNT_CAPABILITIES = ['Customer', 'Owner', 'Staff', 'Rider', 'Admin'];
+export const ADMIN_ACCOUNT_CAPABILITIES = ['Customer', 'Restaurant Owner', 'Restaurant Staff', 'Rider', 'Admin'];
 export const ADMIN_APPLICATION_STATUSES = [
   'Pending Review',
   'Pending Verification',
