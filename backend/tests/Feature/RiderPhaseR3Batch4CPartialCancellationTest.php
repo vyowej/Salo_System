@@ -328,7 +328,6 @@ class RiderPhaseR3Batch4CPartialCancellationTest extends TestCase
         DB::table('call_logs')->insert([
             'order_id' => $order1,
             'rider_id' => $riderId,
-            'customer_id' => $cust1->user_id,
             'attempt_no' => 3,
             'status' => 'pending',
             'counted_as_strike' => true,

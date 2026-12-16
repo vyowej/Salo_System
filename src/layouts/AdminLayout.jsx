@@ -7,8 +7,10 @@ import AdminSidebar from '../features/admin/components/AdminSidebar';
 import AdminTopbar from '../features/admin/components/AdminTopbar';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
 import { resolveTopbarTitle } from '../config/navigationConfig';
-import { getAdminNavItems, hasAdminPermission } from '../features/admin/constants';
+import { getAdminNavItems } from '../features/admin/constants';
 import useAdminSession from '../features/admin/contexts/useAdminSession';
+import { useAdminNotifications } from '../features/admin/contexts/useAdminNotifications';
+import { markAllNotificationsRead } from '../services/notificationService';
 import '../components/navigation/NavigationShell.css';
 import './AdminLayout.css';
 
@@ -97,6 +99,10 @@ function AdminMobileIcon({ id }) {
 
 export default function AdminLayout({ children }) {
   const { currentAdmin } = useAdminSession();
+  const {
+    pendingApplicationsCount,
+    workspaceDestinationCounts = {},
+  } = useAdminNotifications();
   const { requestLogout, logoutDialogProps } = useLogout();
   const location = useLocation();
 
@@ -111,20 +117,6 @@ export default function AdminLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
 
-  const adminInitials = (currentAdmin?.name || 'A')
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'A';
-
-  const canViewAdmins = hasAdminPermission(currentAdmin?.role, 'administrators', 'view');
-  const canViewSettings = hasAdminPermission(currentAdmin?.role, 'settings', 'view');
-  const adminProfileHref = canViewAdmins && currentAdmin?.id && !String(currentAdmin.id).startsWith('session-')
-    ? `/admin/administrators/${currentAdmin.id}`
-    : (canViewSettings ? '/admin/settings' : '/admin');
-
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -138,6 +130,11 @@ export default function AdminLayout({ children }) {
   };
 
   const navItems = getAdminNavItems(currentAdmin.role);
+  const markMenuNotificationsRead = (destination) => {
+    markAllNotificationsRead({ workspace: 'admin', destination }).catch((error) => {
+      console.error(`Unable to mark admin ${destination} notifications as read.`, error);
+    });
+  };
   const activeItem = navItems.find((item) => (
     item.href === '/admin'
       ? location.pathname === item.href
@@ -155,6 +152,11 @@ export default function AdminLayout({ children }) {
         mobileOpen={mobileOpen}
         onMobileClose={() => setMobileOpen(false)}
         onLogout={requestLogout}
+        onItemClick={(item) => {
+          if (['applications', 'orders', 'reservations'].includes(item.id)) {
+            markMenuNotificationsRead(item.id);
+          }
+        }}
       />
 
       <div className={`admin-main navigation-main ${collapsed ? 'sidebar-collapsed' : ''}`}>
@@ -171,7 +173,16 @@ export default function AdminLayout({ children }) {
           const preferredIds = ['dashboard', 'applications', 'orders', 'accounts'];
           const primaryMobileItems = preferredIds
             .map((id) => navItems.find((item) => item.id === id))
-            .filter(Boolean);
+            .filter(Boolean)
+            .map((item) => ({
+              ...item,
+              badge: item.id === 'applications'
+                ? (pendingApplicationsCount || workspaceDestinationCounts.applications || 0)
+                : (workspaceDestinationCounts[item.id] || 0),
+              badgeLabel: item.id === 'applications' && pendingApplicationsCount > 0
+                ? 'pending applications'
+                : 'unread notifications',
+            }));
           const primaryIds = new Set(primaryMobileItems.map((item) => item.id));
           const isSecondaryActive = Boolean(activeItem && !primaryIds.has(activeItem));
 
@@ -185,10 +196,20 @@ export default function AdminLayout({ children }) {
                     to={item.href}
                     className={`navigation-mobile-nav-item ${isActive ? 'active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                      if (['applications', 'orders'].includes(item.id)) {
+                        markMenuNotificationsRead(item.id);
+                      }
+                    }}
                   >
                     <span className="navigation-mobile-nav-icon" aria-hidden="true">
                       <AdminMobileIcon id={item.id} />
                     </span>
+                    {item.badge > 0 && (
+                      <span className="navigation-mobile-nav-badge" aria-label={`${item.badge} ${item.badgeLabel}`}>
+                        {item.badge > 99 ? '99+' : item.badge}
+                      </span>
+                    )}
                     <span>{item.label}</span>
                   </Link>
                 );

@@ -80,9 +80,9 @@ export default function AdminDashboard() {
   const riders = metrics?.riders || {};
   const orders = metrics?.orders || {};
   const reservations = metrics?.reservations || {};
-  const queues = metrics?.pending_queues || {};
 
   const queueItems = useMemo(() => {
+    const queues = metrics?.pending_queues || {};
     const items = [
       canViewApplications && {
         key: 'restaurant_apps',
@@ -121,7 +121,7 @@ export default function AdminDashboard() {
       },
     ];
     return items.filter(Boolean);
-  }, [canViewApplications, canViewFinance, canViewOrders, queues]);
+  }, [canViewApplications, canViewFinance, canViewOrders, metrics?.pending_queues]);
 
   const totalPendingQueues = useMemo(
     () => queueItems.reduce((sum, item) => sum + item.count, 0),

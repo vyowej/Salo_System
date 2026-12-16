@@ -1,6 +1,6 @@
 import UiIcon from '../../../components/common/AppIcons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import { useAuth } from '../../../hooks/useAuth';
 import { useCart } from '../../../hooks/useCart';
@@ -45,6 +45,7 @@ function createIdempotencyKey() {
 }
 
 export default function CheckoutPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const {
     restaurantGroups,
