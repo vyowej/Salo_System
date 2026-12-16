@@ -309,13 +309,12 @@ Depending on the delivery type and configured requirements, the rider may need t
 - Delivery photograph.
 - Customer confirmation.
 - Recipient name.
-- Delivery PIN or verification code, if enabled.
 - Delivery completion timestamp.
 - GPS location at completion, where permitted.
 
 For contactless deliveries, a photograph should show the delivered order and enough surrounding context to help establish the drop-off location.
 
-For hand-to-customer deliveries, the application may require recipient confirmation or another verification method.
+For hand-to-customer deliveries, customer acceptance through SALO Connect confirms the handoff. Proof-of-delivery evidence remains separate.
 
 ### 7.2 Completing a Delivery
 

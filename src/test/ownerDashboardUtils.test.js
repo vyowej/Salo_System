@@ -48,4 +48,15 @@ test('computeDashboardStatsFromOrders aggregates today, weekly, monthly, and AOV
   assert.equal(result.monthlyRevenue, 800);
   assert.equal(result.stats.pendingReservations, 1);
   assert.equal(result.stats.avgOrderValue, 333.33);
+  assert.equal(result.stats.totalMenuItems, 0);
+  assert.equal(result.stats.unavailableItems, 0);
+
+  const withMenu = computeDashboardStatsFromOrders(orders, reservations, now, [
+    { id: 1, availability: 'available', publish_state: 'published' },
+    { id: 2, availability: 'sold_out', publish_state: 'published' },
+    { id: 3, availability: 'temporarily_unavailable', publish_state: 'modified' },
+    { id: 4, availability: 'available', publish_state: 'pending_delete' },
+  ]);
+  assert.equal(withMenu.stats.totalMenuItems, 3);
+  assert.equal(withMenu.stats.unavailableItems, 2);
 });

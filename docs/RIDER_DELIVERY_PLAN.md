@@ -35,16 +35,16 @@
 | **D3** | Batch locked after accept (no mid-trip order insertion; orders can only be removed) | **APPROVED** |
 | **D4** | Exact precedence-constrained search; post-accept stop order is **never** re-optimized (cancellations/failures only remove stops, preserving relative order; re-planning only while `offered` or via audited Admin re-sequence) | **APPROVED WITH CLARIFICATION** |
 | **D5** | Haversine × road factor `1.35`, no new external routing service | **APPROVED** |
-| **D6** | Minimal `delivery_batches` header table + `deliveries` sequence/arrival columns + `orders.ready_at` only (removed `total_stops`, `planned_*`, `origin_*`, `pickup_verified_at`, `*_eta_at`, and `orders.pickup_code`) | **APPROVED WITH TRIMS** |
+| **D6** | Minimal `delivery_batches` header table + `deliveries` sequence/arrival/handoff columns + `orders.ready_at` only (removed `total_stops`, `planned_*`, `origin_*`, `*_eta_at`, and `orders.pickup_code`) | **APPROVED WITH TRIMS; handoff timestamps added in follow-up** |
 | **D7** | Generated `active_order_key` unique index replacing `uk_deliveries_order` (verified against XAMPP MariaDB `10.11.16-MariaDB`) | **APPROVED & VERIFIED** |
-| **D8** | 4-digit pickup verification code **derived** via HMAC-SHA256 of `order_id` (`APP_KEY` + fixed purpose string), never stored; rate-limited `10/min` + failed attempts audited | **APPROVED WITH DERIVATION** |
+| **D8** | Rider and authorized restaurant staff independently confirm physical pickup handoff; persist both confirmation timestamps | **UPDATED 2026-12-16; supersedes earlier code-entry flow** |
 | **D9** | Strict stop sequence (`current_stop_seq` only), no rider reordering; structured "Report Issue" instead | **APPROVED** |
 | **D10** | `delivered → completed` (customer "Order received" + dispute-safe `24h` auto-complete) | **APPROVED IN PRINCIPLE — MOVED TO SEPARATE TASK** |
 | **D11** | Rider compensation formula (`₱35.00` base up to `2.0 km`, `+ ₱8.00/km` rounded up, max `₱120.00`, base-only fallback), snapshotted per delivery, independent of `delivery_fee`, defaults in `config/salo.php` | **APPROVED** |
 | **D12** | COD cash-on-hand cap (`₱3,000.00` default, admin-configurable); enforcement moved to **Phase R5** (must not be enabled until rider banner & remit flow are verified) | **APPROVED — DEFERRED TO R5** |
 | **Q1** | Shift enforcement: **SOFT** (`dispatch.enforce_rider_schedule = false` default; on-shift riders receive scoring bonus) | **RESOLVED** |
 | **Q2** | Coordinates **REQUIRED** on new restaurant apps, new branches, and new/updated customer addresses; legacy `NULL` pin prompt + unreachable fallback to city/barangay center with solo dispatch; block `accepting_orders = 1` without coordinates | **RESOLVED** |
-| **Q3** | Customer offline at gate: SALO Connect call primary + **derived 4-digit Delivery PIN** (HMAC-SHA256 with separate purpose string, no new column) shown on customer order page while `out_for_delivery`/`arrived`; rate-limited + audited; 3-strike unreachable rules unchanged | **RESOLVED** |
+| **Q3** | Customer handoff confirmation: SALO Connect call acceptance only; remove customer Delivery PIN display and rider PIN verification. Proof-of-delivery photo remains separate; existing 3-strike unreachable rules remain unchanged. | **REVISED — USER APPROVED** |
 | **Q4** | Preparing-stage batching excluded from this release (`ready`-only); keep `90s` same-checkout hold for Multi-Cart sibling pairing | **RESOLVED** |
 | **Q5** | Exhausted offers: alert Admin immediately AND show whole locked batch in "Urgent unassigned trips" for riders (`dispatch.allow_urgent_pool_fallback = true`); never split | **RESOLVED** |
 | **Q6** | Auto-complete after delivery (`24h` dispute-safe + customer confirm) | **MOVED TO SEPARATE TASK** |
@@ -64,7 +64,7 @@
 | **D5** | **Distance & Travel-Time Source** | **Haversine × Road Factor (`1.35`)** | Pure PHP Haversine (`DeliveryFeeCalculator::haversineMeters`) × `1.35` + vehicle speed tiers on XAMPP; zero new external services; external Maps deep-link for turn-by-turn navigation. |
 | **D6** | **Route & Batch Persistence Schema** | **Option 2 (Trimmed): `1` `delivery_batches` table + `deliveries` columns + `orders.ready_at`** | `delivery_batches`: `batch_id`, `rider_id`, `zone_city_id`, `batch_status`, `route_version`, `current_stop_seq`, `offer_expires_at`, `accepted_at`, `completed_at`, `cancelled_at`, `created_at`, `updated_at`. `deliveries`: `batch_id`, `pickup_seq`, `dropoff_seq`, `pickup_arrived_at`, `active_order_key`. `orders`: `ready_at` only. All distance/duration/origin metrics go to `audit_logs`; ETAs are computed on read. |
 | **D7** | **Reassignment & `uk_deliveries_order`** | **Generated `active_order_key` Unique Index** | Replaces `uk_deliveries_order` with `IF(delivery_status IN ('cancelled','failed'), NULL, order_id) STORED UNIQUE`. Verified compatible with XAMPP's **MariaDB `10.11.16-MariaDB`**. |
-| **D8** | **Restaurant Pickup Verification** | **Derived 4-Digit `pickup_code` (HMAC-SHA256, Not Stored)** | Last `4` digits (zero-padded) of `HMAC-SHA256(APP_KEY, "salo:pickup_code:v1:{$orderId}")`. Shown to Restaurant Staff; typed by Rider at pickup; never returned by any rider endpoint; `throttle:10,1` per rider & order + failed attempts logged in `audit_logs`. |
+| **D8** | **Restaurant Pickup Verification** | **Two-party handoff confirmation** | Rider confirms receipt and authorized restaurant staff confirms handoff after physically passing over the order. The order advances only after both confirmations; timestamps are persisted on `deliveries`. |
 | **D9** | **Rider Stop Deviation Policy** | **Strict System Sequence** | Only `current_stop_seq` exposes action CTAs. Rider cannot reorder stops; structured **"Report Issue"** handles blocked stops or `> 10 min` kitchen delays. |
 | **D10** | **`delivered → completed` Lifecycle** | **Moved to Separate Follow-Up Task** | Customer **"Order received"** CTA + dispute-safe `24h` auto-complete approved in principle, excluded from Phases `R1–R5`. |
 | **D11** | **Rider Compensation Snapshot** | **Explicit Formula Snapshotted on `deliveries.rider_compensation`** | `base = ₱35.00` up to `2.0 km`, `+ ₱8.00/km` rounded up, `max = ₱120.00`, base-only when coordinates missing. Independent of `delivery_fee`; removes the `delivery_fee` fallback bug; defaults in `config/salo.php`, overrides in `platform_settings`. |
@@ -76,7 +76,7 @@
 
 1. **Q1 — Shift Enforcement (`SOFT`):** `dispatch.enforce_rider_schedule` defaults to `false`. Riders can go online anytime, while riders currently inside their approved `available_days` and `preferred_shifts` receive a dispatch scoring bonus. Admin can toggle this in `platform_settings`.
 2. **Q2 — Mandatory Coordinates:** `latitude` and `longitude` are **required** on new restaurant applications, new branches, and new/updated customer delivery addresses. Restaurants cannot enable `accepting_orders = 1` while their address lacks coordinates. Legacy customer addresses with `NULL` coordinates prompt the customer to confirm their map pin at checkout; if the map service is unreachable, checkout falls back to the city/barangay center (`platform_service_areas.center_latitude/longitude`) and flags the order for **solo-only dispatch**.
-3. **Q3 — Offline Customer at Gate (`Delivery PIN`):** SALO Connect call remains the primary arrival path. In addition, a **derived 4-digit Delivery PIN** (`HMAC-SHA256(APP_KEY, "salo:delivery_pin:v1:{$orderId}")`, last `4` zero-padded digits, no new DB column) is displayed on the customer's Order Detail page while `order_status IN ('out_for_delivery', 'arrived')`. If the customer cannot answer the browser call, the rider enters the customer's Delivery PIN to transition `arrived → customer_reached` (`throttle:10,1` per rider & order, failed attempts audited). The 3-strike unreachable auto-cancel rules remain unchanged.
+3. **Q3 — Customer Handoff Confirmation:** The rider marks arrival and contacts the customer through SALO Connect. Only customer acceptance of the call transitions `arrived → customer_reached`; there is no Delivery PIN fallback. Proof-of-delivery evidence is separate from customer confirmation. The existing 3-strike unreachable auto-cancel rules remain unchanged.
 4. **Q4 — `Preparing`-Stage Batching:** **Not in this release.** Dispatch uses `ready` orders only. Keep the `90-second` same-checkout hold so sibling sub-orders of a Multi-Cart checkout can still batch together once ready.
 5. **Q5 — All Riders Decline / Time Out:** Alert Admin immediately **and** surface the whole locked batch in an **"Urgent unassigned trips"** section for online riders in that zone after one full escalation cycle (`dispatch.allow_urgent_pool_fallback = true`). The batch is never split by the rider.
 6. **Q6 — Post-Delivery Auto-Complete:** Approved in principle (`24h` dispute-safe + customer confirm button), tracked as a **separate follow-up task** outside `R1–R5`.
@@ -113,12 +113,12 @@ Per [SALO_DEVELOPMENT_RULES.md](file:///c:/xampp/htdocs/Salo_Final/documentation
 
 | File | Required Updates During Implementation (`R1–R5`) |
 |---|---|
-| [DELIVERY.md](file:///c:/xampp/htdocs/Salo_Final/docs/DELIVERY.md) | Replace Step 9b free-pick rules with Hybrid Batch Dispatch, `delivery_batches`, stop sequence execution, derived `pickup_code` & `delivery_pin`, rider compensation formula, lazy offer expiry, Admin reassignment, and Phase R5 COD cap. |
-| [RESTAURANT_ORDERS.md](file:///c:/xampp/htdocs/Salo_Final/docs/RESTAURANT_ORDERS.md) | Add derived 4-digit `pickup_code` display for `Manager` / `Order Handler` / `Order Staff`, `orders.ready_at` timestamp, and rider-assigned/arrived indicators. |
+| [DELIVERY.md](file:///c:/xampp/htdocs/Salo_Final/docs/DELIVERY.md) | Replace Step 9b free-pick rules with Hybrid Batch Dispatch, `delivery_batches`, stop sequence execution, two-party pickup handoff, SALO Connect customer confirmation, rider compensation formula, lazy offer expiry, Admin reassignment, and Phase R5 COD cap. |
+| [RESTAURANT_ORDERS.md](file:///c:/xampp/htdocs/Salo_Final/docs/RESTAURANT_ORDERS.md) | Document restaurant-side pickup handoff confirmation for `Manager` / `Order Handler` / `Order Staff`, `orders.ready_at` timestamp, and rider-assigned/arrived indicators. |
 | [CHECKOUT_ORDERS.md](file:///c:/xampp/htdocs/Salo_Final/docs/CHECKOUT_ORDERS.md) | Document required coordinates on new customer addresses, legacy pin prompt + city/barangay center solo-dispatch fallback, and `90s` Multi-Cart `checkout_id` batch hold. |
 | [NOTIFICATIONS.md](file:///c:/xampp/htdocs/Salo_Final/docs/NOTIFICATIONS.md) | Register new notification event codes (`rider_batch_offered`, `rider_batch_expired`, `rider_arrived_pickup`, `delivery_reassigned`, `admin_dispatch_escalation`). |
 | [API_CONTRACT.md](file:///c:/xampp/htdocs/Salo_Final/docs/API_CONTRACT.md) | Add `/api/rider/batches/*`, `/api/rider/route/*`, `/api/admin/dispatch/*`, and updated `/api/customer/orders/{id}/tracking` contracts. |
-| [RIDER_SIDE.md](file:///c:/xampp/htdocs/Salo_Final/documentation/requirements/RIDER_SIDE.md) | Align §4–§10 functional specs with `ready`-only batch limits, derived `pickup_code` / `delivery_pin`, and locked stop sequences. |
+| [RIDER_SIDE.md](file:///c:/xampp/htdocs/Salo_Final/documentation/requirements/RIDER_SIDE.md) | Align §4–§10 functional specs with `ready`-only batch limits, two-party pickup handoff, customer call acceptance, and locked stop sequences. |
 | [SALO_BUSINESS_RULES.md](file:///c:/xampp/htdocs/Salo_Final/documentation/SALO_BUSINESS_RULES.md) | Add §35 rider compensation rates, clarify §36.1 per-sub-order COD confirmation, and document `max_cod_cash_on_hand` in §36.5. |
 | [salo_db.sql](file:///c:/xampp/htdocs/Salo_Final/database/salo_db.sql) | Reflect approved `delivery_batches` table, `deliveries` sequence/active-key columns, and `orders.ready_at` in Phase R2. |
 | [ORDER_COMPLETION.md](file:///c:/xampp/htdocs/Salo_Final/docs/ORDER_COMPLETION.md) | *(Updated in the separate `delivered → completed` follow-up task, not `R1–R5`.)* |
@@ -227,7 +227,7 @@ SALO serves localized Philippine cities/barangay clusters (`platform_service_are
 |---|---|---|---|---|---|
 | **How It Works** | Rider bound to 1 restaurant. | All online riders browse all `ready` orders first-come. | Rider picks `ready` orders inside 1 city. | System offers 1 order (`45s` timer) to best rider. | Rider online in city; system groups `1–3` `ready` orders, plans locked stop sequence, offers whole batch (`45s` lazy-expiry timer); escalates, then Admin + Urgent fallback. |
 | **Rider Experience** | High idle wait off-peak. | Screen-camping / fastest-finger stress. | Less clutter, still cherry-picking. | Hands-free 1-order offers. | Hands-free offer with total km, guaranteed pay, COD needed, and exact `Stop 1 → N` list. |
-| **Restaurant Experience** | Bottlenecks when 3 orders finish together. | Unattractive orders sit cold. | Same cherry-picking within zone. | Fair coverage, 3 riders for 1 corridor. | Even coverage; co-located orders picked up together with 4-digit `pickup_code`. |
+| **Restaurant Experience** | Bottlenecks when 3 orders finish together. | Unattractive orders sit cold. | Same cherry-picking within zone. | Fair coverage, 3 riders for 1 corridor. | Co-located orders picked up together with rider/staff handoff confirmation. |
 | **Customer Experience** | Cannot combine Multi-Cart orders. | Stranded sub-orders; uncoordinated riders. | Same Multi-Cart fragmentation. | Reliable solo trips, slow during peaks. | Coordinated Multi-Cart drops when nearby; honest stop-aware ETAs. |
 | **Admin Effort** | Constant manual shuffling. | High firefighting for ignored orders. | Moderate manual rescue. | Low (exhausted offers only). | Low (automatic grouping, escalation & Admin Dispatch Board fallback). |
 | **Fairness & Speed** | Unequal earnings; slow queues at peak. | Fastest-tapper bias; poor tail latency. | Same fastest-tapper bias. | Fair, but fleet starves at dinner peak. | **Best fairness & throughput:** deterministic scoring + multi-drop efficiency. |
@@ -273,7 +273,7 @@ Per Decision **C4**, **`platform_settings` is kept lean (~10 core keys for `R1�
 3. **Food-Freshness Protection:** `max_in_bag_minutes = 25 min`, `max_total_trip_minutes = 45 min`, `max_restaurant_wait_minutes = 10 min`. Any candidate combination exceeding these bounds at planning time is rejected and split. Because only `ready` orders are batched, restaurant wait at pickup is normally `~3 min` handoff; if a restaurant still delays handoff `> 10 min` after `pickup_arrived_at` while the rider already holds `≥ 1` `picked_up` order, the rider can trigger **Kitchen Delayed — Request Unbatch** to detach the unpicked order and deliver the hot food on board.
 4. **Same-Checkout Multi-Restaurant Orders (`checkout_id` Affinity):**
    - When one sub-order of a Multi-Cart `checkout_id` becomes `ready`, if a sibling sub-order under the same `checkout_id` is `accepted`/`preparing` within `1.5 km` pickup spread, `BatchBuilderService` holds up to **`90 seconds`** (`same_checkout_hold_seconds`) so both ready sub-orders can batch together (`P1 → P2 → Shared Dropoff`, `-8 min` affinity bonus). If the sibling is still not ready after `90s`, is rejected, or uses a different address `> 3.0 km` away, the ready sub-order dispatches independently.
-   - Each sub-order remains strictly separate for `orders`, `deliveries`, `delivery_fee`, `rider_compensation`, derived `pickup_code` / `delivery_pin`, `proof_photo`, and `cod_amount_collected`.
+   - Each sub-order remains strictly separate for `orders`, `deliveries`, `delivery_fee`, `rider_compensation`, `proof_photo`, and `cod_amount_collected`.
 5. **COD in a Batch & Phase R5 Cap:**
    - Rider sees per-order COD amounts and the combined total for co-located drops/batch offer; multiple riders on one `checkout_id` see only their own sub-orders.
    - Even at a shared customer doorstep, each sub-order's COD is confirmed per `delivery_id` (`Money::parseStrictCents` exact match) so partial refusal of one sub-order is recorded cleanly.
@@ -356,28 +356,23 @@ flowchart LR
 - Restaurants cannot set `accepting_orders = 1` while their address has `NULL` coordinates.
 - Legacy customer addresses with `NULL` coordinates prompt the customer to confirm their map pin in `AddressFormModal` at checkout; if the map service is unreachable, checkout falls back to `platform_service_areas.center_latitude/longitude` and marks the order **solo-dispatch only**.
 
-### 10.5 Route Lifecycle, `route_version` & Derived Verification Codes (`D8`, `Q3`)
+### 10.5 Route Lifecycle, `route_version` & Handoff Confirmation (`D8`, `Q3`)
 - Every stop mutation sends `expected_route_version`; stale versions return `409 Conflict` (`ROUTE_VERSION_CHANGED`).
-- **Derived 4-Digit Verification Codes (Zero New DB Columns):**
-  - **Restaurant Pickup Code (`D8`):**
-    $$\text{pickup\_code}(order\_id) = \text{str\_pad}(\text{hexdec}(\text{substr}(\text{hash\_hmac}('sha256', \text{"salo:pickup\_code:v1:"} . order\_id, \text{config}('app.key')), 0, 8)) \bmod 10000,\; 4,\; '0',\; \text{STR\_PAD\_LEFT})$$
-    Displayed to Restaurant Staff on `OwnerOrdersPage`; **never** returned by any rider endpoint. Rider types it at pickup (`throttle:10,1` per rider & order; failed attempts logged to `audit_logs`).
-  - **Customer Delivery PIN (`Q3`):**
-    $$\text{delivery\_pin}(order\_id) = \text{str\_pad}(\text{hexdec}(\text{substr}(\text{hash\_hmac}('sha256', \text{"salo:delivery\_pin:v1:"} . order\_id, \text{config}('app.key')), 0, 8)) \bmod 10000,\; 4,\; '0',\; \text{STR\_PAD\_LEFT})$$
-    Displayed on the Customer's Order Detail page while `order_status IN ('out_for_delivery', 'arrived')`. SALO Connect call remains primary; if the customer cannot answer the browser call at the gate, the rider enters the customer's Delivery PIN to transition `arrived → customer_reached` (`throttle:10,1` per rider & order; failed attempts audited). 3-strike unreachable auto-cancel rules stay unchanged.
+- **Restaurant Pickup Handoff (`D8`):** Rider confirms receipt from the active route; authorized restaurant order handlers confirm the restaurant side from `OwnerOrdersPage`. `delivery_status` advances to `picked_up` and `orders.order_status` to `out_for_delivery` only once both sides have confirmed. The two confirmation timestamps are persisted on `deliveries`.
+- **Customer Confirmation (`Q3`):** Only customer acceptance of the rider's SALO Connect call transitions `arrived → customer_reached`. There is no rider-entered Delivery PIN fallback. The existing 3-strike unreachable auto-cancel rules remain unchanged.
 
 ### 10.6 Stop-by-Stop Execution & Privacy
 ```mermaid
 stateDiagram-v2
     [*] --> EnRoutePickup: Stop becomes current_stop_seq (PICKUP)
     EnRoutePickup --> ArrivedPickup: Rider taps "Arrived at Restaurant"
-    ArrivedPickup --> PickedUp: Order is "ready" + valid derived pickup_code
+    ArrivedPickup --> PickedUp: Order is "ready" + rider and restaurant both confirm handoff
     ArrivedPickup --> PickupSkipped: Kitchen delay >10m unbatch OR restaurant closed
     PickedUp --> [*]: Advance current_stop_seq
 
     [*] --> EnRouteDropoff: Stop becomes current_stop_seq (DROPOFF)
     EnRouteDropoff --> ArrivedDropoff: Rider taps "Arrived at Customer" (order_status -> arrived)
-    ArrivedDropoff --> CustomerReached: SALO Connect call answered OR valid derived delivery_pin
+    ArrivedDropoff --> CustomerReached: Customer accepts SALO Connect call
     ArrivedDropoff --> AutoCancelledUnreachable: 3 call strikes + 5m wait elapsed
     CustomerReached --> Delivered: Proof photo + exact per-order COD collected
     ArrivedDropoff --> FailedDropoff: COD refused / wrong address (reason + evidence)
@@ -445,7 +440,7 @@ ALTER TABLE deliveries
         pickup_seq IS NULL OR dropoff_seq IS NULL OR pickup_seq < dropoff_seq
     );
 
--- 3. Ready timestamp only on orders (pickup_code & delivery_pin are derived via HMAC, not stored)
+-- 3. Ready timestamp only on orders
 ALTER TABLE orders
     ADD COLUMN ready_at TIMESTAMP NULL AFTER accepted_at;
 ```
@@ -496,7 +491,8 @@ ALTER TABLE orders
               "order_status": "out_for_delivery",
               "delivery_status": "picked_up",
               "item_count": 3,
-              "requires_pickup_code": false,
+              "rider_pickup_confirmed_at": null,
+              "restaurant_handoff_confirmed_at": null,
               "rider_compensation": 35.00
             }
           ]
@@ -524,7 +520,8 @@ ALTER TABLE orders
               "order_status": "ready",
               "delivery_status": "accepted",
               "item_count": 2,
-              "requires_pickup_code": true,
+              "rider_pickup_confirmed_at": null,
+              "restaurant_handoff_confirmed_at": null,
               "rider_compensation": 43.00,
               "items": [
                 { "item_name": "Sample Rice Meal", "quantity": 2 }
@@ -575,7 +572,7 @@ ALTER TABLE orders
 ```
 
 ### 10.9 Audit Trail (`audit_logs`)
-Log `dispatch_batch_created` (including derived `total_stops`, `planned_distance_meters`, `planned_duration_seconds`, and `origin_latitude`/`longitude` in `new_values`), `dispatch_batch_offered` (with rider score breakdown), `rider_batch_offer_accepted|declined|expired`, `route_version_incremented`, `rider_pickup_arrived`, `rider_pickup_code_failed`, `rider_delivery_pin_failed`, `rider_delivery_pin_verified`, `rider_batch_emergency_paused`, and `admin_delivery_assigned|reassigned`.
+Log `dispatch_batch_created` (including derived `total_stops`, `planned_distance_meters`, `planned_duration_seconds`, and `origin_latitude`/`longitude` in `new_values`), `dispatch_batch_offered` (with rider score breakdown), `rider_batch_offer_accepted|declined|expired`, `route_version_incremented`, `rider_pickup_arrived`, `rider_pickup_handoff_confirmed`, `restaurant_pickup_handoff_confirmed`, `rider_batch_emergency_paused`, and `admin_delivery_assigned|reassigned`.
 
 ---
 
@@ -596,27 +593,25 @@ sequenceDiagram
     Sys->>R: Offer Batch (batch_status = offered, 45s lazy-expiry deadline)
     alt Rider Accepts Within 45s
         R->>Sys: POST /api/rider/batches/{id}/accept
-        Sys->>Rest: Notify "Rider Assigned + Derived Pickup Code Ready"
+        Sys->>Rest: Notify "Rider Assigned"
         Sys->>C: Notify "Rider Assigned"
     else Rider Declines or Lazy Expiry Triggers
         Sys->>Sys: Escalate to Next Rider -> Alert Admin + Urgent Pool if Exhausted
         Adm->>Sys: Manual Assign Fallback (if needed)
     end
     R->>Sys: POST /api/rider/route/stops/1/arrive (pickup_arrived_at)
-    R->>Sys: POST /api/rider/route/stops/1/pickup (derived 4-digit pickup_code)
-    Sys->>C: order_status = out_for_delivery + On-Read Batch ETA + Derived Delivery PIN
+    R->>Sys: POST /api/rider/route/stops/1/pickup (rider confirms receipt)
+    Rest->>Sys: POST /api/restaurant/orders/{id}/confirm-pickup-handoff (staff confirms handoff)
+    Sys->>C: order_status = out_for_delivery + On-Read Batch ETA
     R->>Sys: POST /api/rider/route/stops/2/arrive (order_status = arrived)
-    alt Customer Answers SALO Connect Call
-        C->>Sys: Accept Call (order_status = customer_reached)
-    else Customer Offline at Gate
-        R->>Sys: POST /api/rider/orders/{id}/verify-pin (derived 4-digit delivery_pin -> customer_reached)
-    end
+    R->>Sys: POST /api/rider/orders/{id}/call/start
+    C->>Sys: Accept SALO Connect call (order_status = customer_reached)
     R->>Sys: POST /api/rider/deliveries/{orderId}/delivered (POD photo + exact COD)
     Sys->>C: order_status = delivered
 ```
 
 - **Derived `stop_status`:** Computed from `deliveries.delivery_status`, `pickup_arrived_at`, `orders.order_status`, and `batch.current_stop_seq` (no extra column).
-- **`orders.order_status` Lifecycle:** `ready` → `out_for_delivery` (upon verified `pickup_code`) → `arrived` → `customer_reached` (via SALO Connect call **or** derived `delivery_pin`) → `delivered` (`deliveries.delivered_at = now()`). *Note: `delivered → completed` is moved to a separate follow-up task per D10.*
+- **`orders.order_status` Lifecycle:** `ready` → `out_for_delivery` (after both pickup handoff confirmations) → `arrived` → `customer_reached` (after customer accepts SALO Connect call) → `delivered` (`deliveries.delivered_at = now()`). *Note: `delivered → completed` is moved to a separate follow-up task per D10.*
 
 ### 11.2 Offer-Time `deliveries` Rows & Backward Compatibility (`C5`)
 - **Today (Step 9b):** No `deliveries` row exists until a rider calls `POST /api/rider/deliveries/{orderId}/accept`.
@@ -638,12 +633,12 @@ sequenceDiagram
 | **New** | `POST /api/rider/batches/{batchId}/decline` | `role:rider` | `{ reason? }` — records `rider_delivery_declines` and escalates immediately (`throttle:60,1`). |
 | **New** | `GET /api/rider/route/current` | `role:rider` | Returns active batch with `stops[]` and on-read ETAs (see JSON in §10.8). |
 | **New** | `POST /api/rider/route/stops/{seq}/arrive` | `role:rider` | `{ expected_route_version, latitude?, longitude? }` — sets `pickup_arrived_at` or delegates to `OrderConnectService::markArrived`. |
-| **New** | `POST /api/rider/route/stops/{seq}/pickup` | `role:rider` | `{ order_id, pickup_code, expected_route_version }` — verifies derived HMAC `pickup_code` (`throttle:10,1`, audits failures). |
-| **New** | `POST /api/rider/orders/{id}/verify-pin` | `role:rider` | `{ delivery_pin, expected_route_version? }` — verifies derived HMAC `delivery_pin` when customer is offline at gate → `customer_reached` (`throttle:10,1`, audits failures). |
+| **New** | `POST /api/rider/route/stops/{seq}/pickup` | `role:rider` | `{ order_id, expected_route_version }` — records rider confirmation; waits for restaurant handoff confirmation before advancing the route. |
+| **New** | `POST /api/restaurant/orders/{id}/confirm-pickup-handoff` | `auth` + `orders.pickup.manage` | Restaurant-side confirmation after the physical handoff; requires an arrived rider and ready delivery order. |
 | **New** | `POST /api/rider/route/stops/{seq}/unbatch-delayed` | `role:rider` | `{ order_id, expected_route_version, notes? }` — detaches delayed order (`> 10m` wait + holding picked-up food), removes stop without re-optimizing remaining stops (`route_version + 1`). |
 | **New** | `POST /api/rider/batches/{batchId}/emergency` | `role:rider` | `{ type, notes, latitude?, longitude? }` — pauses batch (`paused_emergency`), sets `temporarily_unavailable`, alerts Admin, zero auto-penalty. |
 | **Existing *(Adapter)*** | `GET /api/rider/deliveries/current`, `GET /api/rider/deliveries/available`, `POST /api/rider/deliveries/{orderId}/delivered`, `POST /api/rider/deliveries/{orderId}/fail` | `role:rider` | Kept compatible; `/delivered` and `/fail` validate `current_stop_seq` & `expected_route_version` and advance stop/batch. |
-| **Changed** | `GET /api/customer/orders/{id}/tracking` | `auth` | Fixes `first_name`-only + no `plate_number` (R1); adds on-read `eta_at`, `stops_ahead_count`, `rider_location_masked` (R5). Customer Order Detail also exposes derived `delivery_pin` while `out_for_delivery`/`arrived`. |
+| **Changed** | `GET /api/customer/orders/{id}/tracking` | `auth` | Fixes `first_name`-only + no `plate_number` (R1); adds on-read `eta_at`, `stops_ahead_count`, `rider_location_masked` (R5). Customer Order Detail does not expose a delivery PIN. |
 | **New** | `GET /api/admin/dispatch/board`, `POST /api/admin/dispatch/assign`, `POST /api/admin/dispatch/deliveries/{orderId}/reassign` | `role:admin` | Triggers lazy expiry on board read; manual batch/order assignment, history-preserving reassignment via `active_order_key`, and audited re-sequencing. |
 
 ---
@@ -655,9 +650,9 @@ Follows [RESPONSIVE_GUIDE.md](file:///c:/xampp/htdocs/Salo_Final/docs/RESPONSIVE
 - **Rider:**
   - *Go Online:* Zone city dropdown + pre-flight checklist + `10-min` heartbeat indicator + **Go Offline After Current Trip** toggle + *(R5)* COD cash-on-hand meter (`₱X / ₱3,000 limit`).
   - *Batch Offer Sheet:* `45s` countdown, guaranteed `rider_compensation`, total km & est. time, total COD needed, locked `Stop 1..N` preview, **Decline** / **Accept Route**. (Also an **Urgent Unassigned Trips** section if an offer completed a full escalation cycle.)
-  - *Active Route (`RiderActiveDeliveryPage` + `RiderMapPage`):* Single active stop card (`current_stop_seq`), collapsed read-only upcoming stops, 4-digit `pickup_code` modal at restaurant, SALO Connect call + fallback 4-digit `delivery_pin` entry at customer drop-off, per-order COD confirmation + POD photo, structured **Report Issue** / **Safety Emergency** sheet, and Trip Summary card.
-- **Restaurant (`OwnerOrdersPage`):** Displays derived **`Pickup Code: 4829`** on accepted/ready `delivery` cards, `"Rider assigned"` / `"Rider at counter"` (`pickup_arrived_at`) indicator, and **Mark Ready** (`ready_at`).
-- **Customer (`OrderDetailPage`):** Shows honest on-read batch ETA window (`R5`), `first_name` + `vehicle_type` only, masked GPS while rider is at upstream customer stops (`R5`), and **Delivery PIN: `XXXX`** card while `out_for_delivery`/`arrived` so offline customers at the gate can read the PIN to the rider.
+  - *Active Route (`RiderActiveDeliveryPage` + `RiderMapPage`):* Single active stop card (`current_stop_seq`), collapsed read-only upcoming stops, one-tap rider handoff confirmation, SALO Connect customer confirmation at drop-off, per-order COD confirmation + POD photo, structured **Report Issue** / **Safety Emergency** sheet, and Trip Summary card.
+- **Restaurant (`OwnerOrdersPage`):** Authorized order handlers confirm physical pickup handoff after the rider arrives; view `"Rider assigned"` / `"Rider at counter"` (`pickup_arrived_at`) indicator and **Mark Ready** (`ready_at`).
+- **Customer (`OrderDetailPage`):** Shows honest on-read batch ETA window (`R5`), `first_name` + `vehicle_type` only, and masked GPS while rider is at upstream customer stops (`R5`). At drop-off, the customer confirms the rider's arrival by accepting the SALO Connect call; no delivery PIN is displayed.
 - **Admin (`AdminDispatchPage` / `AdminOrdersPage`):** Needs Attention queue (expired offers, stalled `> 15m` pickups, `paused_emergency`, `failed` stops), Unassigned Orders batch builder, Live Active Trips with Reassign/Re-sequence modals, and Online Riders table with GPS age + *(R5)* COD cash-on-hand meter.
 
 ---
@@ -691,7 +686,7 @@ flowchart LR
 - **Schema Changes:** **None.**
 
 ### Phase R2 — Single-Order System Route & Stop State Machine
-- **Scope:** Create `delivery_batches` table, add `deliveries` sequence/arrival/active-key columns (`uk_deliveries_active_order`), and add `orders.ready_at`; implement `RoutePlannerService` (1-order route + on-read ETAs using `routing.road_factor = 1.35`), `/api/rider/route/*`, derived HMAC `pickup_code` (restaurant display + rider verify, `throttle:10,1` + audit) and derived HMAC `delivery_pin` (customer order page + rider offline-gate verify, `throttle:10,1` + audit), and unified stop-runner UI on `RiderActiveDeliveryPage` / `RiderMapPage` + backward-compatible `/api/rider/deliveries/current` adapter.
+- **Scope:** Create `delivery_batches` table, add `deliveries` sequence/arrival/active-key columns (`uk_deliveries_active_order`), and add `orders.ready_at`; implement `RoutePlannerService` (1-order route + on-read ETAs using `routing.road_factor = 1.35`), `/api/rider/route/*`, two-party restaurant pickup confirmation, SALO Connect customer confirmation at drop-off, and unified stop-runner UI on `RiderActiveDeliveryPage` / `RiderMapPage` + backward-compatible `/api/rider/deliveries/current` adapter.
 - **Schema Changes *(Requires Approval)*:** `delivery_batches`, `deliveries` columns + `active_order_key`, `orders.ready_at`.
 
 ### Phase R3 — Multi-Order Batching (`1–3`, `Ready`-Only), Exact Optimizer & Lazy Offers

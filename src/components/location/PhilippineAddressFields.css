@@ -142,6 +142,16 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+}
+
+.salo-ph-suggestion-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted, #8b8378);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 50%;
 }
 
 .salo-ph-suggestion-item:hover,

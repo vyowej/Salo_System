@@ -12,6 +12,7 @@ export default function OrderChatPanel({
   currentUserId,
   initialUnreadCount = 0,
   isOrderEnded = false,
+  variant = 'inline',
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -27,8 +28,10 @@ export default function OrderChatPanel({
   const prevConnRef = useRef('disconnected');
 
   useEffect(() => {
-    setUnreadCount(Number(initialUnreadCount || 0));
-  }, [initialUnreadCount]);
+    if (!open) {
+      setUnreadCount(Number(initialUnreadCount || 0));
+    }
+  }, [initialUnreadCount, open]);
 
   useEffect(() => {
     if (isOrderEnded) {
@@ -150,110 +153,138 @@ export default function OrderChatPanel({
 
   if (!orderId) return null;
 
-  return (
-    <div className="order-chat-card">
-      <button
-        type="button"
-        className="order-chat-toggle"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <div className="order-chat-toggle-left">
-          <strong>Order Chat</strong>
+  const isMapDock = variant === 'map-dock';
+
+  if (isMapDock && !open) {
+    return (
+      <div className="order-chat-dock">
+        <button
+          type="button"
+          className={`order-chat-dock-pill ${unreadCount > 0 ? 'has-unread' : ''}`}
+          onClick={() => setOpen(true)}
+          aria-expanded={false}
+          aria-label={unreadCount > 0 ? `Order Chat (${unreadCount} unread)` : 'Open Order Chat'}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span>Order Chat</span>
           {unreadCount > 0 && (
             <span className="order-chat-unread" aria-label={`${unreadCount} unread messages`}>
-              {unreadCount}
+              ({unreadCount})
             </span>
           )}
-        </div>
-        <div className="order-chat-toggle-right">
-          <ReverbStatusBadge />
-          <span>{open ? 'Hide' : 'Open'}</span>
-        </div>
-      </button>
+        </button>
+      </div>
+    );
+  }
 
-      {open && (
-        <div className="order-chat-body">
-          {error && (
-            <div className="order-chat-error" role="alert">
-              {error}
-            </div>
-          )}
-
-          {isReadOnly && (
-            <div className="order-chat-readonly" role="status">
-              Chat is read-only because this order has ended.
-            </div>
-          )}
-
-          <div className="order-chat-messages" aria-live="polite">
-            {loading ? (
-              <p className="order-chat-empty">Loading messages…</p>
-            ) : messages.length === 0 ? (
-              <p className="order-chat-empty">
-                No messages yet. Use a quick reply or send a message below.
-              </p>
-            ) : (
-              messages.map((m) => {
-                const isMine = m.sender_role === viewerRole;
-                return (
-                  <div key={m.id} className={`order-chat-bubble ${isMine ? 'is-mine' : 'is-theirs'}`}>
-                    <div className="order-chat-meta">
-                      <span>{isMine ? 'You' : m.sender_name || m.sender_role}</span>
-                      <span>{formatDateTimeManila(m.created_at)}</span>
-                    </div>
-                    <p className="order-chat-text">{m.message}</p>
-                    {isMine && (
-                      <span className="order-chat-read">{m.read_at ? 'Read' : 'Sent'}</span>
-                    )}
-                  </div>
-                );
-              })
+  return (
+    <div className={isMapDock ? 'order-chat-dock' : ''}>
+      <div className={`order-chat-card ${isMapDock ? 'is-dock-open' : ''}`}>
+        <button
+          type="button"
+          className="order-chat-toggle"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+        >
+          <div className="order-chat-toggle-left">
+            <strong>Order Chat</strong>
+            {unreadCount > 0 && (
+              <span className="order-chat-unread" aria-label={`${unreadCount} unread messages`}>
+                ({unreadCount})
+              </span>
             )}
-            <div ref={listEndRef} />
           </div>
+          <div className="order-chat-toggle-right">
+            <ReverbStatusBadge />
+            <span>{open ? 'Hide' : 'Open'}</span>
+          </div>
+        </button>
 
-          {!isReadOnly && quickReplies.length > 0 && (
-            <div className="order-chat-quick-replies" aria-label="Quick replies">
-              {quickReplies.map((qr) => (
-                <button
-                  key={qr}
-                  type="button"
-                  className="order-chat-qr-btn"
-                  disabled={sending}
-                  onClick={() => handleSend(qr)}
-                >
-                  {qr}
-                </button>
-              ))}
+        {open && (
+          <div className="order-chat-body">
+            {error && (
+              <div className="order-chat-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            {isReadOnly && (
+              <div className="order-chat-readonly" role="status">
+                Chat is read-only because this order has ended.
+              </div>
+            )}
+
+            <div className="order-chat-messages" aria-live="polite">
+              {loading ? (
+                <p className="order-chat-empty">Loading messages…</p>
+              ) : messages.length === 0 ? (
+                <p className="order-chat-empty">
+                  No messages yet. Use a quick reply or send a message below.
+                </p>
+              ) : (
+                messages.map((m) => {
+                  const isMine = m.sender_role === viewerRole;
+                  return (
+                    <div key={m.id} className={`order-chat-bubble ${isMine ? 'is-mine' : 'is-theirs'}`}>
+                      <div className="order-chat-meta">
+                        <span>{isMine ? 'You' : m.sender_name || m.sender_role}</span>
+                        <span>{formatDateTimeManila(m.created_at)}</span>
+                      </div>
+                      <p className="order-chat-text">{m.message}</p>
+                      {isMine && (
+                        <span className="order-chat-read">{m.read_at ? 'Read' : 'Sent'}</span>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+              <div ref={listEndRef} />
             </div>
-          )}
 
-          {!isReadOnly && (
-            <form
-              className="order-chat-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSend();
-              }}
-            >
-              <input
-                type="text"
-                className="order-chat-input"
-                value={draft}
-                maxLength={500}
-                disabled={sending}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Type a message…"
-                aria-label="Message input"
-              />
-              <Button type="submit" variant="primary" size="sm" disabled={sending || !draft.trim()}>
-                {sending ? 'Sending…' : 'Send'}
-              </Button>
-            </form>
-          )}
-        </div>
-      )}
+            {!isReadOnly && quickReplies.length > 0 && (
+              <div className="order-chat-quick-replies" aria-label="Quick replies">
+                {quickReplies.map((qr) => (
+                  <button
+                    key={qr}
+                    type="button"
+                    className="order-chat-qr-btn"
+                    disabled={sending}
+                    onClick={() => handleSend(qr)}
+                  >
+                    {qr}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!isReadOnly && (
+              <form
+                className="order-chat-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSend();
+                }}
+              >
+                <input
+                  type="text"
+                  className="order-chat-input"
+                  value={draft}
+                  maxLength={500}
+                  disabled={sending}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Type a message…"
+                  aria-label="Message input"
+                />
+                <Button type="submit" variant="primary" size="sm" disabled={sending || !draft.trim()}>
+                  {sending ? 'Sending…' : 'Send'}
+                </Button>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

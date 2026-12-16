@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Features\Riders\Services\DispatchOfferService;
 use App\Features\Riders\Services\RiderService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -578,12 +577,11 @@ PHP;
         $orderId = $this->createReadyOrder($cust->user_id, $rest, $addr, $now->subMinutes(5));
         $batchId = $this->createAcceptedBatch($cityId, $r1Id, [['order_id' => $orderId, 'pickup_seq' => 1, 'dropoff_seq' => 2]]);
         DB::table('deliveries')->where('order_id', $orderId)->update(['pickup_arrived_at' => $now->subMinute()->toDateTimeString()]);
-        $pickupCode = app(VerificationCodeService::class)->derivePickupCode($orderId);
+        $this->confirmRestaurantPickupHandoff($orderId);
 
         $codeA = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[3]);
 $orderId = (int) $argv[4];
-$pickupCode = $argv[5];
 $acq = $argv[1];
 $rel = $argv[2];
 $held = false;
@@ -599,10 +597,10 @@ $held = false;
         }
     }
 });
-app(\App\Features\Riders\Services\RouteExecutionService::class)->verifyPickup(
+app(\App\Features\Riders\Services\RouteExecutionService::class)->confirmPickup(
     $user,
     1,
-    ['order_id' => $orderId, 'pickup_code' => $pickupCode, 'expected_route_version' => 1],
+    ['order_id' => $orderId, 'expected_route_version' => 1],
     \Illuminate\Http\Request::create('/api/rider/route/stops/1/pickup', 'POST')
 );
 echo "PICKED_UP\n";
@@ -629,7 +627,7 @@ PHP;
 
         [$outA, $outB] = $this->runTwoConnectionLockRace(
             $codeA,
-            [(string) $r1User->user_id, (string) $orderId, $pickupCode],
+            [(string) $r1User->user_id, (string) $orderId],
             $codeB,
             [(string) $admin->user_id, (string) $orderId, (string) $r2Id]
         );

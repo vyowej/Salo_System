@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Features\Riders\Services\RiderService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -26,6 +25,15 @@ class RiderPhaseR3Batch4RouteProgressionTest extends TestCase
         'rider_ids' => [],
         'user_ids' => [],
     ];
+
+    private function acceptCustomerCall(User $rider, User $customer, int $orderId): void
+    {
+        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
+        $this->actingAs($customer)
+            ->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])
+            ->assertOk()
+            ->assertJsonPath('data.order_status', 'customer_reached');
+    }
 
     protected function setUp(): void
     {
@@ -135,19 +143,15 @@ class RiderPhaseR3Batch4RouteProgressionTest extends TestCase
             ->assertJsonPath('data.delivery.batch_summary.total_stops', 4)
             ->assertJsonPath('data.delivery.batch_summary.current_stop_seq', 1);
 
-        $codes = app(VerificationCodeService::class);
-
         // Guard checks at stop 1: cannot arrive at stop 2, cannot pickup without arrival, cannot pickup at stop 3
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 1])
             ->assertStatus(409);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $order1,
-            'pickup_code' => $codes->derivePickupCode($order1),
             'expected_route_version' => 1,
         ])->assertStatus(409);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/3/pickup', [
             'order_id' => $order1,
-            'pickup_code' => $codes->derivePickupCode($order1),
             'expected_route_version' => 1,
         ])->assertStatus(409);
 
@@ -156,52 +160,42 @@ class RiderPhaseR3Batch4RouteProgressionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.route.stops.0.stop_status', 'arrived');
 
+        $this->confirmRestaurantPickupHandoff($order1);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $order1,
-            'pickup_code' => $codes->derivePickupCode($order1),
             'expected_route_version' => 1,
         ])->assertOk()
             ->assertJsonPath('data.route.current_stop_seq', 2)
             ->assertJsonPath('data.route.route_version', 2);
 
-        // Stale route_version=1 rejected with 409; completed stop 1 rejected with 409
+        // Stale route_version=1 is rejected for a new stop; completed pickup replays idempotently.
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 1])
             ->assertStatus(409)
             ->assertJsonPath('code', 'ROUTE_VERSION_CHANGED');
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $order1,
-            'pickup_code' => $codes->derivePickupCode($order1),
             'expected_route_version' => 2,
-        ])->assertStatus(409);
+        ])->assertOk()
+            ->assertJsonPath('data.idempotent_replay', true);
 
         // Stop 2: arrive + pickup order2 -> advances to stop 3 (dropoff order1), route_version = 3
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 2])
             ->assertOk();
+        $this->confirmRestaurantPickupHandoff($order2);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/pickup', [
             'order_id' => $order2,
-            'pickup_code' => $codes->derivePickupCode($order2),
             'expected_route_version' => 2,
         ])->assertOk()
             ->assertJsonPath('data.route.current_stop_seq', 3)
             ->assertJsonPath('data.route.route_version', 3);
 
-        // Cannot verify PIN for order2 while current_stop_seq is 3 (order1 dropoff)
-        $this->actingAs($riderUser)->postJson("/api/rider/orders/{$order2}/verify-pin", [
-            'delivery_pin' => $codes->deriveDeliveryPin($order2),
-            'expected_route_version' => 3,
-        ])->assertStatus(409);
-
-        // Stop 3: arrive + verify PIN + deliver order1 -> advances to stop 4, route_version = 5
+        // Stop 3: arrive + customer call acceptance + deliver order1 -> advances to stop 4.
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/3/arrive', ['expected_route_version' => 3])
             ->assertOk();
-        $this->actingAs($riderUser)->postJson("/api/rider/orders/{$order1}/verify-pin", [
-            'delivery_pin' => $codes->deriveDeliveryPin($order1),
-            'expected_route_version' => 3,
-        ])->assertOk()
-            ->assertJsonPath('data.route.route_version', 4);
+        $this->acceptCustomerCall($riderUser, $cust1, $order1);
 
         $this->actingAs($riderUser)->post('/api/rider/deliveries/'.$order1.'/delivered', [
-            'expected_route_version' => 4,
+            'expected_route_version' => 3,
             'collected_amount' => 200.00,
             'proof_photo' => UploadedFile::fake()->image('pod1.jpg'),
         ], ['Accept' => 'application/json'])
@@ -212,7 +206,7 @@ class RiderPhaseR3Batch4RouteProgressionTest extends TestCase
         $this->assertSame('in_progress', $batchAfter1->batch_status);
         $this->assertSame('assigned', $batchAfter1->dispatch_state);
         $this->assertSame(4, (int) $batchAfter1->current_stop_seq);
-        $this->assertSame(5, (int) $batchAfter1->route_version);
+        $this->assertSame(4, (int) $batchAfter1->route_version);
 
         // Compatibility adapter now returns order2
         $this->actingAs($riderUser)->getJson('/api/rider/deliveries/current')
@@ -220,17 +214,13 @@ class RiderPhaseR3Batch4RouteProgressionTest extends TestCase
             ->assertJsonPath('data.delivery.order_id', $order2)
             ->assertJsonPath('data.delivery.batch_summary.current_stop_seq', 4);
 
-        // Stop 4: arrive + verify PIN + deliver order2 -> closes batch (completed / closed)
-        $this->actingAs($riderUser)->postJson('/api/rider/route/stops/4/arrive', ['expected_route_version' => 5])
+        // Stop 4: arrive + customer call acceptance + deliver order2 -> closes batch.
+        $this->actingAs($riderUser)->postJson('/api/rider/route/stops/4/arrive', ['expected_route_version' => 4])
             ->assertOk();
-        $this->actingAs($riderUser)->postJson("/api/rider/orders/{$order2}/verify-pin", [
-            'delivery_pin' => $codes->deriveDeliveryPin($order2),
-            'expected_route_version' => 5,
-        ])->assertOk()
-            ->assertJsonPath('data.route.route_version', 6);
+        $this->acceptCustomerCall($riderUser, $cust2, $order2);
 
         $this->actingAs($riderUser)->post('/api/rider/deliveries/'.$order2.'/delivered', [
-            'expected_route_version' => 6,
+            'expected_route_version' => 4,
             'collected_amount' => 200.00,
             'proof_photo' => UploadedFile::fake()->image('pod2.jpg'),
         ], ['Accept' => 'application/json'])
@@ -278,16 +268,14 @@ class RiderPhaseR3Batch4RouteProgressionTest extends TestCase
             ->assertJsonPath('data.route.stops.0.seq', 1)
             ->assertJsonPath('data.route.stops.5.seq', 6);
 
-        $codes = app(VerificationCodeService::class);
-
         // Pick up all 3 orders (including shared restaurant orders 1 and 2)
         foreach ([1 => $order1, 2 => $order2, 3 => $order3] as $seq => $oid) {
             $ver = $seq;
             $this->actingAs($riderUser)->postJson("/api/rider/route/stops/{$seq}/arrive", ['expected_route_version' => $ver])
                 ->assertOk();
+            $this->confirmRestaurantPickupHandoff($oid);
             $this->actingAs($riderUser)->postJson("/api/rider/route/stops/{$seq}/pickup", [
                 'order_id' => $oid,
-                'pickup_code' => $codes->derivePickupCode($oid),
                 'expected_route_version' => $ver,
             ])->assertOk()
                 ->assertJsonPath('data.route.current_stop_seq', $seq + 1)

@@ -427,6 +427,7 @@ export default function BusinessApplicationPage() {
         fd.append('city', formData.address.city || 'Quezon City');
         fd.append('barangay', formData.address.barangay || 'South Triangle');
         if (formData.address.street) fd.append('street', formData.address.street);
+        if (formData.address.houseNumber) fd.append('house_number', formData.address.houseNumber);
         if (formData.address.postalCode) fd.append('postal_code', formData.address.postalCode);
         if (formData.address.additionalDetails) fd.append('landmark', formData.address.additionalDetails);
         if (formData.address.mapPinned && formData.address.coordinates?.lat != null) fd.append('latitude', String(formData.address.coordinates.lat));
@@ -521,6 +522,7 @@ export default function BusinessApplicationPage() {
           city: formData.address.city,
           barangay: formData.address.barangay,
           street: formData.address.street,
+          houseNumber: formData.address.houseNumber || '',
           postalCode: formData.address.postalCode,
           notes: formData.address.additionalDetails || '',
           lat: formData.address.coordinates?.lat ?? null,

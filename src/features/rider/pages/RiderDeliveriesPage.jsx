@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Button from '../../../components/common/Button';
 import Badge from '../../../components/common/Badge';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { Card, CardBody } from '../../../components/common/Card';
+import OrderChatPanel from '../../../components/connect/OrderChatPanel';
 import { StateView as GlobalStateView } from '../../../components/feedback';
 import DeliverySimulationMap from '../../../components/location/DeliverySimulationMap';
 import PageHeader from '../components/PageHeader';
@@ -24,6 +26,7 @@ export default function RiderDeliveriesPage() {
   const [acceptingId, setAcceptingId] = useState(null);
   const [decliningId, setDecliningId] = useState(null);
   const [proofPhoto, setProofPhoto] = useState(null);
+  const [confirmDeliverOpen, setConfirmDeliverOpen] = useState(false);
   const [codInput, setCodInput] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -199,6 +202,11 @@ export default function RiderDeliveriesPage() {
           >
             {isOnline ? 'Go Offline' : 'Go Online'}
           </Button>
+          <Link to="/rider/map" style={{ textDecoration: 'none' }}>
+            <Button variant="outline" size="sm">
+              Live Map
+            </Button>
+          </Link>
           <Button
             variant="outline"
             size="sm"
@@ -225,7 +233,7 @@ export default function RiderDeliveriesPage() {
       {loading ? (
         <GlobalStateView state="loading" title="Loading deliveries..." />
       ) : activeDelivery ? (
-        <Card>
+        <Card style={{ overflow: 'visible' }}>
           <CardBody style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div>
@@ -240,11 +248,18 @@ export default function RiderDeliveriesPage() {
                   {activeDelivery.customer_phone ? ` · ${activeDelivery.customer_phone}` : ''}
                 </p>
               </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Your Delivery Fee</div>
-                <strong style={{ fontSize: 18, color: 'var(--accent, #f36b2b)' }}>
-                  {formatPeso(activeDelivery.delivery_fee)}
-                </strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                <Link to="/rider/map" style={{ textDecoration: 'none' }}>
+                  <Button variant="outline" size="sm">
+                    Open Live Map →
+                  </Button>
+                </Link>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Your Delivery Fee</div>
+                  <strong style={{ fontSize: 18, color: 'var(--accent, #f36b2b)' }}>
+                    {formatPeso(activeDelivery.delivery_fee)}
+                  </strong>
+                </div>
               </div>
             </div>
 
@@ -264,17 +279,29 @@ export default function RiderDeliveriesPage() {
               </div>
             </div>
 
-            <DeliverySimulationMap
-              pickupLat={activeDelivery.pickup_latitude}
-              pickupLng={activeDelivery.pickup_longitude}
-              dropoffLat={activeDelivery.dropoff_latitude}
-              dropoffLng={activeDelivery.dropoff_longitude}
-              restaurantName={activeDelivery.restaurant_name}
-              dropoffAddress={activeDelivery.dropoff_address_text || 'Customer Drop-off'}
-              isOutForDelivery={activeDelivery.delivery_status === 'picked_up'}
-              isDelivered={activeDelivery.delivery_status === 'delivered'}
-              height={260}
-            />
+            <div style={{ position: 'relative' }}>
+              <DeliverySimulationMap
+                pickupLat={activeDelivery.pickup_latitude}
+                pickupLng={activeDelivery.pickup_longitude}
+                dropoffLat={activeDelivery.dropoff_latitude}
+                dropoffLng={activeDelivery.dropoff_longitude}
+                restaurantName={activeDelivery.restaurant_name}
+                dropoffAddress={activeDelivery.dropoff_address_text || 'Customer Drop-off'}
+                isOutForDelivery={activeDelivery.delivery_status === 'picked_up'}
+                isDelivered={activeDelivery.delivery_status === 'delivered'}
+                height={260}
+              />
+              <OrderChatPanel
+                variant="map-dock"
+                orderId={activeDelivery.order_id}
+                viewerRole="rider"
+                initialUnreadCount={activeDelivery.unread_messages_count ?? 0}
+                isOrderEnded={
+                  ['delivered', 'cancelled', 'failed'].includes(activeDelivery.delivery_status)
+                  || ['delivered', 'completed', 'cancelled', 'rejected'].includes(activeDelivery.order_status)
+                }
+              />
+            </div>
 
             {activeDelivery.delivery_status === 'accepted' ? (
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -315,7 +342,7 @@ export default function RiderDeliveriesPage() {
                   <Link to={`/rider/deliveries/${activeDelivery.order_id}/receipt`} style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                     Order Total: {formatPeso(activeDelivery.order_total)} ({activeDelivery.payment_method?.toUpperCase()})
                   </Link>
-                  <Button variant="primary" size="lg" onClick={handleMarkDelivered} loading={busyAction}>
+                  <Button variant="primary" size="lg" onClick={() => setConfirmDeliverOpen(true)} loading={busyAction}>
                     Mark Delivered &amp; Paid ✓
                   </Button>
                 </div>
@@ -413,6 +440,23 @@ export default function RiderDeliveriesPage() {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDeliverOpen}
+        title="Confirm Order Delivered?"
+        message={
+          activeDelivery
+            ? `Confirm delivery of ${activeDelivery.order_reference || `#${activeDelivery.order_id}`} for ${activeDelivery.customer_name || 'the customer'}${activeDelivery.requires_cod_collection ? ` with COD collected (${formatPeso(codInput || activeDelivery.amount_to_collect)})` : ''}${proofPhoto ? ` and proof photo (${proofPhoto.name})` : ''}?`
+            : 'Confirm completing this delivery?'
+        }
+        confirmLabel="Confirm Order Delivered"
+        cancelLabel="Review again"
+        onClose={() => setConfirmDeliverOpen(false)}
+        onConfirm={() => {
+          setConfirmDeliverOpen(false);
+          handleMarkDelivered();
+        }}
+      />
     </div>
   );
 }

@@ -16,14 +16,13 @@ import riderService from '../../../services/riderService';
 import { formatDateTimeManila, formatPeso } from '../../../utils/format';
 import { useRiderGps } from '../context/RiderGpsContext';
 import { buildRiderMapState } from '../utils/riderMapData';
+import { getRiderDeliveryStatus } from '../utils/riderDeliveryStatus.js';
 import {
   deriveRouteStops,
   extractRouteErrorMessage,
   isBatchPausedEmergency,
   isBatchPausedEmergencyError,
-  isFourDigitCode,
   isRouteVersionChangedError,
-  sanitizeFourDigitInput,
 } from '../utils/riderRouteState';
 import './RiderMapPage.css';
 
@@ -37,8 +36,6 @@ export default function RiderMapPage() {
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState('');
   const [connectToast, setConnectToast] = useState('');
-  const [pickupCode, setPickupCode] = useState('');
-  const [deliveryPin, setDeliveryPin] = useState('');
   const [codConfirmed, setCodConfirmed] = useState(false);
   const [proofPhoto, setProofPhoto] = useState(null);
   const [proofPreviewUrl, setProofPreviewUrl] = useState('');
@@ -124,8 +121,6 @@ export default function RiderMapPage() {
   }, []);
 
   const handleStaleRouteRecovery = useCallback(async () => {
-    setPickupCode('');
-    setDeliveryPin('');
     const refreshed = await loadDelivery({ silent: true });
     if (refreshed) {
       setStaleRefreshFailed(false);
@@ -159,7 +154,13 @@ export default function RiderMapPage() {
       loadDelivery({ silent: true });
     };
     window.addEventListener('salo:riderUpdated', handleRiderUpdated);
-    return () => window.removeEventListener('salo:riderUpdated', handleRiderUpdated);
+    window.addEventListener('focus', handleRiderUpdated);
+    const refreshInterval = window.setInterval(() => loadDelivery({ silent: true }), 10000);
+    return () => {
+      window.clearInterval(refreshInterval);
+      window.removeEventListener('salo:riderUpdated', handleRiderUpdated);
+      window.removeEventListener('focus', handleRiderUpdated);
+    };
   }, [loadDelivery]);
 
   // Auto-mark arrived when the route simulation reaches the drop-off
@@ -187,7 +188,7 @@ export default function RiderMapPage() {
     arrivePromise
       .then((state) => {
         mergeConnectState(state);
-        setConnectToast('Arrived at drop-off. Verify the delivery PIN or call the customer.');
+        setConnectToast('Arrived at drop-off. Call the customer through SALO Connect.');
       })
       .catch((err) => {
         arrivedTriggeredRef.current = null;
@@ -452,7 +453,7 @@ export default function RiderMapPage() {
     try {
       const res = await riderService.arriveAtStop(targetSeq, activeVersion);
       if (res?.route) setRoute(res.route);
-      setConnectToast('Arrival at restaurant confirmed. Enter the 4-digit pickup code.');
+      setConnectToast('Arrival at restaurant confirmed. Confirm pickup after staff hands over the order.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
@@ -468,28 +469,23 @@ export default function RiderMapPage() {
     }
   };
 
-  const handleVerifyPickup = async (e) => {
-    e.preventDefault();
+  const handleConfirmPickup = async () => {
     const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
     const currentRouteStop = deriveRouteStops(route).currentStop;
     const targetSeq = currentRouteStop?.seq ?? 1;
     if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed || isBatchPausedEmergency(route)) return;
-    if (!isFourDigitCode(pickupCode)) {
-      setConnectError('Enter the 4-digit numeric pickup code.');
-      return;
-    }
     setConnectBusy(true);
     setConnectError('');
     try {
-      const res = await riderService.verifyPickup(targetSeq, {
+      const res = await riderService.confirmPickup(targetSeq, {
         orderId: currentRouteStop?.order_id ?? delivery.order_id,
-        pickupCode,
         expectedRouteVersion: activeVersion,
       });
-      setPickupCode('');
       if (res?.route) setRoute(res.route);
       await loadDelivery({ silent: true });
-      setConnectToast('Pickup verified! Order is now out for delivery.');
+      setConnectToast(res?.handoff_status === 'completed'
+        ? 'Restaurant confirmed the handoff. Order is out for delivery.'
+        : 'Pickup confirmed. Waiting for restaurant staff to confirm the handoff.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
@@ -498,41 +494,7 @@ export default function RiderMapPage() {
         await loadDelivery({ silent: true });
         setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
       } else {
-        setConnectError(extractRouteErrorMessage(err, 'Unable to verify pickup code.'));
-      }
-    } finally {
-      setConnectBusy(false);
-    }
-  };
-
-  const handleVerifyDeliveryPin = async (e) => {
-    e.preventDefault();
-    const activeVersion = route?.route_version ?? delivery?.batch_summary?.route_version ?? null;
-    if (!delivery || activeVersion === null || connectBusy || staleRefreshFailed || isBatchPausedEmergency(route)) return;
-    if (!isFourDigitCode(deliveryPin)) {
-      setConnectError('Enter the 4-digit numeric delivery PIN.');
-      return;
-    }
-    setConnectBusy(true);
-    setConnectError('');
-    try {
-      const res = await riderService.verifyDeliveryPin(delivery.order_id, {
-        deliveryPin,
-        expectedRouteVersion: activeVersion,
-      });
-      setDeliveryPin('');
-      if (res?.route) setRoute(res.route);
-      await loadDelivery({ silent: true });
-      setConnectToast('Delivery PIN verified! Complete proof of delivery below.');
-      window.dispatchEvent(new Event('salo:riderUpdated'));
-    } catch (err) {
-      if (isRouteVersionChangedError(err)) {
-        await handleStaleRouteRecovery();
-      } else if (isBatchPausedEmergencyError(err)) {
-        await loadDelivery({ silent: true });
-        setConnectError(extractRouteErrorMessage(err, 'Batch is paused for an emergency.'));
-      } else {
-        setConnectError(extractRouteErrorMessage(err, 'Unable to verify delivery PIN.'));
+        setConnectError(extractRouteErrorMessage(err, 'Unable to confirm pickup.'));
       }
     } finally {
       setConnectBusy(false);
@@ -589,11 +551,8 @@ export default function RiderMapPage() {
       setProofPhoto(file);
       setProofPreviewUrl(payload.previewUrl || payload.dataUrl);
       setProofCapturedAt(payload.uploadedAt || new Date().toISOString());
-
-      // Automatically complete delivery once photo is captured (if COD is already confirmed or not COD)
-      if (!delivery?.requires_cod_collection || codConfirmed) {
-        await submitDeliveryWithPhoto(file);
-      }
+      setCameraOpen(false);
+      setConnectToast('Photo captured. Review the photo and click Confirm Order Delivered to complete.');
     } catch {
       setConnectError('Could not process captured photo. Please try again.');
     }
@@ -683,17 +642,7 @@ export default function RiderMapPage() {
   const callAttempts = Number(delivery.call_attempts ?? 0);
   const maxStrikes = Number(delivery.max_strikes ?? 3);
 
-  const badgeMeta = isCancelled
-    ? { variant: 'error', label: 'Cancelled' }
-    : isDelivered
-      ? { variant: 'success', label: 'Delivered' }
-      : isCustomerReached
-        ? { variant: 'success', label: 'Customer reached' }
-        : isArrived
-          ? { variant: 'info', label: 'Arrived' }
-          : isPickedUp
-            ? { variant: 'info', label: 'Out for delivery' }
-            : { variant: 'warning', label: 'Heading to pickup' };
+  const badgeMeta = getRiderDeliveryStatus(orderStatus, delivery.delivery_status);
 
   const isPausedEmergency = isBatchPausedEmergency(route);
 
@@ -905,7 +854,7 @@ export default function RiderMapPage() {
                           </div>
                         )}
                         <Button
-                          variant="secondary"
+                          variant={proofPhoto ? 'secondary' : 'primary'}
                           size="sm"
                           fullWidth
                           disabled={deliverBusy || isPausedEmergency || (delivery.requires_cod_collection && !codConfirmed)}
@@ -915,7 +864,7 @@ export default function RiderMapPage() {
                             ? 'Completing delivery…'
                             : proofPhoto
                               ? 'Retake live photo'
-                              : 'Take live photo & deliver'}
+                              : 'Take live photo'}
                         </Button>
                         {proofPhoto && (
                           <Button
@@ -924,7 +873,7 @@ export default function RiderMapPage() {
                             onClick={handleMarkDelivered}
                             disabled={deliverBusy || isPausedEmergency || (delivery.requires_cod_collection && !codConfirmed)}
                           >
-                            {deliverBusy ? 'Completing delivery…' : 'Mark delivered'}
+                            {deliverBusy ? 'Confirming delivery…' : 'Confirm Order Delivered'}
                           </Button>
                         )}
                       </div>
@@ -950,56 +899,23 @@ export default function RiderMapPage() {
                     </Button>
                   )}
 
-                  {delivery.delivery_status === 'accepted' && deriveRouteStops(route).isPickupArrived && (
-                    <form onSubmit={handleVerifyPickup} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={4}
-                        pattern="\d{4}"
-                        value={pickupCode}
-                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency}
-                        onChange={(e) => setPickupCode(sanitizeFourDigitInput(e.target.value))}
-                        placeholder="4-digit pickup code"
-                        style={{ padding: '8px 10px', textAlign: 'center', letterSpacing: '0.25em', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
-                      />
+                  {delivery.delivery_status === 'accepted' && deriveRouteStops(route).isPickupArrived && !deriveRouteStops(route).currentStop?.rider_pickup_confirmed_at && (
+                    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <p role="status" style={{ margin: 0, fontSize: 'var(--font-size-xs)' }}>Confirm pickup after staff hands over the order. Restaurant staff must also confirm.</p>
                       <Button
-                        type="submit"
+                        type="button"
                         variant="primary"
                         size="sm"
                         fullWidth
-                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency || !isFourDigitCode(pickupCode)}
+                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency}
+                        onClick={handleConfirmPickup}
                       >
-                        {connectBusy ? 'Verifying…' : 'Verify pickup code'}
+                        {connectBusy ? 'Confirming…' : 'I’ve received the order'}
                       </Button>
-                    </form>
+                    </div>
                   )}
-
-                  {isArrived && (
-                    <form onSubmit={handleVerifyDeliveryPin} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={4}
-                        pattern="\d{4}"
-                        value={deliveryPin}
-                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency}
-                        onChange={(e) => setDeliveryPin(sanitizeFourDigitInput(e.target.value))}
-                        placeholder="4-digit delivery PIN"
-                        style={{ padding: '8px 10px', textAlign: 'center', letterSpacing: '0.25em', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)' }}
-                      />
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        size="sm"
-                        fullWidth
-                        disabled={connectBusy || staleRefreshFailed || isPausedEmergency || !isFourDigitCode(deliveryPin)}
-                      >
-                        {connectBusy ? 'Verifying…' : 'Verify delivery PIN'}
-                      </Button>
-                    </form>
+                  {delivery.delivery_status === 'accepted' && deriveRouteStops(route).currentStop?.rider_pickup_confirmed_at && !deriveRouteStops(route).currentStop?.restaurant_handoff_confirmed_at && (
+                    <p role="status" style={{ fontSize: 'var(--font-size-xs)' }}>Pickup confirmed. Waiting for restaurant staff to confirm the handoff.</p>
                   )}
 
                   {['ready', 'out_for_delivery'].includes(orderStatus) && simulation.canSimulate && (
@@ -1042,13 +958,6 @@ export default function RiderMapPage() {
                     </Button>
                   )}
                 </div>
-
-                <OrderChatPanel
-                  orderId={delivery.order_id}
-                  viewerRole="rider"
-                  initialUnreadCount={delivery.unread_messages_count ?? 0}
-                  isOrderEnded={isCancelled || isDelivered}
-                />
               </CardBody>
             </Card>
           </aside>
@@ -1100,6 +1009,14 @@ export default function RiderMapPage() {
                       : ''
                 }
                 ariaLabel="Active delivery map"
+              />
+
+              <OrderChatPanel
+                variant="map-dock"
+                orderId={delivery.order_id}
+                viewerRole="rider"
+                initialUnreadCount={delivery.unread_messages_count ?? 0}
+                isOrderEnded={isCancelled || isDelivered}
               />
             </div>
 

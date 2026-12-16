@@ -257,6 +257,110 @@ class StaffInvitationService
     }
 
     /**
+     * Search active SALO users matching a partial username or email for owner staff selection.
+     *
+     * @return array<string, mixed>
+     */
+    public function searchInvitableUsers(User $owner, ?int $restaurantId, string $rawQuery): array
+    {
+        $restaurant = $this->requireOwnedActiveRestaurant($owner, $restaurantId);
+        $targetRestaurantId = (int) $restaurant->restaurant_id;
+        $brandId = (int) ($restaurant->brand_restaurant_id ?? $targetRestaurantId);
+
+        $trimmed = ltrim(mb_strtolower(trim($rawQuery)), '@');
+        if (mb_strlen($trimmed) < 2) {
+            return ['candidates' => []];
+        }
+
+        $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $trimmed);
+        $containsPattern = "%{$escaped}%";
+        $prefixPattern = "{$escaped}%";
+
+        $brandOwnerIds = DB::table('restaurant_owners as ro')
+            ->join('restaurants as r', 'r.restaurant_id', '=', 'ro.restaurant_id')
+            ->where(static function ($query) use ($targetRestaurantId, $brandId): void {
+                $query->where('ro.restaurant_id', $targetRestaurantId)
+                    ->orWhere('r.brand_restaurant_id', $brandId);
+            })
+            ->pluck('ro.user_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->all();
+
+        $excludedUserIds = array_values(array_unique(array_merge([(int) $owner->user_id], $brandOwnerIds)));
+
+        $users = DB::table('users')
+            ->where('account_status', 'active')
+            ->whereNotIn('user_id', $excludedUserIds)
+            ->where(static function ($query) use ($containsPattern): void {
+                $query->whereRaw("LOWER(username) LIKE ? ESCAPE '!'", [$containsPattern])
+                    ->orWhereRaw("LOWER(email) LIKE ? ESCAPE '!'", [$containsPattern]);
+            })
+            ->orderByRaw("CASE WHEN LOWER(username) LIKE ? ESCAPE '!' OR LOWER(email) LIKE ? ESCAPE '!' THEN 0 ELSE 1 END", [$prefixPattern, $prefixPattern])
+            ->orderBy('username')
+            ->limit(10)
+            ->get(['user_id', 'username', 'first_name', 'last_name', 'email']);
+
+        if ($users->isEmpty()) {
+            return ['candidates' => []];
+        }
+
+        $userIds = $users->pluck('user_id')->map(static fn ($id): int => (int) $id)->all();
+        $now = now();
+        $branchRows = DB::table('restaurant_staff')
+            ->where('restaurant_id', $targetRestaurantId)
+            ->whereIn('user_id', $userIds)
+            ->get(['user_id', 'staff_status', 'expires_at'])
+            ->keyBy('user_id');
+
+        $candidates = $users->map(function (object $user) use ($branchRows, $now): array {
+            $existing = $branchRows->get($user->user_id);
+            $branchStatus = null;
+            if ($existing) {
+                if ($existing->staff_status === self::STATUS_ACTIVE) {
+                    $branchStatus = 'active';
+                } elseif (
+                    $existing->staff_status === self::STATUS_INVITED
+                    && ! $this->isExpired($existing->expires_at, $now)
+                ) {
+                    $branchStatus = 'pending';
+                }
+            }
+
+            $firstName = trim((string) ($user->first_name ?? ''));
+            $lastName = trim((string) ($user->last_name ?? ''));
+            $fullName = trim("{$firstName} {$lastName}");
+
+            return [
+                'user_id' => (int) $user->user_id,
+                'username' => (string) $user->username,
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'full_name' => $fullName !== '' ? $fullName : (string) $user->username,
+                'email_masked' => $this->maskEmail((string) ($user->email ?? '')),
+                'branch_status' => $branchStatus,
+                'can_invite' => $branchStatus === null,
+            ];
+        })->values()->all();
+
+        return ['candidates' => $candidates];
+    }
+
+    private function maskEmail(string $email): string
+    {
+        $trimmed = trim($email);
+        $atPos = strpos($trimmed, '@');
+        if ($atPos === false || $atPos === 0) {
+            return '';
+        }
+
+        $local = substr($trimmed, 0, $atPos);
+        $domain = substr($trimmed, $atPos);
+        $visible = mb_substr($local, 0, min(2, mb_strlen($local)));
+
+        return "{$visible}***{$domain}";
+    }
+
+    /**
      * Cancel a pending staff invitation (owner only).
      *
      * @return array<string, mixed>

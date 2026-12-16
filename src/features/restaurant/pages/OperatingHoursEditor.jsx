@@ -5,6 +5,10 @@ import { ErrorState, LoadingSpinner } from '../../../components/feedback';
 import ownerService from '../../../services/ownerService';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
 import {
+  RESTAURANT_AVAILABILITY_UPDATED_EVENT,
+  notifyRestaurantAvailabilityUpdated,
+} from '../utils/ownerStorefrontStatusUtils';
+import {
   OPERATING_DAYS,
   getLocalDateKey,
   isDayOpen24Hours,
@@ -301,6 +305,20 @@ export default function OperatingHoursEditor({ restaurantId }) {
     loadHours();
   }, [loadHours]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleExternalSync = (event) => {
+      if (event?.detail?.source === 'hours-editor') return;
+      const targetId = event?.detail?.restaurantId;
+      if (targetId && String(targetId) !== String(restaurantId)) return;
+      loadHours();
+    };
+    window.addEventListener(RESTAURANT_AVAILABILITY_UPDATED_EVENT, handleExternalSync);
+    return () => {
+      window.removeEventListener(RESTAURANT_AVAILABILITY_UPDATED_EVENT, handleExternalSync);
+    };
+  }, [loadHours, restaurantId]);
+
   function updateHours(update) {
     setHours((current) => normalizeOperatingHours(typeof update === 'function' ? update(current) : update));
     setSaved(false);
@@ -498,6 +516,7 @@ export default function OperatingHoursEditor({ restaurantId }) {
       updateHours({ ...hours, temporaryClosures: nextList });
       setClosureDraft(null);
       setEditingClosureId(null);
+      notifyRestaurantAvailabilityUpdated({ restaurantId, source: 'hours-editor' });
     } catch (closureErr) {
       setError(closureErr?.message || 'Unable to save temporary closure.');
     } finally {
@@ -521,6 +540,7 @@ export default function OperatingHoursEditor({ restaurantId }) {
         setClosureDraft(null);
         setEditingClosureId(null);
       }
+      notifyRestaurantAvailabilityUpdated({ restaurantId, source: 'hours-editor' });
     } catch (closureErr) {
       setError(closureErr?.message || 'Unable to remove temporary closure.');
     } finally {
@@ -554,6 +574,7 @@ export default function OperatingHoursEditor({ restaurantId }) {
       setHours(updated);
       setInitial(updated);
       setSaved(true);
+      notifyRestaurantAvailabilityUpdated({ restaurantId, source: 'hours-editor' });
     } catch (saveError) {
       const firstErr = saveError?.errors ? Object.values(saveError.errors).flat()[0] : null;
       setError(firstErr || saveError.message || 'Unable to save restaurant operating hours.');

@@ -62,6 +62,28 @@ class LocationLookupController extends Controller
         );
     }
 
+    public function streets(Request $request): JsonResponse
+    {
+        $city = $request->query('city');
+        $province = $request->query('province');
+        $barangay = $request->query('barangay');
+        $query = (string) $request->query('q', '');
+        $limit = min(100, max(1, (int) $request->query('limit', 40)));
+
+        return ApiResponse::success(
+            data: [
+                'streets' => $this->psgc->searchStreets(
+                    is_string($city) && $city !== '' ? $city : null,
+                    is_string($province) && $province !== '' ? $province : null,
+                    is_string($barangay) && $barangay !== '' ? $barangay : null,
+                    $query,
+                    $limit,
+                ),
+            ],
+            message: 'Streets retrieved.',
+        );
+    }
+
     public function activeServiceAreas(): JsonResponse
     {
         return ApiResponse::success(

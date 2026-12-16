@@ -55,30 +55,16 @@ class RiderRouteController extends Controller
     {
         $validated = $request->validate([
             'order_id' => ['required', 'integer', 'min:1'],
-            'pickup_code' => ['required', 'string', 'regex:/^\d{4}$/'],
             'expected_route_version' => ['required', 'integer', 'min:1'],
         ]);
 
-        $result = $this->routeExecutionService->verifyPickup($request->user(), $seq, $validated, $request);
+        $result = $this->routeExecutionService->confirmPickup($request->user(), $seq, $validated, $request);
 
         return ApiResponse::success(
             data: $result,
-            message: 'Pickup verified and order is now out for delivery.',
-        );
-    }
-
-    public function verifyPin(Request $request, int $id): JsonResponse
-    {
-        $validated = $request->validate([
-            'delivery_pin' => ['required', 'string', 'regex:/^\d{4}$/'],
-            'expected_route_version' => ['required', 'integer', 'min:1'],
-        ]);
-
-        $result = $this->routeExecutionService->verifyDeliveryPin($request->user(), $id, $validated, $request);
-
-        return ApiResponse::success(
-            data: $result,
-            message: 'Delivery PIN verified and customer marked as reached.',
+            message: $result['handoff_status'] === 'completed'
+                ? 'Pickup handoff confirmed; order is out for delivery.'
+                : 'Pickup confirmation recorded; waiting for restaurant confirmation.',
         );
     }
 

@@ -292,4 +292,67 @@ class StaffInvitationsTest extends TestCase
             ->assertJsonPath('data.invitations.0.status', 'expired');
         $this->assertSame('expired', DB::table('restaurant_staff')->where('staff_id', $staffId)->value('staff_status'));
     }
+
+    public function test_owner_can_search_invitable_staff_candidates_by_username_or_email(): void
+    {
+        $owner = $this->createUser('customer', 'owncand', 'Sofia');
+        $customer = $this->createUser('customer', 'custcand', 'Ramon');
+        $restaurantId = $this->createRestaurant($owner, 'active', 'Nori House');
+
+        $token = bin2hex(random_bytes(3));
+        $matchA = User::forceCreate([
+            'username' => "nori_staff_{$token}_a",
+            'first_name' => 'Ana',
+            'last_name' => 'Cruz',
+            'phone_number' => '+639171234561',
+            'email' => "nori_{$token}_a@example.com",
+            'password_hash' => Hash::make('SecretPass123!'),
+            'user_role' => 'customer',
+            'account_status' => 'active',
+        ]);
+        $matchB = User::forceCreate([
+            'username' => "other_{$token}_b",
+            'first_name' => 'Ben',
+            'last_name' => 'Reyes',
+            'phone_number' => '+639171234562',
+            'email' => "nori_{$token}_b@example.com",
+            'password_hash' => Hash::make('SecretPass123!'),
+            'user_role' => 'customer',
+            'account_status' => 'active',
+        ]);
+
+        // Invite matchA so branch_status becomes pending
+        $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
+            'restaurant_id' => $restaurantId,
+            'username' => $matchA->username,
+            'staff_position' => 'Order Handler',
+        ])->assertOk();
+
+        // Non-owner cannot search candidates -> 403
+        $this->actingAs($customer)
+            ->getJson("/api/restaurant/staff/candidates?q=nori_{$token}")
+            ->assertStatus(403);
+
+        // Query < 2 chars -> 422
+        $this->actingAs($owner)
+            ->getJson('/api/restaurant/staff/candidates?q=a')
+            ->assertStatus(422);
+
+        // Owner receives both matching users with masked email & branch status
+        $res = $this->actingAs($owner)
+            ->getJson("/api/restaurant/staff/candidates?restaurant_id={$restaurantId}&q=nori_{$token}")
+            ->assertOk();
+
+        $candidates = $res->json('data.candidates');
+        $this->assertCount(2, $candidates);
+
+        $byUsername = collect($candidates)->keyBy('username');
+        $this->assertSame('pending', $byUsername[$matchA->username]['branch_status']);
+        $this->assertFalse($byUsername[$matchA->username]['can_invite']);
+        $this->assertSame('no***@example.com', $byUsername[$matchA->username]['email_masked']);
+        $this->assertArrayNotHasKey('email', $byUsername[$matchA->username]);
+
+        $this->assertNull($byUsername[$matchB->username]['branch_status']);
+        $this->assertTrue($byUsername[$matchB->username]['can_invite']);
+    }
 }

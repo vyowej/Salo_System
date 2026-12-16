@@ -4,13 +4,11 @@ namespace Tests\Feature;
 
 use App\Features\Connect\Services\OrderConnectService;
 use App\Features\Orders\Services\DeliveryFeeCalculator;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Tests\TestCase;
 
 class RiderPhaseR2BRouteExecutionTest extends TestCase
@@ -315,15 +313,10 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
             ->assertJsonPath('data.batch_summary.total_stops', 2)
             ->assertJsonPath('data.batch_summary.route_version', 1);
 
-        // Route current exposes coordinate Maps URL for verified address and never exposes codes
-        $codes = app(VerificationCodeService::class);
-        $pickupCode = $codes->derivePickupCode($orderId);
-        $deliveryPin = $codes->deriveDeliveryPin($orderId);
-
+        // Route current exposes navigation details, but no pickup credentials.
         $routeRes = $this->actingAs($rider1)->getJson('/api/rider/route/current')->assertOk();
         $this->assertStringContainsString('google.com/maps/dir/?api=1&destination=14.661,121.065', (string) $routeRes->json('data.route.stops.1.navigation_url'));
-        $this->assertStringNotContainsString($pickupCode, (string) $routeRes->getContent());
-        $this->assertStringNotContainsString($deliveryPin, (string) $routeRes->getContent());
+        $this->assertStringNotContainsString('"pickup_code"', (string) $routeRes->getContent());
 
         // Another rider cannot mutate or probe the batch
         $this->actingAs($rider2)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertNotFound();
@@ -334,7 +327,6 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
         // Cannot pickup before arrival
         $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => $pickupCode,
             'expected_route_version' => 1,
         ])->assertStatus(409);
 
@@ -357,48 +349,38 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
             ->getJson("/api/restaurant/orders/{$orderId}?restaurant_id={$restaurantId}")
             ->assertOk();
         $this->assertNotNull($restDetail->json('data.order.pickup_arrived_at'));
+        $this->assertNull($restDetail->json('data.order.rider_pickup_confirmed_at'));
+        $this->assertNull($restDetail->json('data.order.restaurant_handoff_confirmed_at'));
 
         // Legacy /picked-up bypass is blocked
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertStatus(409);
 
-        // Wrong pickup code -> 422 + audited without logging code
-        $wrongPickup = $pickupCode === '0000' ? '0001' : '0000';
+        // Rider confirmation alone does not advance until restaurant staff confirms too.
         $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => $wrongPickup,
-            'expected_route_version' => 1,
-        ])->assertStatus(422);
-
-        $failAudit = DB::table('audit_logs')->where('action', 'rider_pickup_code_failed')->orderByDesc('created_at')->first();
-        $this->assertNotNull($failAudit);
-        $this->assertStringNotContainsString($wrongPickup, (string) $failAudit->new_values);
-
-        // Rate limit check (10/min): simulate 10 hits then 11th returns 429
-        $pickupRateKey = "r2b:pickup:{$rider1Id}:{$orderId}";
-        RateLimiter::clear($pickupRateKey);
-        for ($i = 0; $i < 10; $i++) {
-            RateLimiter::hit($pickupRateKey, 60);
-        }
-        $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
-            'order_id' => $orderId,
-            'pickup_code' => $pickupCode,
-            'expected_route_version' => 1,
-        ])->assertStatus(429);
-        RateLimiter::clear($pickupRateKey);
-
-        // Delivery PIN rejected before dropoff arrival
-        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
-            'delivery_pin' => $deliveryPin,
-            'expected_route_version' => 1,
-        ])->assertStatus(409);
-
-        // Correct pickup code succeeds -> transitions to out_for_delivery, current_stop_seq = 2, route_version = 2
-        $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
-            'order_id' => $orderId,
-            'pickup_code' => $pickupCode,
             'expected_route_version' => 1,
         ])->assertOk()
-            ->assertJsonPath('data.idempotent_replay', false)
+            ->assertJsonPath('data.handoff_status', 'waiting_for_restaurant')
+            ->assertJsonPath('data.route.current_stop_seq', 1)
+            ->assertJsonPath('data.route.stops.0.rider_pickup_confirmed_at', fn ($value) => is_string($value));
+
+        $this->actingAs($rider1)
+            ->postJson("/api/restaurant/orders/{$orderId}/confirm-pickup-handoff?restaurant_id={$restaurantId}")
+            ->assertForbidden();
+
+        $this->actingAs($owner)
+            ->postJson("/api/restaurant/orders/{$orderId}/confirm-pickup-handoff?restaurant_id={$restaurantId}")
+            ->assertOk()
+            ->assertJsonPath('data.handoff_status', 'completed')
+            ->assertJsonPath('data.order.order_status', 'out_for_delivery');
+
+        // Once both sides confirm, the route advances to the next stop.
+        $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
+            'order_id' => $orderId,
+            'expected_route_version' => 1,
+        ])->assertOk()
+            ->assertJsonPath('data.idempotent_replay', true)
+            ->assertJsonPath('data.handoff_status', 'completed')
             ->assertJsonPath('data.route.batch_status', 'in_progress')
             ->assertJsonPath('data.route.current_stop_seq', 2)
             ->assertJsonPath('data.route.route_version', 2)
@@ -420,31 +402,12 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.idempotent_replay', true);
 
-        // Invalid PIN fails & audited; missing expected_route_version fails 422; valid PIN transitions arrived -> customer_reached
-        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
-            'delivery_pin' => $deliveryPin,
-        ])->assertStatus(422);
-
-        $wrongPin = $deliveryPin === '9999' ? '9998' : '9999';
-        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
-            'delivery_pin' => $wrongPin,
-            'expected_route_version' => 2,
-        ])->assertStatus(422);
-
-        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
-            'delivery_pin' => $deliveryPin,
-            'expected_route_version' => 2,
-        ])->assertOk()
-            ->assertJsonPath('data.idempotent_replay', false)
-            ->assertJsonPath('data.order_status', 'customer_reached')
-            ->assertJsonPath('data.route.route_version', 3);
-
-        // Repeated PIN verification is idempotent
-        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
-            'delivery_pin' => $deliveryPin,
-            'expected_route_version' => 3,
-        ])->assertOk()
-            ->assertJsonPath('data.idempotent_replay', true);
+        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/verify-pin", [])->assertNotFound();
+        $this->actingAs($rider1)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
+        $this->actingAs($customer)
+            ->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])
+            ->assertOk()
+            ->assertJsonPath('data.order_status', 'customer_reached');
 
         // Delivery completion requires expected_route_version on active batch & rejects stale version
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
@@ -453,13 +416,13 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
 
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
             'collected_amount' => 299.00,
-            'expected_route_version' => 2,
+            'expected_route_version' => 1,
         ])->assertStatus(409)->assertJsonPath('code', 'ROUTE_VERSION_CHANGED');
 
         // Complete delivery -> batch_status = completed, completed_at set, rider released
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
             'collected_amount' => 299.00,
-            'expected_route_version' => 3,
+            'expected_route_version' => 2,
         ])->assertOk();
 
         $completedBatch = DB::table('delivery_batches')->where('batch_id', $batch->batch_id)->first();
@@ -524,11 +487,10 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$unreachableOrderId}/accept")->assertOk();
         $unreachableBatchId = (int) DB::table('deliveries')->where('order_id', $unreachableOrderId)->value('batch_id');
 
-        $pickupCode = app(VerificationCodeService::class)->derivePickupCode($unreachableOrderId);
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($unreachableOrderId);
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $unreachableOrderId,
-            'pickup_code' => $pickupCode,
             'expected_route_version' => 1,
         ])->assertOk();
         $this->actingAs($rider)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 2])->assertOk();
@@ -586,25 +548,23 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
 
         // Accept creates an active delivery coexisting with the 2 historical rows
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
-        $pickupCode = app(VerificationCodeService::class)->derivePickupCode($orderId);
-        $deliveryPin = app(VerificationCodeService::class)->deriveDeliveryPin($orderId);
-
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($orderId);
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => $pickupCode,
             'expected_route_version' => 1,
         ])->assertOk();
         $this->actingAs($rider)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 2])->assertOk();
-        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/verify-pin", [
-            'delivery_pin' => $deliveryPin,
-            'expected_route_version' => 2,
-        ])->assertOk();
+        $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/call/start")->assertOk();
+        $this->actingAs($customer)
+            ->postJson("/api/customer/orders/{$orderId}/call/respond", ['action' => 'accept'])
+            ->assertOk()
+            ->assertJsonPath('data.order_status', 'customer_reached');
 
         // Completion selects and completes the active delivery while leaving historical rows untouched
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/delivered", [
             'collected_amount' => 299.00,
-            'expected_route_version' => 3,
+            'expected_route_version' => 2,
         ])->assertOk();
 
         $this->assertSame(3, DB::table('deliveries')->where('order_id', $orderId)->count());

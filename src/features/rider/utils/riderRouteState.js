@@ -1,7 +1,3 @@
-export function isFourDigitCode(value) {
-  return /^\d{4}$/.test(String(value ?? '').trim());
-}
-
 export function sanitizeFourDigitInput(value) {
   return String(value ?? '').replace(/\D+/g, '').slice(0, 4);
 }
@@ -183,12 +179,11 @@ export function createStaleRecoveryController({ fetchLatest, onStateChange }) {
   let staleRefreshFailed = false;
   let busy = false;
   let pickupCode = '';
-  let deliveryPin = '';
   let error = '';
 
   const emit = () => {
     if (onStateChange) {
-      onStateChange({ route, staleRefreshFailed, busy, pickupCode, deliveryPin, error });
+      onStateChange({ route, staleRefreshFailed, busy, pickupCode, error });
     }
   };
 
@@ -220,7 +215,6 @@ export function createStaleRecoveryController({ fetchLatest, onStateChange }) {
         route = res.route;
       }
       pickupCode = '';
-      deliveryPin = '';
       busy = false;
       emit();
       return { ok: true, res };
@@ -228,7 +222,6 @@ export function createStaleRecoveryController({ fetchLatest, onStateChange }) {
       busy = false;
       if (isRouteVersionChangedError(err)) {
         pickupCode = '';
-        deliveryPin = '';
         const refreshed = await refresh();
         staleRefreshFailed = !refreshed;
         error = refreshed
@@ -244,10 +237,9 @@ export function createStaleRecoveryController({ fetchLatest, onStateChange }) {
   }
 
   return {
-    getState: () => ({ route, staleRefreshFailed, busy, pickupCode, deliveryPin, error }),
-    setCodes: (p, d) => {
+    getState: () => ({ route, staleRefreshFailed, busy, pickupCode, error }),
+    setCodes: (p) => {
       pickupCode = sanitizeFourDigitInput(p);
-      deliveryPin = sanitizeFourDigitInput(d);
     },
     refresh,
     runMutation,

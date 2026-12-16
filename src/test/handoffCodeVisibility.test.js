@@ -5,10 +5,6 @@ import test from 'node:test';
 import { createServer } from 'vite';
 import {
   createOrderDetailRefreshGuard,
-  getVisibleDeliveryPin,
-  getVisiblePickupCode,
-  isDeliveryPinHandoffStage,
-  isPickupCodeHandoffStage,
   isTerminalOrReachedOrderStatus,
 } from '../utils/handoffCodeVisibility.js';
 
@@ -34,41 +30,7 @@ function withMockFetch(handler, fn) {
     });
 }
 
-test('getVisiblePickupCode enforces delivery + accepted/preparing/ready + 4-digit format without placeholders', () => {
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'ready', pickupCode: '0421' }), '0421');
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'accepted', pickupCode: '1234' }), '1234');
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'preparing', pickupCode: '5678' }), '5678');
-
-  assert.equal(getVisiblePickupCode({ fulfillment: 'pickup', status: 'ready', pickupCode: '0421' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'dine_in', status: 'ready', pickupCode: '0421' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'out_for_delivery', pickupCode: '0421' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'delivered', pickupCode: '0421' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'cancelled', pickupCode: '0421' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'failed', pickupCode: '0421' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'ready', pickupCode: '----' }), null);
-  assert.equal(getVisiblePickupCode({ fulfillment: 'delivery', status: 'ready', pickupCode: null }), null);
-
-  assert.equal(isPickupCodeHandoffStage({ fulfillment: 'delivery', status: 'ready' }), true);
-  assert.equal(isPickupCodeHandoffStage({ fulfillment: 'delivery', status: 'delivered' }), false);
-});
-
-test('getVisibleDeliveryPin enforces delivery + out_for_delivery/arrived + 4-digit format without placeholders', () => {
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '0098' }, 'out_for_delivery'), '0098');
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '8392' }, 'arrived'), '8392');
-
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '8392' }, 'ready'), null);
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '8392' }, 'customer_reached'), null);
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '8392' }, 'delivered'), null);
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '8392' }, 'cancelled'), null);
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: '8392' }, 'failed'), null);
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'pickup', deliveryPin: '8392' }, 'out_for_delivery'), null);
-  assert.equal(getVisibleDeliveryPin({ fulfillment: 'delivery', deliveryPin: 'abcd' }, 'arrived'), null);
-
-  assert.equal(isDeliveryPinHandoffStage('delivery', 'out_for_delivery'), true);
-  assert.equal(isDeliveryPinHandoffStage('delivery', 'customer_reached'), false);
-});
-
-test('ownerService normalizes pickupCode and pickupArrivedAt from backend and clears on terminal status', async () => {
+test('ownerService normalizes handoff timestamps and sends restaurant confirmation', async () => {
   const server = await createServer({
     configFile: false,
     root: ROOT_DIR,
@@ -79,7 +41,15 @@ test('ownerService normalizes pickupCode and pickupArrivedAt from backend and cl
 
   try {
     const { default: ownerService } = await server.ssrLoadModule('/src/services/ownerService.js');
-    await withMockFetch((url) => {
+    const requests = [];
+    await withMockFetch((url, options) => {
+      requests.push({ url, method: options.method });
+      if (url.includes('/confirm-pickup-handoff')) {
+        return new Response(JSON.stringify({
+          success: true,
+          data: { handoff_status: 'waiting_for_rider', order: { order_id: 77 } },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
       if (url.includes('/restaurant/orders/77')) {
         return new Response(JSON.stringify({
           success: true,
@@ -89,8 +59,9 @@ test('ownerService normalizes pickupCode and pickupArrivedAt from backend and cl
               order_reference: 'SALO-77',
               fulfillment: 'delivery',
               order_status: 'ready',
-              pickup_code: '0421',
               pickup_arrived_at: '2026-12-02T14:00:00+08:00',
+              rider_pickup_confirmed_at: '2026-12-02T14:01:00+08:00',
+              restaurant_handoff_confirmed_at: null,
               ready_at: '2026-12-02T13:55:00+08:00',
             },
           },
@@ -99,9 +70,16 @@ test('ownerService normalizes pickupCode and pickupArrivedAt from backend and cl
       return new Response(JSON.stringify({ success: false, message: 'Server error' }), { status: 500 });
     }, async () => {
       const order = await ownerService.fetchRestaurantOrderDetail(77);
-      assert.equal(order.pickupCode, '0421');
       assert.equal(order.pickupArrivedAt, '2026-12-02T14:00:00+08:00');
-      assert.equal(getVisiblePickupCode(order), '0421');
+      assert.equal(order.riderPickupConfirmedAt, '2026-12-02T14:01:00+08:00');
+      assert.equal(order.restaurantHandoffConfirmedAt, null);
+
+      const handoff = await ownerService.confirmPickupHandoff(77, 12);
+      assert.equal(handoff.handoffStatus, 'waiting_for_rider');
+      assert.equal(handoff.order.id, 77);
+      const handoffRequest = requests.find((request) => request.url.includes('/confirm-pickup-handoff'));
+      assert.equal(handoffRequest.method, 'POST');
+      assert.match(handoffRequest.url, /\/restaurant\/orders\/77\/confirm-pickup-handoff\?restaurant_id=12$/);
 
       await assert.rejects(() => ownerService.fetchRestaurantOrderDetail(999), (err) => err.status === 500);
     });
@@ -110,22 +88,22 @@ test('ownerService normalizes pickupCode and pickupArrivedAt from backend and cl
   }
 });
 
-test('OwnerOrdersPage and OrderDetailPage integrate handoff codes securely without storage or console leaks', async () => {
+test('OwnerOrdersPage and OrderDetailPage integrate pickup handoff without exposing delivery PINs', async () => {
   const [ownerSrc, detailSrc] = await Promise.all([
     fs.readFile(new URL('../features/restaurant/pages/OwnerOrdersPage.jsx', import.meta.url), 'utf8'),
     fs.readFile(new URL('../features/customer/pages/OrderDetailPage.jsx', import.meta.url), 'utf8'),
   ]);
 
-  assert.match(ownerSrc, /getVisiblePickupCode/);
+  assert.match(ownerSrc, /confirmPickupHandoff/);
+  assert.match(ownerSrc, /Confirm handoff to rider/);
   assert.match(ownerSrc, /pickupArrivedAt/);
-  assert.match(ownerSrc, /Pickup code is not currently available/);
+  assert.match(ownerSrc, /riderPickupConfirmedAt/);
+  assert.match(ownerSrc, /restaurantHandoffConfirmedAt/);
+  assert.doesNotMatch(ownerSrc, /pickupCode|pickup_code/);
   assert.doesNotMatch(ownerSrc, /deliveryPin|delivery_pin/);
   assert.doesNotMatch(ownerSrc, /localStorage|sessionStorage|console\.log/);
 
-  assert.match(detailSrc, /getVisibleDeliveryPin/);
-  assert.match(detailSrc, /deliveryPin:\s*raw\.delivery_pin\s*\?\?\s*null/);
-  assert.match(detailSrc, /Delivery PIN is not currently available/);
-  assert.match(detailSrc, /deliveryPin:\s*terminalOrReached\s*\?\s*null/);
+  assert.doesNotMatch(detailSrc, /deliveryPin|delivery_pin|Delivery PIN/);
   assert.match(detailSrc, /createOrderDetailRefreshGuard/);
   assert.match(detailSrc, /invalidatePending/);
   assert.match(detailSrc, /shouldApply/);
@@ -166,7 +144,6 @@ function createRefreshHarness(initialOrder) {
     state = {
       ...state,
       overallStatus: nextStatus,
-      ...(terminalOrReached ? { deliveryPin: null } : {}),
     };
   };
 
@@ -175,7 +152,6 @@ function createRefreshHarness(initialOrder) {
     state = {
       ...state,
       overallStatus: 'cancelled',
-      deliveryPin: null,
     };
   };
 
@@ -191,81 +167,69 @@ function createRefreshHarness(initialOrder) {
   };
 }
 
-test('delayed out_for_delivery refresh does not restore deliveryPin after delivered WS event', async () => {
+test('delayed out_for_delivery refresh does not restore stale status after delivered WS event', async () => {
   const harness = createRefreshHarness({
     id: 101,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '4829',
   });
   const delayedFetch = createDeferred();
   const pending = harness.startRefresh(101, delayedFetch.promise);
 
   harness.applyWsStatus('delivered');
   assert.equal(harness.getState().overallStatus, 'delivered');
-  assert.equal(harness.getState().deliveryPin, null);
 
   delayedFetch.resolve({
     id: 101,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '4829',
   });
   const applied = await pending;
   assert.equal(applied, false);
   assert.equal(harness.getState().overallStatus, 'delivered');
-  assert.equal(harness.getState().deliveryPin, null);
 });
 
-test('delayed refresh does not restore deliveryPin after cancelled WS event', async () => {
+test('delayed refresh does not restore stale status after cancelled WS event', async () => {
   const harness = createRefreshHarness({
     id: 102,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '7741',
   });
   const delayedFetch = createDeferred();
   const pending = harness.startRefresh(102, delayedFetch.promise);
 
   harness.applyWsCancelled();
   assert.equal(harness.getState().overallStatus, 'cancelled');
-  assert.equal(harness.getState().deliveryPin, null);
 
   delayedFetch.resolve({
     id: 102,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '7741',
   });
   const applied = await pending;
   assert.equal(applied, false);
   assert.equal(harness.getState().overallStatus, 'cancelled');
-  assert.equal(harness.getState().deliveryPin, null);
 });
 
-test('delayed refresh does not restore deliveryPin after customer_reached WS event', async () => {
+test('delayed refresh does not restore stale status after customer_reached WS event', async () => {
   const harness = createRefreshHarness({
     id: 103,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '1290',
   });
   const delayedFetch = createDeferred();
   const pending = harness.startRefresh(103, delayedFetch.promise);
 
   harness.applyWsStatus('customer_reached');
   assert.equal(harness.getState().overallStatus, 'customer_reached');
-  assert.equal(harness.getState().deliveryPin, null);
 
   delayedFetch.resolve({
     id: 103,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '1290',
   });
   const applied = await pending;
   assert.equal(applied, false);
   assert.equal(harness.getState().overallStatus, 'customer_reached');
-  assert.equal(harness.getState().deliveryPin, null);
 });
 
 test('switching order IDs prevents delayed response for order A from overwriting order B', async () => {
   const guard = createOrderDetailRefreshGuard();
-  let state = { id: 10, overallStatus: 'preparing', deliveryPin: null };
+  let state = { id: 10, overallStatus: 'preparing' };
   assert.equal(state.id, 10);
 
   guard.beginOrderContext('10');
@@ -279,13 +243,13 @@ test('switching order IDs prevents delayed response for order A from overwriting
   const seqB = guard.beginFetch();
   const fetchB = createDeferred();
 
-  fetchB.resolve({ id: 20, overallStatus: 'out_for_delivery', deliveryPin: '9988' });
+  fetchB.resolve({ id: 20, overallStatus: 'out_for_delivery' });
   const mappedB = await fetchB.promise;
   assert.equal(guard.isCurrent(seqB, '20'), true);
   guard.setActiveOrderId(mappedB.id);
   state = mappedB;
 
-  fetchA.resolve({ id: 10, overallStatus: 'out_for_delivery', deliveryPin: '1122' });
+  fetchA.resolve({ id: 10, overallStatus: 'out_for_delivery' });
   const mappedA = await fetchA.promise;
   assert.equal(guard.isCurrent(seqA, '10'), false);
   assert.equal(guard.shouldApply(seqA, 10), false);
@@ -294,14 +258,12 @@ test('switching order IDs prevents delayed response for order A from overwriting
   }
 
   assert.equal(state.id, 20);
-  assert.equal(state.deliveryPin, '9988');
 });
 
 test('older refresh completing after newer refresh is ignored', async () => {
   const harness = createRefreshHarness({
     id: 105,
     overallStatus: 'preparing',
-    deliveryPin: null,
   });
   const olderFetch = createDeferred();
   const newerFetch = createDeferred();
@@ -312,27 +274,22 @@ test('older refresh completing after newer refresh is ignored', async () => {
   newerFetch.resolve({
     id: 105,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '6543',
   });
   assert.equal(await newerPromise, true);
   assert.equal(harness.getState().overallStatus, 'out_for_delivery');
-  assert.equal(harness.getState().deliveryPin, '6543');
 
   olderFetch.resolve({
     id: 105,
     overallStatus: 'preparing',
-    deliveryPin: null,
   });
   assert.equal(await olderPromise, false);
   assert.equal(harness.getState().overallStatus, 'out_for_delivery');
-  assert.equal(harness.getState().deliveryPin, '6543');
 });
 
 test('unmount while refresh is pending ignores late response', async () => {
   const harness = createRefreshHarness({
     id: 106,
     overallStatus: 'preparing',
-    deliveryPin: null,
   });
   const delayedFetch = createDeferred();
   const pending = harness.startRefresh(106, delayedFetch.promise);
@@ -341,12 +298,10 @@ test('unmount while refresh is pending ignores late response', async () => {
   delayedFetch.resolve({
     id: 106,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '3344',
   });
   const applied = await pending;
   assert.equal(applied, false);
   assert.equal(harness.getState().overallStatus, 'preparing');
-  assert.equal(harness.getState().deliveryPin, null);
 });
 
 test('refresh guard accepts a new effect setup after a StrictMode cleanup cycle', () => {
@@ -366,7 +321,6 @@ test('normal refresh updates a valid non-terminal order', async () => {
   const harness = createRefreshHarness({
     id: 107,
     overallStatus: 'ready_for_pickup',
-    deliveryPin: null,
   });
   const validFetch = createDeferred();
   const pending = harness.startRefresh(107, validFetch.promise);
@@ -374,19 +328,16 @@ test('normal refresh updates a valid non-terminal order', async () => {
   validFetch.resolve({
     id: 107,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '5150',
   });
   const applied = await pending;
   assert.equal(applied, true);
   assert.equal(harness.getState().overallStatus, 'out_for_delivery');
-  assert.equal(harness.getState().deliveryPin, '5150');
 });
 
 test('later legitimate refresh after invalidation is not blocked', async () => {
   const harness = createRefreshHarness({
     id: 108,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '8080',
   });
   const staleFetch = createDeferred();
   const stalePending = harness.startRefresh(108, staleFetch.promise);
@@ -396,7 +347,6 @@ test('later legitimate refresh after invalidation is not blocked', async () => {
   staleFetch.resolve({
     id: 108,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '8080',
   });
   assert.equal(await stalePending, false);
 
@@ -406,16 +356,13 @@ test('later legitimate refresh after invalidation is not blocked', async () => {
   harness.setState({
     id: 109,
     overallStatus: 'preparing',
-    deliveryPin: null,
   });
   const nextFetch = createDeferred();
   const nextPending = harness.startRefresh(109, nextFetch.promise);
   nextFetch.resolve({
     id: 109,
     overallStatus: 'out_for_delivery',
-    deliveryPin: '2468',
   });
   assert.equal(await nextPending, true);
   assert.equal(harness.getState().overallStatus, 'out_for_delivery');
-  assert.equal(harness.getState().deliveryPin, '2468');
 });

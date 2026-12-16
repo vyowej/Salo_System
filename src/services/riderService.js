@@ -92,18 +92,9 @@ export const riderService = {
     return response?.data ?? null;
   },
 
-  async verifyPickup(seq, { orderId, pickupCode, expectedRouteVersion }) {
+  async confirmPickup(seq, { orderId, expectedRouteVersion }) {
     const response = await apiClient.post(`/rider/route/stops/${encodeURIComponent(seq)}/pickup`, {
       order_id: orderId,
-      pickup_code: String(pickupCode ?? '').trim(),
-      expected_route_version: expectedRouteVersion,
-    });
-    return response?.data ?? null;
-  },
-
-  async verifyDeliveryPin(orderId, { deliveryPin, expectedRouteVersion }) {
-    const response = await apiClient.post(`/rider/orders/${encodeURIComponent(orderId)}/verify-pin`, {
-      delivery_pin: String(deliveryPin ?? '').trim(),
       expected_route_version: expectedRouteVersion,
     });
     return response?.data ?? null;

@@ -133,9 +133,9 @@ class RiderPhaseR3Batch4BDelayedUnbatchTest extends TestCase
         // Pick up order1 -> current_stop_seq = 2, route_version = 2
         CarbonImmutable::setTestNow($baseNow->addMinutes(1));
         $codes = app(VerificationCodeService::class);
+        $this->confirmRestaurantPickupHandoff($order1);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $order1,
-            'pickup_code' => $codes->derivePickupCode($order1),
             'expected_route_version' => 1,
         ])->assertOk()
             ->assertJsonPath('data.route.current_stop_seq', 2)
@@ -291,11 +291,10 @@ class RiderPhaseR3Batch4BDelayedUnbatchTest extends TestCase
             ['order_id' => $order2, 'pickup_seq' => 2, 'dropoff_seq' => 4],
         ]);
 
-        $codes = app(VerificationCodeService::class);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($order1);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $order1,
-            'pickup_code' => $codes->derivePickupCode($order1),
             'expected_route_version' => 1,
         ])->assertOk();
 

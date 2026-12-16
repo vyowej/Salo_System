@@ -7,6 +7,33 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import reactPlugin from '@vitejs/plugin-react';
 
+test('restaurant staff settings contain personal account sections only', async () => {
+  const server = await createServer({
+    configFile: false,
+    root: fileURLToPath(new URL('../../', import.meta.url)),
+    plugins: [reactPlugin()],
+    server: { middlewareMode: true },
+    appType: 'custom',
+    logLevel: 'silent',
+  });
+
+  try {
+    const { getSettingsSectionsForRole } = await server.ssrLoadModule('/src/config/settingsConfig.js');
+    const staffSections = getSettingsSectionsForRole('restaurant_staff');
+    assert.deepEqual(staffSections.map((section) => section.id), [
+      'account',
+      'security',
+      'preferences',
+      'notifications',
+      'danger',
+    ]);
+    assert.equal(staffSections.some((section) => section.id === 'business'), false);
+    assert.equal(staffSections.some((section) => section.id === 'reservations'), false);
+  } finally {
+    await server.close();
+  }
+});
+
 test('Phase 6: settingsConfig per-mode grouping, order, labels, and UnifiedSettingsShell mode headers', async () => {
   const server = await createServer({
     configFile: false,
@@ -91,7 +118,7 @@ test('Phase 6: settingsConfig per-mode grouping, order, labels, and UnifiedSetti
     ]);
 
     assert.match(custSrc, /title="Customer Settings"/);
-    assert.match(ownerSrc, /title="Restaurant Settings"/);
+    assert.match(ownerSrc, /title=\{isOwner \? 'Restaurant Settings' : 'Staff Account Settings'\}/);
     assert.match(riderSrc, /title="Rider Settings"/);
   } finally {
     await server.close();

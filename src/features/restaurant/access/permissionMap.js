@@ -177,6 +177,9 @@ export const DEFAULT_RESTAURANT_ROUTE_PRIORITY = Object.freeze([
 export function canAccessNavigationItem(access, itemId) {
   const item = OWNER_NAV_ITEMS.find((entry) => entry.id === itemId);
   if (!item) return false;
+  if (itemId === 'settings') {
+    return Boolean(access.isOwner || (access.hasRestaurantAccess && access.membership));
+  }
   return item.allOf
     ? access.canAccess(item.allOf, 'all')
     : access.canAccess(item.anyOf, 'any');

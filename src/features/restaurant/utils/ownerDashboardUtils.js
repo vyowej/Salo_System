@@ -46,7 +46,12 @@ export function toLocalDateKey(dateValue) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function computeDashboardStatsFromOrders(orders = [], reservations = [], now = new Date()) {
+export function computeDashboardStatsFromOrders(
+  orders = [],
+  reservations = [],
+  now = new Date(),
+  menuItems = [],
+) {
   const todayKey = toLocalDateKey(now);
   const weekAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
   const currentMonth = now.getMonth();
@@ -91,6 +96,14 @@ export function computeDashboardStatsFromOrders(orders = [], reservations = [], 
     }
   }
 
+  const activeMenuItems = Array.isArray(menuItems)
+    ? menuItems.filter((item) => item && item.publish_state !== 'pending_delete')
+    : [];
+  const totalMenuItems = activeMenuItems.length;
+  const unavailableItems = activeMenuItems.filter(
+    (item) => String(item.availability ?? item.availability_status ?? 'available').toLowerCase() !== 'available',
+  ).length;
+
   return {
     stats: {
       todayRevenue,
@@ -100,8 +113,8 @@ export function computeDashboardStatsFromOrders(orders = [], reservations = [], 
       completedToday,
       pendingReservations: reservations.filter((r) => r.status === 'Pending').length,
       avgOrderValue: validOrderCount > 0 ? Math.round((validOrderSum / validOrderCount) * 100) / 100 : 0,
-      totalMenuItems: 0,
-      unavailableItems: 0,
+      totalMenuItems,
+      unavailableItems,
     },
     weeklyRevenue,
     monthlyRevenue,

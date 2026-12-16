@@ -9,7 +9,7 @@ import {
 import CurrentLocationButton from './CurrentLocationButton';
 import PhilippineAddressFields from './PhilippineAddressFields';
 import SharedMap from './SharedMap';
-import { formatFormalAddress, mergeLegacyStreetLine } from '../../utils/addressFormatter';
+import { formatFormalAddress } from '../../utils/addressFormatter';
 import { scrollFieldIntoView, useAnchoredDropdown } from '../../hooks/useAnchoredDropdown';
 import './LocationPicker.css';
 
@@ -135,12 +135,9 @@ export default function LocationPicker({
           province: c.province || current.province || '',
           city: c.city || current.city || '',
           barangay: c.barangay || current.barangay || '',
-          street: mergeLegacyStreetLine({
-            houseNumber: c.houseNumber || current.houseNumber || '',
-            street: c.street || current.street || '',
-          }),
-          houseNumber: '',
-          buildingName: '',
+          street: c.street || current.street || '',
+          houseNumber: c.houseNumber || current.houseNumber || '',
+          buildingName: current.buildingName || '',
           postalCode: current.postalCode || c.postalCode || '',
         };
         onChange?.(merged);
@@ -207,12 +204,9 @@ export default function LocationPicker({
         province: c.province || current.province || '',
         city: c.city || current.city || '',
         barangay: c.barangay || current.barangay || '',
-        street: mergeLegacyStreetLine({
-          houseNumber: c.houseNumber || current.houseNumber || '',
-          street: c.street || current.street || '',
-        }),
-        houseNumber: '',
-        buildingName: '',
+        street: c.street || current.street || '',
+        houseNumber: c.houseNumber || current.houseNumber || '',
+        buildingName: current.buildingName || '',
         postalCode: current.postalCode || c.postalCode || '',
         gpsAccuracy: null,
         gps_accuracy: null,

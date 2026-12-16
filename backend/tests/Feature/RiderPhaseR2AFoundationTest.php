@@ -252,23 +252,17 @@ class RiderPhaseR2AFoundationTest extends TestCase
         }
     }
 
-    public function test_verification_code_service_derivation_and_key_rotation(): void
+    public function test_pickup_code_service_derivation_and_key_rotation(): void
     {
         $service = app(VerificationCodeService::class);
 
         $pickup1 = $service->derivePickupCode(101);
         $pickup1Again = $service->derivePickupCode(101);
-        $pin1 = $service->deriveDeliveryPin(101);
 
         $this->assertSame($pickup1, $pickup1Again);
         $this->assertMatchesRegularExpression('/^\d{4}$/', $pickup1);
-        $this->assertMatchesRegularExpression('/^\d{4}$/', $pin1);
-        $this->assertNotSame($pickup1, $pin1);
 
         $this->assertTrue($service->verifyPickupCode(101, $pickup1));
-        $this->assertTrue($service->verifyDeliveryPin(101, $pin1));
-        $this->assertFalse($service->verifyPickupCode(101, $pin1));
-        $this->assertFalse($service->verifyDeliveryPin(101, $pickup1));
         $this->assertFalse($service->verifyPickupCode(101, '123'));
         $this->assertFalse($service->verifyPickupCode(101, 'abcd'));
 
@@ -293,19 +287,17 @@ class RiderPhaseR2AFoundationTest extends TestCase
         Config::set('app.key', $oldKey);
         Config::set('app.previous_keys', []);
         $oldPickup = $service->derivePickupCode(555);
-        $oldPin = $service->deriveDeliveryPin(555);
 
         Config::set('app.key', $newKey);
         Config::set('app.previous_keys', [$oldKey]);
         $this->assertTrue($service->verifyPickupCode(555, $oldPickup));
-        $this->assertTrue($service->verifyDeliveryPin(555, $oldPin));
         $this->assertFalse($service->verifyPickupCode(555, '9999' === $oldPickup ? '9998' : '9999'));
 
         Config::set('app.key', $originalKey);
         Config::set('app.previous_keys', []);
     }
 
-    public function test_ready_at_timestamp_and_role_scoped_verification_code_exposure(): void
+    public function test_ready_at_timestamp_and_pickup_code_is_not_exposed(): void
     {
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-02 11:00:00', 'Asia/Manila'));
 
@@ -321,9 +313,7 @@ class RiderPhaseR2AFoundationTest extends TestCase
         $restaurantId = $this->createRestaurant($owner);
         $this->createRestaurant($otherOwner, 'Other Bistro');
 
-        $codes = app(VerificationCodeService::class);
-
-        // 1. Delivery order transitions preparing -> ready sets ready_at once and exposes pickup_code in accepted/preparing/ready.
+        // 1. Delivery order transitions preparing -> ready sets ready_at without exposing a pickup code.
         $deliveryOrderId = $this->createOrder($restaurantId, $customer, 'delivery', 'preparing');
         $this->actingAs($owner)
             ->postJson("/api/restaurant/orders/{$deliveryOrderId}/ready", ['restaurant_id' => $restaurantId])
@@ -341,57 +331,54 @@ class RiderPhaseR2AFoundationTest extends TestCase
             ->assertOk();
         $this->assertSame($firstReadyAt, DB::table('orders')->where('order_id', $deliveryOrderId)->value('ready_at'));
 
-        $expectedPickupCode = $codes->derivePickupCode($deliveryOrderId);
-        $expectedDeliveryPin = $codes->deriveDeliveryPin($deliveryOrderId);
-
-        // Restaurant owner sees pickup_code in list and detail while ready; customer does NOT see delivery_pin while ready.
+        // Restaurant, admin, and customer responses never expose delivery verification codes.
         $this->actingAs($owner)
             ->getJson("/api/restaurant/orders/{$deliveryOrderId}?restaurant_id={$restaurantId}")
             ->assertOk()
-            ->assertJsonPath('data.order.pickup_code', $expectedPickupCode)
+            ->assertJsonMissingPath('data.order.pickup_code')
             ->assertJsonMissingPath('data.order.delivery_pin');
 
         $listResp = $this->actingAs($owner)
             ->getJson("/api/restaurant/orders?restaurant_id={$restaurantId}")
             ->assertOk();
         $foundOrder = collect($listResp->json('data.orders'))->firstWhere('order_id', $deliveryOrderId);
-        $this->assertSame($expectedPickupCode, $foundOrder['pickup_code'] ?? null);
+        $this->assertIsArray($foundOrder);
+        $this->assertArrayNotHasKey('pickup_code', $foundOrder);
         $this->assertNotNull($foundOrder['ready_at'] ?? null);
 
-        // Admin sees pickup_code while ready.
+        // Admin responses also omit pickup_code.
         $this->actingAs($admin)
             ->getJson("/api/admin/orders/{$deliveryOrderId}")
             ->assertOk()
-            ->assertJsonPath('data.order.pickup_code', $expectedPickupCode)
+            ->assertJsonMissingPath('data.order.pickup_code')
             ->assertJsonMissingPath('data.order.delivery_pin');
 
-        // Unauthorized restaurant owner cannot access order detail or pickup_code.
+        // Unauthorized restaurant owner cannot access order detail.
         $this->actingAs($otherOwner)
             ->getJson("/api/restaurant/orders/{$deliveryOrderId}?restaurant_id={$restaurantId}")
             ->assertForbidden();
 
-        // Customer does NOT see delivery_pin while order is still ready.
         $this->actingAs($customer)
             ->getJson("/api/customer/orders/{$deliveryOrderId}")
             ->assertOk()
-            ->assertJsonPath('data.order.delivery_pin', null)
+            ->assertJsonMissingPath('data.order.delivery_pin')
             ->assertJsonMissingPath('data.order.pickup_code');
 
-        // 2. Dine-in and pickup orders never expose pickup_code or delivery_pin.
+        // 2. Dine-in and pickup orders also have no verification codes in restaurant/admin responses.
         $pickupOrderId = $this->createOrder($restaurantId, $customer, 'pickup', 'ready');
         $dineInOrderId = $this->createOrder($restaurantId, $customer, 'dine_in', 'ready');
 
         $this->actingAs($owner)
             ->getJson("/api/restaurant/orders/{$pickupOrderId}?restaurant_id={$restaurantId}")
             ->assertOk()
-            ->assertJsonPath('data.order.pickup_code', null);
+            ->assertJsonMissingPath('data.order.pickup_code');
 
         $this->actingAs($admin)
             ->getJson("/api/admin/orders/{$dineInOrderId}")
             ->assertOk()
-            ->assertJsonPath('data.order.pickup_code', null);
+            ->assertJsonMissingPath('data.order.pickup_code');
 
-        // 3. Assign delivery to rider & transition to out_for_delivery: customer sees delivery_pin, restaurant/admin stop seeing pickup_code, rider NEVER sees either code.
+        // 3. Assign delivery to rider: delivery PIN remains absent from every role's response.
         DB::table('orders')->where('order_id', $deliveryOrderId)->update(['order_status' => 'out_for_delivery']);
         DB::table('deliveries')->insert([
             'order_id' => $deliveryOrderId,
@@ -406,7 +393,7 @@ class RiderPhaseR2AFoundationTest extends TestCase
         $this->actingAs($customer)
             ->getJson("/api/customer/orders/{$deliveryOrderId}")
             ->assertOk()
-            ->assertJsonPath('data.order.delivery_pin', $expectedDeliveryPin)
+            ->assertJsonMissingPath('data.order.delivery_pin')
             ->assertJsonMissingPath('data.order.pickup_code');
 
         // Another customer gets 404.
@@ -417,26 +404,26 @@ class RiderPhaseR2AFoundationTest extends TestCase
         $this->actingAs($owner)
             ->getJson("/api/restaurant/orders/{$deliveryOrderId}?restaurant_id={$restaurantId}")
             ->assertOk()
-            ->assertJsonPath('data.order.pickup_code', null);
+            ->assertJsonMissingPath('data.order.pickup_code');
 
         $this->actingAs($admin)
             ->getJson("/api/admin/orders/{$deliveryOrderId}")
             ->assertOk()
-            ->assertJsonPath('data.order.pickup_code', null);
+            ->assertJsonMissingPath('data.order.pickup_code');
 
         $riderCurrent = $this->actingAs($riderUser)
             ->getJson('/api/rider/deliveries/current')
             ->assertOk();
-        $this->assertStringNotContainsString($expectedPickupCode, (string) $riderCurrent->getContent());
-        $this->assertStringNotContainsString($expectedDeliveryPin, (string) $riderCurrent->getContent());
+        $this->assertStringNotContainsString('"pickup_code"', (string) $riderCurrent->getContent());
+        $this->assertStringNotContainsString('"delivery_pin"', (string) $riderCurrent->getContent());
 
         $riderOrder = $this->actingAs($riderUser)
             ->getJson("/api/rider/orders/{$deliveryOrderId}")
             ->assertOk();
-        $this->assertJsonMissingPathOrNull($riderOrder->json('data'), 'pickup_code');
-        $this->assertJsonMissingPathOrNull($riderOrder->json('data'), 'delivery_pin');
+        $this->assertArrayNotHasKey('pickup_code', $riderOrder->json('data'));
+        $this->assertArrayNotHasKey('delivery_pin', $riderOrder->json('data'));
 
-        // 4. Delivered state hides delivery_pin again.
+        // 4. Delivered state also omits delivery_pin.
         DB::table('orders')->where('order_id', $deliveryOrderId)->update(['order_status' => 'delivered']);
         DB::table('deliveries')->where('order_id', $deliveryOrderId)->update([
             'delivery_status' => 'delivered',
@@ -446,7 +433,7 @@ class RiderPhaseR2AFoundationTest extends TestCase
         $this->actingAs($customer)
             ->getJson("/api/customer/orders/{$deliveryOrderId}")
             ->assertOk()
-            ->assertJsonPath('data.order.delivery_pin', null);
+            ->assertJsonMissingPath('data.order.delivery_pin');
 
         // 5. Restaurant owner cannot access customer order endpoint; unauthenticated requests get 401.
         $this->actingAs($owner)
@@ -463,17 +450,13 @@ class RiderPhaseR2AFoundationTest extends TestCase
             $this->actingAs($owner)
                 ->getJson("/api/restaurant/orders/{$termOrderId}?restaurant_id={$restaurantId}")
                 ->assertOk()
-                ->assertJsonPath('data.order.pickup_code', null);
+                ->assertJsonMissingPath('data.order.pickup_code');
 
             $this->actingAs($customer)
                 ->getJson("/api/customer/orders/{$termOrderId}")
                 ->assertOk()
-                ->assertJsonPath('data.order.delivery_pin', null);
+                ->assertJsonMissingPath('data.order.delivery_pin');
         }
     }
 
-    private function assertJsonMissingPathOrNull(?array $data, string $key): void
-    {
-        $this->assertTrue(! is_array($data) || ! array_key_exists($key, $data) || $data[$key] === null);
-    }
 }

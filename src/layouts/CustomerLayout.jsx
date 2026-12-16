@@ -46,12 +46,22 @@ function readSidebarCollapsed() {
   }
 }
 
-export default function CustomerLayout({ children }) {
+export default function CustomerLayout({ children, fullScreen = false }) {
   const { user } = useAuth();
   const { totalItemCount } = useCart();
   const { requestLogout, logoutDialogProps } = useLogout();
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!fullScreen) return undefined;
+    document.body.classList.add('customer-track-route');
+    document.documentElement.classList.add('customer-track-route-active');
+    return () => {
+      document.body.classList.remove('customer-track-route');
+      document.documentElement.classList.remove('customer-track-route-active');
+    };
+  }, [fullScreen]);
 
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -349,7 +359,7 @@ export default function CustomerLayout({ children }) {
   );
 
   return (
-    <div className="customer-shell navigation-shell">
+    <div className={`customer-shell navigation-shell ${fullScreen ? 'customer-track-shell' : ''}`}>
       {/* ── Sidebar ────────────────────────────────────── */}
       <div className={`customer-sidebar navigation-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <SideBar
@@ -402,7 +412,7 @@ export default function CustomerLayout({ children }) {
       </div>
 
       {/* ── Main Area ──────────────────────────────────── */}
-      <div className={`customer-main navigation-main ${collapsed ? 'sidebar-collapsed' : ''}`}>
+      <div className={`customer-main navigation-main ${collapsed ? 'sidebar-collapsed' : ''} ${fullScreen ? 'customer-track-main' : ''}`}>
         <TopBar
           mobileMenuOpen={mobileOpen}
           onMenuToggle={() => setMobileOpen((v) => !v)}
@@ -449,7 +459,7 @@ export default function CustomerLayout({ children }) {
           }
         />
 
-        <main className="customer-content">
+        <main className={`customer-content ${fullScreen ? 'customer-content-track' : ''}`}>
           {children}
         </main>
 

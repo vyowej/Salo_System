@@ -1115,6 +1115,8 @@ class DispatchOfferService
                         'pickup_seq' => null,
                         'dropoff_seq' => null,
                         'pickup_arrived_at' => null,
+                        'rider_pickup_confirmed_at' => null,
+                        'restaurant_handoff_confirmed_at' => null,
                         'updated_at' => $nowStr,
                     ]);
             }
@@ -1281,6 +1283,8 @@ class DispatchOfferService
                             'pickup_seq' => null,
                             'dropoff_seq' => null,
                             'pickup_arrived_at' => null,
+                            'rider_pickup_confirmed_at' => null,
+                            'restaurant_handoff_confirmed_at' => null,
                             'updated_at' => $nowStr,
                         ]);
                 }

@@ -14,6 +14,8 @@ All demo adapters, seed datasets (`INITIAL_RESTAURANTS`, `INITIAL_ADDRESSES`, `I
 | Partner Applications | `/customer/partner`, `/become-a-partner`, `/become-a-rider` | `GET /api/account/applications`, `POST /api/restaurant/applications`, `POST /api/rider/applications`, `POST /api/otp/*` | Wired |
 | Order Tracking | `/customer/orders/:id` | `GET /api/customer/orders/{id}/tracking` | Wired (awaiting customer orders list API) |
 
+While an active delivery map is open, the customer view refreshes the tracking endpoint every 8 seconds and when the page becomes visible again. On desktop, tracking fills the available viewport without page scrolling; the development route simulator floats over the map rather than adding page height. Rider-stage labels use the same states as the rider map: finding a rider, heading to pickup, out for delivery, arrived, customer reached, delivered, and terminal failure/cancellation.
+
 ## Backend Gap List (Category B — Honest Empty / Unavailable States)
 
 | Feature | Needed Backend Endpoint(s) | Screen(s) Waiting |

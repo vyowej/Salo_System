@@ -3,6 +3,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useRestaurantAccess } from '../features/restaurant/access/useRestaurantAccess';
 import {
   OWNER_NAV_ITEMS,
+  canAccessNavigationItem,
   getDefaultRestaurantRoute,
 } from '../features/restaurant/access/permissionMap';
 import { LoadingSpinner } from '../components/feedback';
@@ -26,9 +27,7 @@ export default function RequireAccess({ children, itemId, anyOf = null, allOf = 
 
   let canAccess = true;
   if (itemId) {
-    canAccess = Boolean(item) && (item.allOf
-      ? access.canAccess(item.allOf, 'all')
-      : access.canAccess(item.anyOf, 'any'));
+    canAccess = Boolean(item) && canAccessNavigationItem(access, itemId);
   } else if (Array.isArray(allOf) && allOf.length > 0) {
     canAccess = access.canAccess(allOf, 'all');
   } else if (Array.isArray(anyOf) && anyOf.length > 0) {

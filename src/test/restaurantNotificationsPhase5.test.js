@@ -92,6 +92,25 @@ test('normalizeRestaurantStaffMember and restaurant staff invitation API methods
         },
       });
     }
+    if (String(url).includes('/restaurant/staff/candidates')) {
+      return mockJsonResponse({
+        success: true,
+        data: {
+          candidates: [
+            {
+              user_id: 22,
+              username: 'carlo_r',
+              first_name: 'Carlo',
+              last_name: 'Ramos',
+              full_name: 'Carlo Ramos',
+              email_masked: 'ca***@example.com',
+              branch_status: null,
+              can_invite: true,
+            },
+          ],
+        },
+      });
+    }
     if (String(url).endsWith('/restaurant/staff/invitations')) {
       return mockJsonResponse({
         success: true,
@@ -122,6 +141,10 @@ test('normalizeRestaurantStaffMember and restaurant staff invitation API methods
     /Only pending invitations/,
   );
 
+  const candidates = await staffInvitationService.searchStaffCandidates({ query: 'carlo', restaurantId: 3 });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].username, 'carlo_r');
+
   const sendCall = calls.find((c) => c.url.endsWith('/restaurant/staff/invitations'));
   assert.equal(sendCall.method, 'POST');
   assert.match(sendCall.body, /"staff_position":"Order Handler"/);
@@ -142,7 +165,9 @@ test('OwnerLayout, OwnerNotificationsMenu, and TeamAndStaffPage are wired to res
   assert.match(menuSrc, /getNotificationRoute\(/);
 
   assert.match(teamSrc, /staffInvitationService\.getRestaurantStaff/);
+  assert.match(teamSrc, /staffInvitationService\.searchStaffCandidates/);
   assert.match(teamSrc, /staffInvitationService\.sendStaffInvitation/);
   assert.match(teamSrc, /staffInvitationService\.cancelStaffInvitation/);
+  assert.match(teamSrc, /<CardBody>/);
   assert.match(teamSrc, /state="error"/);
 });

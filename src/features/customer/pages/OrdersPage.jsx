@@ -382,18 +382,30 @@ export default function OrdersPage() {
                       ) : (
                         <>
                           {bucket === 'completed' && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                navigate(`/customer/orders/${order.id}/receipt`, {
-                                  state: { from: '/customer/orders' },
-                                });
-                              }}
-                            >
-                              View receipt
-                            </Button>
+                            <>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  navigate(`/customer/orders/${order.id}?rate=1`);
+                                }}
+                              >
+                                Rate Order
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  navigate(`/customer/orders/${order.id}/receipt`, {
+                                    state: { from: '/customer/orders' },
+                                  });
+                                }}
+                              >
+                                View receipt
+                              </Button>
+                            </>
                           )}
                           <Button
                             variant="outline"

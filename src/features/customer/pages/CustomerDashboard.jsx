@@ -52,13 +52,19 @@ function KitchenOpenBadge({ restaurant, detailedClosedText = false }) {
   const isOpen = Boolean(restaurant?.isOpen) && !isTempUnavailable;
   const notAcceptingOrders = Boolean(restaurant?.availability?.not_accepting_orders);
 
+  if (isOpen && notAcceptingOrders) {
+    return (
+      <Badge variant="warning" size="sm" dot>
+        {detailedClosedText ? 'Open · Not Accepting Orders' : 'Orders Paused'}
+      </Badge>
+    );
+  }
+
   if (isOpen) {
     return (
       <span className="customer-open-badge">
         <span className="customer-open-badge__dot" aria-hidden="true" />
-        <span>
-          {detailedClosedText && notAcceptingOrders ? 'Open · Not Accepting Orders' : 'Open Now'}
-        </span>
+        <span>Open Now</span>
       </span>
     );
   }

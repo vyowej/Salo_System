@@ -67,6 +67,31 @@ class RestaurantOrderController extends Controller
         return $this->handleTransition($request, $id, 'ready', 'Order marked as ready.');
     }
 
+    public function confirmPickupHandoff(Request $request, int $id): JsonResponse
+    {
+        $result = $this->restaurantOrderService->confirmPickupHandoff(
+            user: $request->user(),
+            orderId: $id,
+            restaurantId: $this->resolveRestaurantId($request),
+            request: $request,
+        );
+
+        return ApiResponse::success(
+            data: [
+                'handoff_status' => $result['handoff_status'],
+                'order' => $this->restaurantOrderService->getOrderDetail(
+                    $request->user(),
+                    $id,
+                    $this->resolveRestaurantId($request),
+                    'orders.pickup.manage',
+                ),
+            ],
+            message: $result['handoff_status'] === 'completed'
+                ? 'Pickup handoff confirmed; rider may continue the route.'
+                : 'Your confirmation is saved; waiting for the rider to confirm pickup.',
+        );
+    }
+
     public function complete(Request $request, int $id): JsonResponse
     {
         return $this->handleTransition($request, $id, 'complete', 'Pickup order completed.');

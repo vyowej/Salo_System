@@ -118,7 +118,8 @@ export function CustomerAddressForm({
       });
     }
 
-    if (['street', 'barangay', 'city'].includes(field)) {
+    if (['houseNumber', 'street', 'barangay', 'city'].includes(field)) {
+      const h = (nextFormData.houseNumber || '').trim().toLowerCase();
       const s = (nextFormData.street || '').trim().toLowerCase();
       const b = (nextFormData.barangay || '').trim().toLowerCase();
       const c = (nextFormData.city || '').trim().toLowerCase();
@@ -127,6 +128,7 @@ export function CustomerAddressForm({
         const hasDup = existingAddresses.some((addr) => {
           if (initialData?.id && addr.id === initialData.id) return false;
           return (
+            (addr.houseNumber || '').trim().toLowerCase() === h &&
             (addr.street || '').trim().toLowerCase() === s &&
             (addr.barangay || '').trim().toLowerCase() === b &&
             (addr.city || '').trim().toLowerCase() === c
@@ -198,7 +200,7 @@ export function CustomerAddressForm({
     const nextErrors = {};
 
     if (!formData.street.trim()) {
-      nextErrors.street = 'Street name, building, or unit details are required.';
+      nextErrors.street = 'Street name is required.';
     }
 
     if (!formData.barangay.trim()) {

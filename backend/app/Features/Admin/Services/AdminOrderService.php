@@ -7,7 +7,6 @@ use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
 use App\Features\Riders\Exceptions\BatchAssociationChangedException;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\SqlLike;
@@ -36,7 +35,6 @@ class AdminOrderService
         private readonly RefundService $refundService,
         private readonly AuditLogService $auditLogService,
         private readonly NotificationService $notificationService,
-        private readonly ?VerificationCodeService $verificationCodeService = null,
     ) {}
     public const ORDER_STATUSES = [
         'pending',
@@ -429,9 +427,6 @@ class AdminOrderService
             'placed_at' => OrderTimestampFormatter::toManilaIso($row->placed_at),
             'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
             'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
-            'pickup_code' => ($row->order_type === 'delivery' && in_array((string) $row->order_status, ['accepted', 'preparing', 'ready'], true))
-                ? ($this->verificationCodeService ?? app(VerificationCodeService::class))->derivePickupCode((int) $row->order_id)
-                : null,
             'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
             'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
             'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),

@@ -5,8 +5,6 @@ declare(strict_types=1);
 use App\Features\Admin\Services\AdminOrderService;
 use App\Features\Connect\Services\OrderConnectService;
 use App\Features\Riders\Services\RiderDeliveryService;
-use App\Features\Riders\Services\RouteExecutionService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -61,10 +59,6 @@ try {
             return ['resolved' => true];
         })(),
         'respond_call' => app(OrderConnectService::class)->respondToCall($user, $orderId, (string) ($input['call_action'] ?? 'decline'), $req),
-        'verify_pin' => app(RouteExecutionService::class)->verifyDeliveryPin($user, $orderId, [
-            'delivery_pin' => app(VerificationCodeService::class)->deriveDeliveryPin($orderId),
-            'expected_route_version' => $expectedVersion ?? 2,
-        ], $req),
         default => throw new InvalidArgumentException("Unknown action: {$action}"),
     };
 

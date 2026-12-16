@@ -8,7 +8,6 @@ use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -25,7 +24,6 @@ class CustomerOrderService
         private readonly NotificationService $notificationService,
         private readonly RefundService $refundService,
         private readonly OrderConnectService $connectService,
-        private readonly ?VerificationCodeService $verificationCodeService = null,
     ) {}
 
     /**
@@ -301,9 +299,6 @@ class CustomerOrderService
             'rejected_at' => OrderTimestampFormatter::toManilaIso($row->rejected_at),
             'placed_at' => OrderTimestampFormatter::toManilaIso($row->placed_at),
             'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
-            'delivery_pin' => ($row->order_type === 'delivery' && in_array($effectiveStatus, ['out_for_delivery', 'arrived'], true))
-                ? ($this->verificationCodeService ?? app(VerificationCodeService::class))->deriveDeliveryPin((int) $row->order_id)
-                : null,
             'rider' => $row->rider_first_name ? ['first_name' => $row->rider_first_name] : null,
         ];
     }

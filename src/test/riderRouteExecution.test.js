@@ -8,7 +8,6 @@ import {
   extractRouteErrorMessage,
   isBatchPausedEmergency,
   isBatchPausedEmergencyError,
-  isFourDigitCode,
   isRouteVersionChangedError,
   isUnbatchEligible,
   sanitizeFourDigitInput,
@@ -37,10 +36,7 @@ function withMockFetch(handler, fn) {
     });
 }
 
-test('riderRouteState validates 4-digit codes, stale route errors, throttling, and stop derivation', () => {
-  assert.equal(isFourDigitCode('0421'), true);
-  assert.equal(isFourDigitCode('123'), false);
-  assert.equal(isFourDigitCode('12ab'), false);
+test('riderRouteState validates route errors, throttling, and stop derivation', () => {
   assert.equal(sanitizeFourDigitInput('a0b4-219'), '0421');
 
   const staleErr = new ApiError('Route changed', 409, {
@@ -54,9 +50,9 @@ test('riderRouteState validates 4-digit codes, stale route errors, throttling, a
   assert.match(extractRouteErrorMessage(throttleErr), /too many/i);
 
   const validationErr = new ApiError('Validation failed', 422, {
-    errors: { pickup_code: ['Invalid pickup verification code.'] },
+    errors: { order_id: ['Order ID is required.'] },
   });
-  assert.equal(extractRouteErrorMessage(validationErr), 'Invalid pickup verification code.');
+  assert.equal(extractRouteErrorMessage(validationErr), 'Order ID is required.');
 
   const derived = deriveRouteStops({
     batch_id: 10,
@@ -108,16 +104,13 @@ test('riderService connects to R2-B route endpoints with expected_route_version 
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url.endsWith('/rider/route/stops/1/pickup')) {
-      if (body.pickup_code === '9999') {
-        return new Response(JSON.stringify({
-          success: false,
-          message: 'Invalid pickup verification code.',
-          errors: { pickup_code: ['Invalid pickup verification code.'] },
-        }), { status: 422, headers: { 'Content-Type': 'application/json' } });
-      }
       return new Response(JSON.stringify({
         success: true,
-        data: { idempotent_replay: false, route: { batch_id: 1, route_version: 2, current_stop_seq: 2 } },
+        data: {
+          idempotent_replay: false,
+          handoff_status: 'waiting_for_restaurant',
+          route: { batch_id: 1, route_version: 1, current_stop_seq: 1 },
+        },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url.endsWith('/rider/route/stops/2/arrive')) {
@@ -133,10 +126,10 @@ test('riderService connects to R2-B route endpoints with expected_route_version 
         data: { idempotent_replay: false, route: { batch_id: 1, route_version: 2, current_stop_seq: 2 } },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
-    if (url.endsWith('/rider/orders/77/verify-pin')) {
+    if (url.endsWith('/rider/orders/77/call/start')) {
       return new Response(JSON.stringify({
         success: true,
-        data: { idempotent_replay: false, order_id: 77, order_status: 'customer_reached', route: { batch_id: 1, route_version: 3, current_stop_seq: 2 } },
+        data: { pending_call: { id: 9, status: 'pending' } },
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (url.endsWith('/rider/deliveries/77/delivered')) {
@@ -159,13 +152,13 @@ test('riderService connects to R2-B route endpoints with expected_route_version 
     const stop1Arrive = await riderService.arriveAtStop(1, 1);
     assert.equal(stop1Arrive.route.current_stop_seq, 1);
 
-    await assert.rejects(
-      () => riderService.verifyPickup(1, { orderId: 77, pickupCode: '9999', expectedRouteVersion: 1 }),
-      (err) => err.status === 422,
-    );
-
-    const stop1Pickup = await riderService.verifyPickup(1, { orderId: 77, pickupCode: '0421', expectedRouteVersion: 1 });
-    assert.equal(stop1Pickup.route.route_version, 2);
+    const stop1Pickup = await riderService.confirmPickup(1, { orderId: 77, expectedRouteVersion: 1 });
+    assert.equal(stop1Pickup.handoff_status, 'waiting_for_restaurant');
+    assert.equal(stop1Pickup.route.route_version, 1);
+    assert.deepEqual(requests.find((request) => request.url.endsWith('/rider/route/stops/1/pickup')).body, {
+      order_id: 77,
+      expected_route_version: 1,
+    });
 
     await assert.rejects(
       () => riderService.arriveAtStop(2, 1),
@@ -175,13 +168,13 @@ test('riderService connects to R2-B route endpoints with expected_route_version 
     const stop2Arrive = await riderService.arriveAtStop(2, 2);
     assert.equal(stop2Arrive.route.current_stop_seq, 2);
 
-    const pinRes = await riderService.verifyDeliveryPin(77, { deliveryPin: '8392', expectedRouteVersion: 2 });
-    assert.equal(pinRes.order_status, 'customer_reached');
+    const callRes = await riderService.startCall(77);
+    assert.equal(callRes.pending_call.status, 'pending');
 
     const deliveredRes = await riderService.markDelivered(77, 299.0, {
       recipientName: 'Juan',
       deliveryNotes: 'Handed directly',
-      expectedRouteVersion: 3,
+      expectedRouteVersion: 2,
     });
     assert.equal(deliveredRes.delivery_status, 'delivered');
 
@@ -191,7 +184,7 @@ test('riderService connects to R2-B route endpoints with expected_route_version 
 
   const deliveredReq = requests.find((r) => r.url.endsWith('/delivered'));
   assert.equal(deliveredReq.body.collected_amount, 299);
-  assert.equal(deliveredReq.body.expected_route_version, 3);
+  assert.equal(deliveredReq.body.expected_route_version, 2);
 
   const failedReq = requests.find((r) => r.url.endsWith('/fail'));
   assert.equal(failedReq.body.expected_route_version, 2);
@@ -210,8 +203,13 @@ test('no active frontend source file calls legacy /picked-up and route UI preser
 
   assert.match(activeSrc, /getCurrentRoute/);
   assert.match(activeSrc, /arriveAtStop/);
-  assert.match(activeSrc, /verifyPickup/);
-  assert.match(activeSrc, /verifyDeliveryPin/);
+  assert.match(activeSrc, /confirmPickup/);
+  assert.doesNotMatch(activeSrc, /pickupCode|pickup_code|Verify Pickup Code/);
+  assert.match(activeSrc, /Waiting for restaurant staff to confirm the handoff/);
+  assert.doesNotMatch(serviceSrc, /verifyDeliveryPin|verify-pin/);
+  assert.doesNotMatch(activeSrc, /deliveryPin|delivery_pin|Verify Delivery PIN/);
+  assert.match(activeSrc, /customer accepts your call/);
+  assert.doesNotMatch(mapSrc, /deliveryPin|delivery_pin|Verify delivery PIN/);
   assert.match(activeSrc, /isRouteVersionChangedError/);
   assert.match(activeSrc, /staleRefreshFailed/);
   assert.match(activeSrc, /Refresh Route/);
@@ -245,8 +243,8 @@ test('createStaleRecoveryController handles failed refresh, manual recovery, dup
   await ctrl.refresh();
   assert.equal(ctrl.getState().route.route_version, 2);
 
-  // Trigger 409 ROUTE_VERSION_CHANGED while fetchLatest fails -> staleRefreshFailed = true, codes cleared, mutations blocked
-  ctrl.setCodes('0421', '8392');
+  // Trigger 409 ROUTE_VERSION_CHANGED while fetchLatest fails -> staleRefreshFailed = true, code cleared, mutations blocked
+  ctrl.setCodes('0421');
   shouldFailFetch = true;
   let mutationCalls = 0;
   const staleRes = await ctrl.runMutation(async () => {
@@ -260,7 +258,6 @@ test('createStaleRecoveryController handles failed refresh, manual recovery, dup
   assert.equal(ctrl.getState().staleRefreshFailed, true);
   assert.equal(ctrl.getState().route.route_version, 2); // Old route retained visibly
   assert.equal(ctrl.getState().pickupCode, '');
-  assert.equal(ctrl.getState().deliveryPin, '');
   assert.match(ctrl.getState().error, /refreshing the latest route failed/i);
 
   // Subsequent mutations blocked while staleRefreshFailed = true
@@ -398,9 +395,9 @@ test('riderService.unbatchDelayed sends expected_route_version, order_id, and no
   const mapPageSrc = await fs.readFile(new URL('../features/rider/pages/RiderMapPage.jsx', import.meta.url), 'utf8');
 
   assert.doesNotMatch(activePageSrc, /arriveAtStop\(1\b/);
-  assert.doesNotMatch(activePageSrc, /verifyPickup\(1\b/);
+  assert.doesNotMatch(activePageSrc, /confirmPickup\(1\b/);
   assert.doesNotMatch(mapPageSrc, /arriveAtStop\(1\b/);
-  assert.doesNotMatch(mapPageSrc, /verifyPickup\(1\b/);
+  assert.doesNotMatch(mapPageSrc, /confirmPickup\(1\b/);
   assert.match(activePageSrc, /Kitchen Delayed — Request Unbatch/);
   assert.match(activePageSrc, /Confirm Unbatch/);
   assert.match(activePageSrc, /isUnbatchEligible/);

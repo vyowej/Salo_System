@@ -555,6 +555,7 @@ export default function RiderApplicationPage() {
       fd.append('city', formData.personal.address?.city || formData.emergency?.preferredCity || 'Quezon City');
       fd.append('barangay', formData.personal.address?.barangay || 'South Triangle');
       if (formData.personal.address?.street) fd.append('street', formData.personal.address.street);
+      if (formData.personal.address?.houseNumber) fd.append('house_number', formData.personal.address.houseNumber);
       if (formData.personal.address?.postalCode) fd.append('postal_code', formData.personal.address.postalCode);
 
       if (formData.identity.idNumber) {
@@ -657,6 +658,7 @@ export default function RiderApplicationPage() {
           city: formData.personal.address.city,
           barangay: formData.personal.address.barangay,
           street: formData.personal.address.street,
+          houseNumber: formData.personal.address.houseNumber || '',
           postalCode: formData.personal.address.postalCode,
           notes: formData.personal.address.landmark || '',
           isDefault: true,

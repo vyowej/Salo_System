@@ -187,6 +187,29 @@ export async function sendStaffInvitation({
   };
 }
 
+export async function searchStaffCandidates({ query, restaurantId = null, signal = undefined } = {}) {
+  const cleanQuery = String(query || '').trim();
+  if (cleanQuery.length < 2) {
+    return [];
+  }
+  const params = new URLSearchParams({ q: cleanQuery });
+  if (restaurantId) {
+    params.set('restaurant_id', String(restaurantId));
+  }
+  const response = await apiClient.get(`/restaurant/staff/candidates?${params.toString()}`, signal ? { signal } : {});
+  const rawList = Array.isArray(response?.data?.candidates) ? response.data.candidates : [];
+  return rawList.map((item) => ({
+    user_id: Number(item.user_id ?? 0),
+    username: String(item.username || ''),
+    first_name: String(item.first_name || ''),
+    last_name: String(item.last_name || ''),
+    full_name: String(item.full_name || item.username || ''),
+    email_masked: String(item.email_masked || ''),
+    branch_status: item.branch_status ?? null,
+    can_invite: Boolean(item.can_invite ?? item.branch_status == null),
+  })).filter((item) => item.user_id > 0 && item.username);
+}
+
 export async function cancelStaffInvitation(staffId) {
   const id = Number(staffId);
   if (!Number.isInteger(id) || id <= 0) {
@@ -222,6 +245,7 @@ export const staffInvitationService = {
   executeAcceptStaffInvitation,
   declineStaffInvitation,
   getRestaurantStaff,
+  searchStaffCandidates,
   sendStaffInvitation,
   cancelStaffInvitation,
   updateStaffPosition,

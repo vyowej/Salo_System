@@ -392,6 +392,8 @@ class BatchBuilderService
                                 'pickup_seq' => (int) $seq['pickup_seq'],
                                 'dropoff_seq' => (int) $seq['dropoff_seq'],
                                 'pickup_arrived_at' => null,
+                                'rider_pickup_confirmed_at' => null,
+                                'restaurant_handoff_confirmed_at' => null,
                                 'updated_at' => $now,
                             ]);
                     } else {

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -19,10 +18,11 @@ class RiderDeliveryTest extends TestCase
             ->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])
             ->assertOk();
 
+        $this->confirmRestaurantPickupHandoff($orderId);
+
         return $this->actingAs($rider)
             ->postJson('/api/rider/route/stops/1/pickup', [
                 'order_id' => $orderId,
-                'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
                 'expected_route_version' => 1,
             ])
             ->assertOk();
@@ -451,12 +451,13 @@ class RiderDeliveryTest extends TestCase
             ->assertJsonPath('data.route.stops.0.delivery_status', 'picked_up')
             ->assertJsonPath('data.route.stops.0.order_status', 'out_for_delivery');
 
-        // Repeated route pickup with stale route_version -> 409 ROUTE_VERSION_CHANGED
+        // A completed handoff replays idempotently even after route progression.
         $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
             'expected_route_version' => 1,
-        ])->assertStatus(409);
+        ])->assertOk()
+            ->assertJsonPath('data.idempotent_replay', true)
+            ->assertJsonPath('data.handoff_status', 'completed');
 
         // Delivered before customer_reached -> 409
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/delivered", ['collected_amount' => 229.00, 'expected_route_version' => 2])

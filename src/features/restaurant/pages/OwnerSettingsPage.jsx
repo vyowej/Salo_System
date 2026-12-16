@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import OwnerLayout from '../../../layouts/OwnerLayout';
 import { useAuth } from '../../../hooks/useAuth';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
+import { notifyRestaurantAvailabilityUpdated } from '../utils/ownerStorefrontStatusUtils';
 import ownerService from '../../../services/ownerService';
 import {
   mapBackendSettingsErrors,
@@ -74,11 +75,18 @@ function badgeVariantForStatus(status) {
 
 export default function OwnerSettingsPage() {
   const { user } = useAuth();
-  const { selectedRestaurantId, can, isOwner } = useRestaurantAccess();
-  const sections = getSettingsSectionsForRole('restaurant');
+  const access = useRestaurantAccess();
+  const { selectedRestaurantId, can, isOwner } = access;
+  const sections = useMemo(
+    () => getSettingsSectionsForRole(isOwner ? 'restaurant' : 'restaurant_staff'),
+    [isOwner],
+  );
+  const visibleSection = sections.some((section) => section.id === activeSection)
+    ? activeSection
+    : sections[0]?.id || 'account';
 
-  const canEditBusiness = can?.('business.profile.edit') ?? true;
-  const canManagePhotos = can?.('business.photos.manage') ?? true;
+  const canEditBusiness = isOwner && (can?.('business.profile.edit') ?? true);
+  const canManagePhotos = isOwner && (can?.('business.photos.manage') ?? true);
 
   const [activeSection, setActiveSection] = useState(sections[0]?.id || 'business');
   const [loadingState, setLoadingState] = useState('loading');
@@ -126,6 +134,24 @@ export default function OwnerSettingsPage() {
   const loadSettings = useCallback(async () => {
     setLoadingState('loading');
     try {
+      if (!isOwner) {
+        const acctData = await accountService.getSettings();
+        const merged = {
+          notifications: { ...INITIAL_ACCOUNT_SETTINGS.notifications, ...(acctData?.notifications || {}) },
+          security: { ...INITIAL_ACCOUNT_SETTINGS.security, ...(acctData?.security || {}) },
+        };
+        setAccountSettings(merged);
+        setSavedAccountSettings(merged);
+        setRestaurant(null);
+        setPayoutAccount(null);
+        setChangeRequests([]);
+        setForm(null);
+        setSavedForm(null);
+        setDirty(false);
+        setLoadingState('ready');
+        return;
+      }
+
       const [restData, acctData, requests] = await Promise.all([
         ownerService.getSettings(selectedRestaurantId),
         accountService.getSettings().catch(() => null),
@@ -195,11 +221,17 @@ export default function OwnerSettingsPage() {
     } catch {
       setLoadingState('error');
     }
-  }, [selectedRestaurantId]);
+  }, [isOwner, selectedRestaurantId]);
 
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  useEffect(() => {
+    if (!sections.some((section) => section.id === activeSection)) {
+      setActiveSection(sections[0]?.id || 'account');
+    }
+  }, [activeSection, sections]);
 
   const updateField = (key, value) => {
     setForm((prev) => {
@@ -224,8 +256,8 @@ export default function OwnerSettingsPage() {
   };
 
   const handleSave = async () => {
-    if (saving || !form) return;
-    if (!form.offers_delivery && !form.offers_pickup && !form.offers_dine_in) {
+    if (saving || (canEditBusiness && !form)) return;
+    if (canEditBusiness && !form.offers_delivery && !form.offers_pickup && !form.offers_dine_in) {
       setNotice('At least one service (Delivery, Pickup, or Dine-In) must stay enabled.');
       return;
     }
@@ -288,13 +320,19 @@ export default function OwnerSettingsPage() {
         setSavedAccountSettings(merged);
       }
       setDirty(false);
-      setNotice('Restaurant settings saved.');
+      setNotice(isOwner ? 'Restaurant settings saved.' : 'Account settings saved.');
+      if (canEditBusiness) {
+        notifyRestaurantAvailabilityUpdated({
+          restaurantId: selectedRestaurantId,
+          source: 'owner-settings',
+        });
+      }
     } catch (err) {
       const mapped = mapBackendSettingsErrors(err);
       if (Object.keys(mapped).length > 0) {
         setFieldErrors(mapped);
       }
-      setNotice(err?.message || 'Unable to save restaurant settings.');
+      setNotice(err?.message || (isOwner ? 'Unable to save restaurant settings.' : 'Unable to save account settings.'));
     } finally {
       setSaving(false);
     }
@@ -911,19 +949,21 @@ export default function OwnerSettingsPage() {
                   setDirty(true);
                 }}
               />
-              <SettingsToggleRow
-                id="owner-notif-payouts"
-                label="Payout & settlement updates"
-                description="Updates when settlements are processed."
-                checked={accountSettings.notifications.payoutUpdates}
-                onChange={(checked) => {
-                  setAccountSettings((prev) => ({
-                    ...prev,
-                    notifications: { ...prev.notifications, payoutUpdates: checked },
-                  }));
-                  setDirty(true);
-                }}
-              />
+              {isOwner && (
+                <SettingsToggleRow
+                  id="owner-notif-payouts"
+                  label="Payout & settlement updates"
+                  description="Updates when settlements are processed."
+                  checked={accountSettings.notifications.payoutUpdates}
+                  onChange={(checked) => {
+                    setAccountSettings((prev) => ({
+                      ...prev,
+                      notifications: { ...prev.notifications, payoutUpdates: checked },
+                    }));
+                    setDirty(true);
+                  }}
+                />
+              )}
             </div>
           </SettingsCard>
         );
@@ -932,36 +972,38 @@ export default function OwnerSettingsPage() {
         return (
           <>
             <SettingsPasswordCard role="restaurant" />
-            <SettingsCard title="Sign-in protection" description="Extra layers of protection for your owner account.">
-              <div className="salo-settings-toggle-list">
-                <SettingsToggleRow
-                  id="owner-sec-2fa"
-                  label="Two-factor authentication"
-                  description="Require verification when signing in from a new device."
-                  checked={accountSettings.security.twoFactor}
-                  onChange={(checked) => {
-                    setAccountSettings((prev) => ({
-                      ...prev,
-                      security: { ...prev.security, twoFactor: checked },
-                    }));
-                    setDirty(true);
-                  }}
-                />
-                <SettingsToggleRow
-                  id="owner-sec-alerts"
-                  label="Login alerts"
-                  description="Receive an email when a new device signs in to your account."
-                  checked={accountSettings.security.loginAlerts}
-                  onChange={(checked) => {
-                    setAccountSettings((prev) => ({
-                      ...prev,
-                      security: { ...prev.security, loginAlerts: checked },
-                    }));
-                    setDirty(true);
-                  }}
-                />
-              </div>
-            </SettingsCard>
+            {isOwner && (
+              <SettingsCard title="Sign-in protection" description="Extra layers of protection for your owner account.">
+                <div className="salo-settings-toggle-list">
+                  <SettingsToggleRow
+                    id="owner-sec-2fa"
+                    label="Two-factor authentication"
+                    description="Require verification when signing in from a new device."
+                    checked={accountSettings.security.twoFactor}
+                    onChange={(checked) => {
+                      setAccountSettings((prev) => ({
+                        ...prev,
+                        security: { ...prev.security, twoFactor: checked },
+                      }));
+                      setDirty(true);
+                    }}
+                  />
+                  <SettingsToggleRow
+                    id="owner-sec-alerts"
+                    label="Login alerts"
+                    description="Receive an email when a new device signs in to your account."
+                    checked={accountSettings.security.loginAlerts}
+                    onChange={(checked) => {
+                      setAccountSettings((prev) => ({
+                        ...prev,
+                        security: { ...prev.security, loginAlerts: checked },
+                      }));
+                      setDirty(true);
+                    }}
+                  />
+                </div>
+              </SettingsCard>
+            )}
           </>
         );
 
@@ -1021,11 +1063,13 @@ export default function OwnerSettingsPage() {
   return (
     <OwnerLayout>
       <UnifiedSettingsShell
-        eyebrow="Restaurant Mode"
-        title="Restaurant Settings"
-        subtitle="Manage your restaurant availability, orders, reservations, payouts, and shared account settings."
+        eyebrow={isOwner ? 'Restaurant Mode' : 'Restaurant Staff'}
+        title={isOwner ? 'Restaurant Settings' : 'Staff Account Settings'}
+        subtitle={isOwner
+          ? 'Manage your restaurant availability, orders, reservations, payouts, and shared account settings.'
+          : 'Manage your personal profile, password, appearance, and account lifecycle settings.'}
         sections={sections}
-        activeSection={activeSection}
+        activeSection={visibleSection}
         onSectionChange={setActiveSection}
         state={loadingState}
         onRetry={loadSettings}

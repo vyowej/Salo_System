@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Features\Connect\Jobs\CheckOrderUnreachableCancellationJob;
 use App\Features\Connect\Jobs\ResolveCallTimeoutJob;
 use App\Features\Connect\Services\OrderConnectService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -140,9 +139,9 @@ class SaloConnectCallingTest extends TestCase
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/arrive', [
             'expected_route_version' => 1,
         ])->assertOk();
+        $this->confirmRestaurantPickupHandoff($orderId);
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
             'expected_route_version' => 1,
         ])->assertOk();
 

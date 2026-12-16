@@ -45,6 +45,17 @@ export const RIDER_NAV_CONFIG = [
     ),
   },
   {
+    id: 'map',
+    label: 'Map / Tracking',
+    path: '/rider/map',
+    icon: (
+      <svg {...iconProps}>
+        <path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z" />
+        <path d="M9 3v15M15 6v15" />
+      </svg>
+    ),
+  },
+  {
     id: 'history',
     label: 'Delivery History',
     path: '/rider/history',

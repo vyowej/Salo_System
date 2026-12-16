@@ -93,6 +93,8 @@ test('RiderMapPage reuses SharedMap and RiderGpsContext without duplicating GPS 
   assert.match(mapSource, /salo:riderUpdated/);
   assert.doesNotMatch(mapSource, /useRiderGpsTracker/);
   assert.doesNotMatch(mapSource, /Turn-by-turn/i);
+  assert.match(mapSource, /Confirm Order Delivered/);
+  assert.doesNotMatch(mapSource, /Automatically complete delivery once photo is captured/);
 
   assert.match(layoutSource, /RiderGpsContext\.Provider/);
 });

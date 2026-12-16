@@ -13,6 +13,7 @@
     - `/inventory/config`: `requireActiveAuthorizedRestaurantForInventory` (owner, `Manager`, `Inventory Manager`).
 - **Single Source of Truth (`CLEAN-1(d)`):** `backend/config/salo.php` (`salo.staff.position_permissions`) defines the canonical position-to-permission map, from which `orders.handler_positions`, `inventory.manager_positions`, and `menu.publisher_positions` are derived. `User::resolveRoleContext()` returns `permissions` on `/api/auth/me`, and `RestaurantAccessContext.jsx` consumes them directly.
 - **Active-Restaurant Guard:** Requires `restaurants.restaurant_status === 'active'` and active `restaurant_staff.staff_status === 'active'` on the requested branch (`403 Forbidden` otherwise). `OwnerLayout.jsx` renders an application-status gate whenever `selectedRestaurant.status !== 'active'`.
+- **Staff account settings:** Active restaurant staff can open `/owner/settings` for their own profile, password, appearance, and account lifecycle settings. The page uses authenticated `/api/account/*` endpoints for staff and does not request or expose owner-only restaurant settings.
 
 ---
 
@@ -95,3 +96,12 @@ With separate approval, only `backend/database/migrations/2026_11_30_000010_add_
 - For a 3-person booking that fits the active 4-seat combination but not either individual 2-seat table, the month/day availability APIs returned HTTP 200 and 45 available slots, but each slot reported `available_table_count: 0`. The customer UI consequently displayed “Open for booking 0 tables.”
 - `GET /api/restaurants/3/reservation-availability/tables` returned HTTP 200 with `bookable: false`, `reason_code: NO_FIT`, and no tables. Despite that mismatch, `POST /api/customer/reservations` returned HTTP 201 and assigned the configured combination (table IDs 10 and 11).
 - The availability summary counts combinations when calculating `available`, while its `available_table_count` counts only individual tables; the slot-table overview filters individual tables without considering combinations. This needs a focused fix so customer availability accurately represents combination bookings.
+
+## 7. Pickup Handoff Confirmation Schema
+
+The restaurant orders list started returning HTTP 500 because `RestaurantOrderService` selected pickup-handoff confirmation columns that were not yet present in `salo_db`. With user approval, only `backend/database/migrations/2026_12_16_000001_add_pickup_handoff_confirmations.php` was applied to `salo_db`.
+
+- Adds nullable `deliveries.rider_pickup_confirmed_at` and `deliveries.restaurant_handoff_confirmed_at` timestamp columns. No relationships are added.
+- Data impact: existing delivery rows are not backfilled, updated, or deleted; both new fields are nullable.
+- Rollback: `down()` drops both columns. Any handoff timestamps recorded after deployment would be lost if rolled back.
+- Verification: migration status is `Ran` in `salo_db`, and both columns are present. `salo_test` remains unchanged with this migration pending; automated feature tests were not run against it.

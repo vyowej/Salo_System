@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useLogout } from '../hooks/useLogout';
@@ -14,10 +14,17 @@ import SideBar from '../components/navigation/SideBar';
 import ProfileMenu from '../components/navigation/ProfileMenu';
 import SwitchAccountModal from '../components/navigation/SwitchAccountModal';
 import ConfirmDialog from '../components/common/ConfirmDialog';
+import Button from '../components/common/Button';
 import Modal from '../components/common/Modal';
 import AddBranchModal from '../features/restaurant/components/AddBranchModal';
 import { BRANCH_WORKSPACE_COPY } from '../features/restaurant/content/branchContent';
 import { getBranchPermitMeta } from '../features/restaurant/utils/branchWorkspaceUtils';
+import {
+  RESTAURANT_AVAILABILITY_UPDATED_EVENT,
+  notifyRestaurantAvailabilityUpdated,
+  deriveOwnerTopbarStatus,
+  buildOpenNowOperatingHoursPayload,
+} from '../features/restaurant/utils/ownerStorefrontStatusUtils';
 import {
   OWNER_NAV_CONFIG,
   OWNER_SIDEBAR_COLLAPSED_KEY,
@@ -107,31 +114,143 @@ export default function OwnerLayout({ children }) {
   const profileEmail = selectedRestaurant?.contactEmail || selectedRestaurant?.business_email || user?.email || user?.username || 'Restaurant workspace';
   const restaurantAvatar = selectedRestaurant?.logoUrl || selectedRestaurant?.logoImage?.src || selectedRestaurant?.logo_image || '';
 
-  const [acceptingOrdersOverride, setAcceptingOrdersOverride] = useState(null);
-  const isRestaurantOpenNow = acceptingOrdersOverride !== null
-    ? acceptingOrdersOverride
-    : Boolean(
-      selectedRestaurant?.isOpen &&
-      selectedRestaurant?.operatingSchedule?.acceptingOrders !== false
-    );
+  const canManageHours = access.canAccess(['business.hours.manage']);
+  const [liveProfile, setLiveProfile] = useState(null);
+  const [liveOperatingHours, setLiveOperatingHours] = useState([]);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [outsideHoursModalOpen, setOutsideHoursModalOpen] = useState(false);
+  const [outsideHoursError, setOutsideHoursError] = useState('');
+
+  const refreshLiveAvailability = useCallback(async () => {
+    if (!canManageHours || !selectedRestaurantId || selectedRestaurant?.status !== 'active') {
+      setLiveProfile(null);
+      setLiveOperatingHours([]);
+      return null;
+    }
+    try {
+      const [profileData, hoursRows] = await Promise.all([
+        ownerService.getProfile(selectedRestaurantId),
+        ownerService.getOperatingHours(selectedRestaurantId).catch(() => []),
+      ]);
+      setLiveProfile(profileData || null);
+      setLiveOperatingHours(Array.isArray(hoursRows) ? hoursRows : []);
+      return profileData || null;
+    } catch {
+      return null;
+    }
+  }, [canManageHours, selectedRestaurant?.status, selectedRestaurantId]);
+
+  useEffect(() => {
+    refreshLiveAvailability();
+  }, [refreshLiveAvailability]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const handleAvailabilitySync = (event) => {
+      if (event?.detail?.source === 'topbar') return;
+      const targetId = event?.detail?.restaurantId;
+      if (targetId && String(targetId) !== String(selectedRestaurantId)) return;
+      refreshLiveAvailability();
+    };
+    window.addEventListener(RESTAURANT_AVAILABILITY_UPDATED_EVENT, handleAvailabilitySync);
+    return () => {
+      window.removeEventListener(RESTAURANT_AVAILABILITY_UPDATED_EVENT, handleAvailabilitySync);
+    };
+  }, [refreshLiveAvailability, selectedRestaurantId]);
+
+  const topbarStatus = useMemo(
+    () => deriveOwnerTopbarStatus(liveProfile),
+    [liveProfile],
+  );
+  const isRestaurantOpenNow = topbarStatus.isOpenToCustomers;
+
+  const openNowPlan = useMemo(
+    () => buildOpenNowOperatingHoursPayload(liveOperatingHours, {
+      manilaDayOfWeek: liveProfile?.availability?.manila_day_of_week,
+      manilaTime: liveProfile?.availability?.manila_time,
+    }),
+    [liveOperatingHours, liveProfile],
+  );
+
+  const extractActionError = (err, fallback) => {
+    if (err?.errors && typeof err.errors === 'object') {
+      const first = Object.values(err.errors).flat()[0];
+      if (first) return String(first);
+    }
+    return err?.message || fallback;
+  };
 
   const applyOpenClosedStatus = async (nextOpen) => {
-    if (!selectedRestaurantId || selectedRestaurant?.status !== 'active') return;
+    if (!selectedRestaurantId || selectedRestaurant?.status !== 'active' || statusBusy) return;
+    setStatusBusy(true);
+    setOutsideHoursError('');
     try {
       const updated = await ownerService.updateAcceptingStatus(selectedRestaurantId, {
         accepting_orders: nextOpen,
       });
       if (updated) {
-        setAcceptingOrdersOverride(Boolean(updated.accepting_orders));
+        setLiveProfile(updated);
+        notifyRestaurantAvailabilityUpdated({
+          restaurantId: selectedRestaurantId,
+          source: 'topbar',
+        });
+        const nextDerived = deriveOwnerTopbarStatus(updated);
+        if (nextOpen && !nextDerived.isOpenToCustomers) {
+          setOutsideHoursModalOpen(true);
+        }
       }
-    } catch {
-      // Keep UI unchanged on failure
+    } catch (err) {
+      setBranchNotice(extractActionError(err, 'Unable to update order acceptance status.'));
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
+  const handleOpenNowForToday = async () => {
+    if (!selectedRestaurantId || selectedRestaurant?.status !== 'active' || statusBusy) return;
+    setStatusBusy(true);
+    setOutsideHoursError('');
+    try {
+      const savedRows = await ownerService.updateOperatingHours(selectedRestaurantId, openNowPlan.rows);
+      if (!topbarStatus.acceptingOrders) {
+        await ownerService.updateAcceptingStatus(selectedRestaurantId, { accepting_orders: true });
+      }
+      const freshProfile = await ownerService.getProfile(selectedRestaurantId);
+      setLiveOperatingHours(Array.isArray(savedRows) ? savedRows : openNowPlan.rows);
+      if (freshProfile) {
+        setLiveProfile(freshProfile);
+      }
+      notifyRestaurantAvailabilityUpdated({
+        restaurantId: selectedRestaurantId,
+        source: 'topbar-open-now',
+      });
+      setOutsideHoursModalOpen(false);
+      setBranchNotice(
+        `${selectedRestaurant?.displayName || selectedRestaurant?.name || 'Your restaurant'} is now Open to customers (${openNowPlan.dayLabel}: ${openNowPlan.updatedRangeLabel}).`,
+      );
+    } catch (err) {
+      setOutsideHoursError(extractActionError(err, 'Unable to update today\'s operating hours.'));
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
+  const handleGoToOperatingHours = () => {
+    setOutsideHoursModalOpen(false);
+    if (location.pathname === '/owner/profile') {
+      document.getElementById('operating-hours-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      navigate('/owner/profile#operating-hours-heading');
     }
   };
 
   const handleOpenClosedClick = () => {
-    if (isRestaurantOpenNow) {
+    if (statusBusy || topbarStatus.state === 'loading') return;
+    if (topbarStatus.state === 'open') {
       setCloseConfirmOpen(true);
+    } else if (topbarStatus.state === 'outside_hours' || topbarStatus.state === 'temporary_closure') {
+      setOutsideHoursError('');
+      setOutsideHoursModalOpen(true);
     } else {
       applyOpenClosedStatus(true);
     }
@@ -146,7 +265,7 @@ export default function OwnerLayout({ children }) {
 
   const profileMenuItems = buildProfileMenuItems({
     profileHref: resolvedProfileHref,
-    profileLabel: 'Business Profile',
+    profileLabel: canViewProfile ? 'Business Profile' : 'My Profile',
     settingsHref: ROLE_META.restaurant.settingsHref,
     canViewSettings,
     onSwitchAccount: () => setSwitchAccountOpen(true),
@@ -190,7 +309,8 @@ export default function OwnerLayout({ children }) {
                         setBranchMenuOpen(false);
                         if (!isCurrent) {
                           setBranchNotice('');
-                          setAcceptingOrdersOverride(null);
+                          setOutsideHoursModalOpen(false);
+                          setOutsideHoursError('');
                           const nextAccess = buildRestaurantAccess(
                             access.user,
                             {
@@ -259,16 +379,25 @@ export default function OwnerLayout({ children }) {
         <span className="owner-restaurant-name">{selectedRestaurant.displayName || selectedRestaurant.name}</span>
       )}
 
-      {access.canAccess(['business.hours.manage']) && (
+      {canManageHours && (
         <button
           type="button"
-          className={`owner-status-toggle ${isRestaurantOpenNow ? 'is-open' : 'is-closed'}`}
+          className={`owner-status-toggle ${topbarStatus.className}`}
           aria-pressed={isRestaurantOpenNow}
+          disabled={statusBusy || topbarStatus.state === 'loading'}
           onClick={handleOpenClosedClick}
-          title={isRestaurantOpenNow ? 'Click to close restaurant' : 'Click to open restaurant'}
+          title={
+            topbarStatus.state === 'open'
+              ? 'Open to customers · Click to pause incoming orders'
+              : topbarStatus.state === 'outside_hours'
+                ? `Outside scheduled hours (${topbarStatus.dayName}: ${topbarStatus.todaySummary}) · Click to open now or edit hours`
+                : topbarStatus.state === 'temporary_closure'
+                  ? `${topbarStatus.todaySummary} · Click to manage operating hours`
+                  : 'Incoming orders paused · Click to resume accepting orders'
+          }
         >
           <span className="owner-status-dot" aria-hidden="true" />
-          <span>{isRestaurantOpenNow ? 'Open' : 'Closed'}</span>
+          <span>{topbarStatus.label}</span>
         </button>
       )}
     </div>
@@ -317,7 +446,9 @@ export default function OwnerLayout({ children }) {
               <button type="button" onClick={() => setBranchNotice('')} aria-label="Dismiss notice">✕</button>
             </div>
           )}
-          {selectedRestaurant && selectedRestaurant.status !== 'active' ? (
+          {selectedRestaurant
+            && selectedRestaurant.status !== 'active'
+            && !(location.pathname === '/owner/settings' && !access.isOwner) ? (
             <section
               aria-label="Restaurant branch status"
               style={{
@@ -425,8 +556,8 @@ export default function OwnerLayout({ children }) {
       <ConfirmDialog
         open={closeConfirmOpen}
         title="Close restaurant?"
-        message="Customers will not be able to place new orders while your restaurant is closed."
-        confirmLabel="Close restaurant"
+        message="Customers will see that orders are paused and will not be able to place new orders until you resume."
+        confirmLabel="Pause orders"
         cancelLabel="Cancel"
         onConfirm={() => {
           setCloseConfirmOpen(false);
@@ -434,6 +565,81 @@ export default function OwnerLayout({ children }) {
         }}
         onCancel={() => setCloseConfirmOpen(false)}
       />
+
+      <Modal
+        open={outsideHoursModalOpen}
+        onClose={() => !statusBusy && setOutsideHoursModalOpen(false)}
+        title={topbarStatus.tempUnavailable ? 'Temporary Closure Active Today' : 'Outside Scheduled Operating Hours'}
+        size="sm"
+      >
+        <div className="owner-outside-hours-modal">
+          <p className="owner-outside-hours-copy">
+            {topbarStatus.tempUnavailable ? (
+              <>
+                Order acceptance is turned <strong>ON</strong>, but customers currently see{' '}
+                <strong>{selectedRestaurant?.displayName || selectedRestaurant?.name || 'your restaurant'}</strong> as{' '}
+                <strong>Closed</strong> because a temporary closure applies today. Remove today&apos;s temporary closure in Operating Hours to open your storefront now.
+              </>
+            ) : (
+              <>
+                Order acceptance is turned <strong>ON</strong>, but customers currently see{' '}
+                <strong>{selectedRestaurant?.displayName || selectedRestaurant?.name || 'your restaurant'}</strong> as{' '}
+                <strong>Closed</strong> because the current time is outside today&apos;s scheduled operating hours.
+              </>
+            )}
+          </p>
+
+          <div className="owner-outside-hours-summary">
+            <span>Current {topbarStatus.dayName || 'today'} schedule</span>
+            <strong>{topbarStatus.todaySummary || 'Closed'}</strong>
+          </div>
+
+          {outsideHoursError && (
+            <p className="owner-outside-hours-error" role="alert">
+              {outsideHoursError}
+            </p>
+          )}
+
+          <div className="owner-outside-hours-actions">
+            {!topbarStatus.tempUnavailable && (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                disabled={statusBusy}
+                onClick={handleOpenNowForToday}
+              >
+                {statusBusy
+                  ? 'Updating hours…'
+                  : `Open Now (${openNowPlan.dayLabel}: ${openNowPlan.updatedRangeLabel})`}
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={topbarStatus.tempUnavailable ? 'primary' : 'outline'}
+              size="md"
+              disabled={statusBusy}
+              onClick={handleGoToOperatingHours}
+            >
+              Edit Operating Hours
+            </Button>
+            {topbarStatus.acceptingOrders && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={statusBusy}
+                onClick={() => {
+                  setOutsideHoursModalOpen(false);
+                  applyOpenClosedStatus(false);
+                }}
+              >
+                Pause Order Acceptance Instead
+              </Button>
+            )}
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={supportOpen}

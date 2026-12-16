@@ -419,8 +419,21 @@ export default function SearchPage({ historyMode = false }) {
                           {restaurant.cuisine || 'Restaurant'}
                         </p>
                         <div className="salo-search-card-sub">
-                          <Badge variant={restaurant.isOpen ? 'success' : 'default'} size="sm">
-                            {restaurant.isOpen ? 'Open' : 'Closed'}
+                          <Badge
+                            variant={
+                              !restaurant.isOpen
+                                ? 'default'
+                                : restaurant.availability?.not_accepting_orders
+                                  ? 'warning'
+                                  : 'success'
+                            }
+                            size="sm"
+                          >
+                            {!restaurant.isOpen
+                              ? 'Closed'
+                              : restaurant.availability?.not_accepting_orders
+                                ? 'Orders Paused'
+                                : 'Open'}
                           </Badge>
                           {restaurant.rating != null && Number(restaurant.rating) > 0 && (
                             <span>★ {Number(restaurant.rating).toFixed(1)}</span>
@@ -599,8 +612,21 @@ export default function SearchPage({ historyMode = false }) {
                           {restaurant.cuisine || 'Restaurant'}
                         </p>
                         <div className="salo-search-card-sub">
-                          <Badge variant={restaurant.isOpen ? 'success' : 'default'} size="sm">
-                            {restaurant.isOpen ? 'Open' : 'Closed'}
+                          <Badge
+                            variant={
+                              !restaurant.isOpen
+                                ? 'default'
+                                : restaurant.availability?.not_accepting_orders
+                                  ? 'warning'
+                                  : 'success'
+                            }
+                            size="sm"
+                          >
+                            {!restaurant.isOpen
+                              ? 'Closed'
+                              : restaurant.availability?.not_accepting_orders
+                                ? 'Orders Paused'
+                                : 'Open'}
                           </Badge>
                           {restaurant.rating != null && Number(restaurant.rating) > 0 && (
                             <span>★ {Number(restaurant.rating).toFixed(1)}</span>

@@ -10,6 +10,7 @@ import {
   formatStopsAheadLabel,
 } from '../features/customer/utils/trackingDisplay.js';
 import { buildRiderMapState } from '../features/rider/utils/riderMapData.js';
+import { getRiderDeliveryStatus } from '../features/rider/utils/riderDeliveryStatus.js';
 
 const ROOT_DIR = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -113,6 +114,52 @@ test('OrderDetailPage integrates getCustomerOrderTracking with loading, empty, a
   assert.match(source, /buildCustomerTrackingSummary/);
   assert.match(source, /buildCustomerSafeMapInput/);
   assert.match(source, /!trackingSummary\.isMasked/);
+  assert.match(source, /getRiderDeliveryStatus/);
+  assert.match(source, /setInterval\(refreshTracking, 8000\)/);
+  assert.match(source, /<CustomerLayout fullScreen=\{showLiveDeliveryMap\}>/);
+  assert.match(source, /customer-track-map-simulation/);
+  assert.match(source, /customer-track-route-overlay/);
+  assert.match(source, /customer-track-route-stop is-pickup/);
+  assert.match(source, /customer-track-route-stop is-dropoff/);
+});
+
+test('customer and rider tracking share the same readable delivery-stage statuses', () => {
+  assert.deepEqual(getRiderDeliveryStatus('ready', 'accepted'), {
+    variant: 'warning',
+    label: 'Heading to pickup',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('out_for_delivery', 'picked_up'), {
+    variant: 'info',
+    label: 'Out for delivery',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('out_for_delivery', 'accepted'), {
+    variant: 'info',
+    label: 'Out for delivery',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('arrived', 'picked_up'), {
+    variant: 'info',
+    label: 'Arrived',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('customer_reached', 'picked_up'), {
+    variant: 'success',
+    label: 'Customer reached',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('delivered', 'delivered'), {
+    variant: 'success',
+    label: 'Delivered',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('cancelled', 'cancelled'), {
+    variant: 'error',
+    label: 'Cancelled',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('failed', 'failed'), {
+    variant: 'error',
+    label: 'Delivery failed',
+  });
+  assert.deepEqual(getRiderDeliveryStatus('ready', 'pending_assignment'), {
+    variant: 'warning',
+    label: 'Finding a rider',
+  });
 });
 
 test('R5 6C-1: ETA display formats valid timestamps and avoids fabricating null ETAs', () => {

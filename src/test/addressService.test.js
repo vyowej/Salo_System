@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import addressService, { mapBackendAddress, toBackendAddressPayload } from '../services/addressService.js';
+import { filterAndRankLocationItems } from '../services/locationApiService.js';
 import customerService from '../services/customerService.js';
 
 test('addressService: starts with empty cache and maps backend address rows', () => {
@@ -40,6 +41,7 @@ test('addressService: toBackendAddressPayload normalizes frontend fields for /ap
     province: 'Metro Manila',
     city: 'Makati City',
     barangay: 'Bel-Air',
+    houseNumber: 'Unit 4B, 120',
     street: 'Ayala Ave',
     notes: 'Lobby desk',
     postalCode: '1209',
@@ -49,10 +51,28 @@ test('addressService: toBackendAddressPayload normalizes frontend fields for /ap
   });
 
   assert.equal(payload.label, 'Work');
+  assert.equal(payload.street, 'Ayala Ave');
+  assert.equal(payload.house_number, 'Unit 4B, 120');
   assert.equal('recipient_name' in payload, false);
   assert.equal('recipient_phone' in payload, false);
   assert.equal(payload.landmark, 'Lobby desk');
   assert.equal(payload.is_default, true);
+});
+
+test('filterAndRankLocationItems prioritizes 1-letter prefix matches immediately', () => {
+  const items = [
+    { name: 'San Nicolas Street' },
+    { name: 'National Highway' },
+    { name: 'Avenue North' },
+    { name: 'Neri Street' },
+  ];
+
+  const ranked = filterAndRankLocationItems(items, 'N', 10);
+  assert.equal(ranked.length, 4);
+  assert.equal(ranked[0].name, 'National Highway');
+  assert.equal(ranked[1].name, 'Neri Street');
+  assert.equal(ranked[2].name, 'Avenue North');
+  assert.equal(ranked[3].name, 'San Nicolas Street');
 });
 
 test('customerService: unbacked Category B collections return honest empty arrays', () => {

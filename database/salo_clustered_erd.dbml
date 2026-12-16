@@ -1,0 +1,1526 @@
+// ============================================================================
+// SALO Restaurant Platform — Clustered ERD (78 Tables, 10 Color-Coded Clusters)
+// Generated from salo_db.sql for https://dbdiagram.io/d
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Customer_Identity_and_Profile | SIDE: Customer Side (Core Auth Shared) | COLOR: #3B82F6
+// ----------------------------------------------------------------------------
+
+Table users [headercolor: #3B82F6] {
+  user_id bigint(20) [pk, increment]
+  username varchar(50) [not null, unique]
+  first_name varchar(100) [not null]
+  middle_initial char(1)
+  last_name varchar(100) [not null]
+  email varchar(255) [not null, unique]
+  password_hash varchar(255) [not null]
+  phone_number varchar(30)
+  date_of_birth date
+  user_role varchar [not null]
+  account_status varchar [not null]
+  is_reservation_flagged tinyint(1) [not null]
+  no_show_flag_count int(10) [not null]
+  reservation_flagged_at timestamp
+  reservation_flag_reason varchar(255)
+  ordering_suspended_until timestamp
+  suspension_reason varchar(255)
+  email_verified_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table user_addresses [headercolor: #3B82F6] {
+  user_address_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null]
+  address_id bigint(20) [not null]
+  address_label varchar(50) [not null]
+  is_default tinyint(1) [not null]
+  default_user_key bigint(20) [unique]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table user_contact_numbers [headercolor: #3B82F6] {
+  contact_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null]
+  label varchar(40) [not null]
+  phone_number varchar(30) [not null]
+  is_default tinyint(1) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table user_settings [headercolor: #3B82F6] {
+  user_id bigint(20) [pk]
+  notification_preferences longtext
+  privacy_preferences longtext
+  security_preferences longtext
+  appearance_preferences longtext
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table password_reset_tokens [headercolor: #3B82F6] {
+  reset_token_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null]
+  token_hash varchar(255) [not null, unique]
+  expires_at datetime [not null]
+  used_at timestamp
+  created_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table customer_favorites [headercolor: #3B82F6] {
+  favorite_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null]
+  restaurant_id bigint(20) [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table account_lifecycle_requests [headercolor: #3B82F6] {
+  lifecycle_request_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null]
+  request_type varchar [not null]
+  reason text
+  status varchar [not null]
+  reviewed_by_user_id bigint(20)
+  review_note text
+  reviewed_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+Table profile_change_requests [headercolor: #3B82F6] {
+  request_id bigint(20) [pk, increment]
+  entity_type varchar [not null]
+  entity_id bigint(20) [not null]
+  requested_by_user_id bigint(20) [not null]
+  category varchar(60) [not null]
+  payload longtext [not null]
+  document_paths longtext
+  reason text
+  status varchar [not null]
+  reviewed_by_user_id bigint(20)
+  review_note text
+  reviewed_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer Side (Core Auth Shared)'
+}
+
+TableGroup Customer_Identity_and_Profile [color: #3B82F6] {
+  users
+  user_addresses
+  user_contact_numbers
+  user_settings
+  password_reset_tokens
+  customer_favorites
+  account_lifecycle_requests
+  profile_change_requests
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Restaurant_Management_and_Menu | SIDE: Restaurant Side | COLOR: #10B981
+// ----------------------------------------------------------------------------
+
+Table restaurants [headercolor: #10B981] {
+  restaurant_id bigint(20) [pk, increment]
+  parent_restaurant_id bigint(20)
+  brand_restaurant_id bigint(20)
+  restaurant_name varchar(200) [not null]
+  branch_name varchar(150)
+  registered_name varchar(200)
+  business_type varchar
+  ownership_structure varchar
+  description text
+  contact_phone varchar(30)
+  business_email varchar(255) [not null]
+  address_id bigint(20) [not null]
+  logo_image varchar(500)
+  cover_image varchar(500)
+  delivery_radius decimal(6,2)
+  offers_delivery tinyint(1) [not null]
+  offers_pickup tinyint(1) [not null]
+  offers_dine_in tinyint(1) [not null]
+  accepts_reservations tinyint(1) [not null]
+  accepting_orders tinyint(1) [not null]
+  accepting_reservations tinyint(1) [not null]
+  inventory_deduction_mode varchar [not null]
+  reservation_min_notice_hours smallint(5) [not null]
+  reservation_max_party_size smallint(5) [not null]
+  reservation_duration_minutes smallint(5) [not null]
+  reservation_turnover_buffer_minutes smallint(5) [not null]
+  reservation_max_advance_days smallint(5) [not null]
+  reservation_cancellation_cutoff_minutes smallint(5) [not null]
+  reservation_auto_confirm tinyint(1) [not null]
+  reservation_pending_expiry_minutes smallint(5) [not null]
+  reservation_deposit_required tinyint(1) [not null]
+  reservation_deposit_amount decimal(10,2) [not null]
+  reservation_service_fee decimal(10,2) [not null]
+  reservation_overtime_fee_per_hour decimal(10,2) [not null]
+  reservation_notes text
+  restaurant_status varchar [not null]
+  is_published tinyint(1) [not null]
+  first_published_at timestamp
+  last_published_at timestamp
+  last_published_by bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table restaurant_owners [headercolor: #10B981] {
+  restaurant_id bigint(20) [pk]
+  user_id bigint(20) [pk]
+  joined_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table restaurant_staff [headercolor: #10B981] {
+  staff_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  user_id bigint(20) [not null]
+  invited_by bigint(20)
+  staff_position varchar(100) [not null]
+  invitation_note varchar(500)
+  staff_status varchar [not null]
+  invited_at timestamp
+  expires_at timestamp
+  responded_at timestamp
+  joined_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table restaurant_categories [headercolor: #10B981] {
+  category_id bigint(20) [pk, increment]
+  category_name varchar(100) [not null, unique]
+  description varchar(255)
+  is_active tinyint(1) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table restaurant_category_map [headercolor: #10B981] {
+  restaurant_id bigint(20) [pk]
+  category_id bigint(20) [pk]
+  Note: 'Side: Restaurant Side'
+}
+
+Table operating_hours [headercolor: #10B981] {
+  operating_hour_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  day_of_week tinyint(3) [not null]
+  opening_time time [not null]
+  closing_time time [not null]
+  closes_next_day tinyint(1) [not null]
+  is_closed tinyint(1) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table restaurant_closures [headercolor: #10B981] {
+  closure_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  closure_date date [not null]
+  reason varchar(255)
+  created_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table service_areas [headercolor: #10B981] {
+  service_area_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  city_id bigint(20) [not null]
+  barangay_id bigint(20)
+  barangay_key bigint(20)
+  created_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table menu_categories [headercolor: #10B981] {
+  menu_category_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  category_name varchar(100) [not null]
+  description varchar(255)
+  sort_order int(11) [not null]
+  is_active tinyint(1) [not null]
+  draft_state varchar [not null]
+  is_published tinyint(1) [not null]
+  published_category_name varchar(100)
+  published_description varchar(255)
+  published_sort_order int(11)
+  published_is_active tinyint(1)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table menu_items [headercolor: #10B981] {
+  menu_item_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  menu_category_id bigint(20) [not null]
+  item_name varchar(200) [not null]
+  description text
+  photo_image varchar(500)
+  base_price decimal(10,2) [not null]
+  stock_quantity int(10)
+  low_stock_threshold int(10)
+  availability_status varchar [not null]
+  approval_status varchar [not null]
+  sort_order int(11) [not null]
+  draft_state varchar [not null]
+  is_published tinyint(1) [not null]
+  published_menu_category_id bigint(20)
+  published_item_name varchar(200)
+  published_description text
+  published_photo_image varchar(500)
+  published_base_price decimal(10,2)
+  published_sort_order int(11)
+  published_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table add_on_groups [headercolor: #10B981] {
+  add_on_group_id bigint(20) [pk, increment]
+  menu_item_id bigint(20) [not null]
+  group_name varchar(100) [not null]
+  is_required tinyint(1) [not null]
+  minimum_selections tinyint(3) [not null]
+  maximum_selections tinyint(3) [not null]
+  sort_order int(11) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table add_on_options [headercolor: #10B981] {
+  add_on_option_id bigint(20) [pk, increment]
+  add_on_group_id bigint(20) [not null]
+  option_name varchar(100) [not null]
+  additional_price decimal(10,2) [not null]
+  is_available tinyint(1) [not null]
+  sort_order int(11) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table promos [headercolor: #10B981] {
+  promo_id bigint(20) [pk, increment]
+  promo_code varchar(50) [unique]
+  auto_apply tinyint(1) [not null]
+  promo_name varchar(150) [not null]
+  description varchar(255)
+  discount_type varchar
+  funding_source varchar
+  platform_share_percent decimal(5,2)
+  restaurant_share_percent decimal(5,2)
+  discount_value decimal(10,2) [not null]
+  minimum_order_amount decimal(12,2) [not null]
+  maximum_discount decimal(10,2)
+  restaurant_id bigint(20)
+  starts_at datetime [not null]
+  ends_at datetime [not null]
+  usage_limit int(10)
+  per_customer_limit int(10)
+  used_count int(10) [not null]
+  is_active tinyint(1) [not null]
+  created_by bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+Table featured_restaurant_weeks [headercolor: #10B981] {
+  featured_week_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  feature_start_date date [not null]
+  feature_end_date date [not null]
+  evaluation_start_at datetime [not null]
+  evaluation_end_at datetime [not null]
+  evaluation_review_count int(10) [not null]
+  raw_average_rating decimal(5,4) [not null]
+  bayesian_score decimal(6,4) [not null]
+  platform_baseline_rating decimal(5,4) [not null]
+  min_review_threshold int(10) [not null]
+  last_eligible_review_at timestamp
+  selection_method varchar [not null]
+  selection_status varchar [not null]
+  active_week_start_key date [unique]
+  supersedes_featured_week_id bigint(20) [unique]
+  selected_at timestamp [not null]
+  selected_by bigint(20)
+  override_reason varchar(500)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant Side'
+}
+
+TableGroup Restaurant_Management_and_Menu [color: #10B981] {
+  restaurants
+  restaurant_owners
+  restaurant_staff
+  restaurant_categories
+  restaurant_category_map
+  operating_hours
+  restaurant_closures
+  service_areas
+  menu_categories
+  menu_items
+  add_on_groups
+  add_on_options
+  promos
+  featured_restaurant_weeks
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Table_Reservations_and_Seating | SIDE: Customer + Restaurant Side | COLOR: #8B5CF6
+// ----------------------------------------------------------------------------
+
+Table restaurant_tables [headercolor: #8B5CF6] {
+  table_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  table_name varchar(50) [not null]
+  dining_area varchar(100)
+  description varchar(255)
+  seating_capacity smallint(5) [not null]
+  min_party_size smallint(5) [not null]
+  is_active tinyint(1) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+Table table_combinations [headercolor: #8B5CF6] {
+  combination_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  combination_name varchar(120)
+  is_active tinyint(1) [not null]
+  created_at timestamp
+  updated_at timestamp
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+Table table_combination_items [headercolor: #8B5CF6] {
+  combination_item_id bigint(20) [pk, increment]
+  combination_id bigint(20) [not null]
+  table_id bigint(20) [not null]
+  created_at timestamp
+  updated_at timestamp
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+Table restaurant_reservation_duration_tiers [headercolor: #8B5CF6] {
+  tier_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [not null]
+  min_guests smallint(5) [not null]
+  max_guests smallint(5)
+  duration_minutes smallint(5) [not null]
+  sort_order tinyint(3) [not null]
+  created_at timestamp
+  updated_at timestamp
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+Table reservations [headercolor: #8B5CF6] {
+  reservation_id bigint(20) [pk, increment]
+  reservation_reference varchar(40) [unique]
+  customer_id bigint(20) [not null]
+  restaurant_id bigint(20) [not null]
+  checkout_id bigint(20)
+  table_id bigint(20)
+  table_combination_id bigint(20)
+  contact_name varchar(150)
+  contact_phone varchar(30)
+  reservation_start datetime [not null]
+  reservation_end datetime [not null]
+  duration_minutes smallint(5)
+  overtime_minutes int(10) [not null]
+  overtime_fee decimal(10,2) [not null]
+  overtime_fee_per_hour_snapshot decimal(10,2) [not null]
+  turnover_buffer_minutes smallint(5) [not null]
+  number_of_guests smallint(5) [not null]
+  reservation_status varchar [not null]
+  deposit_amount decimal(10,2) [not null]
+  deposit_status varchar [not null]
+  service_fee decimal(10,2) [not null]
+  booking_fee_amount decimal(10,2) [not null]
+  preorder_amount decimal(10,2) [not null]
+  checkout_total_amount decimal(10,2) [not null]
+  is_fee_refundable tinyint(1) [not null]
+  cancellation_fee decimal(10,2) [not null]
+  special_requests text
+  idempotency_key varchar(64)
+  cancelled_by varchar
+  cancelled_at timestamp
+  cancellation_reason varchar(255)
+  rejection_reason varchar(255)
+  rejected_at datetime
+  approved_at datetime
+  confirmed_at datetime
+  arrived_at datetime
+  seated_at datetime
+  completed_at datetime
+  expired_at datetime
+  hold_expires_at datetime
+  pricing_snapshot longtext
+  reminder_sent_at datetime
+  confirmation_prompt_sent_at timestamp
+  attendance_status varchar [not null]
+  attendance_confirmed_at timestamp
+  arrival_reminder_sent_at timestamp
+  has_unpaid_preorder_default tinyint(1) [not null]
+  expiry_warning_sent_at datetime
+  no_show_marked_at datetime
+  no_show_marked_by bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+Table reservation_tables [headercolor: #8B5CF6] {
+  reservation_table_id bigint(20) [pk, increment]
+  reservation_id bigint(20) [not null]
+  table_id bigint(20) [not null]
+  created_at timestamp
+  updated_at timestamp
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+Table reservation_status_history [headercolor: #8B5CF6] {
+  history_id bigint(20) [pk, increment]
+  reservation_id bigint(20) [not null]
+  from_status varchar
+  to_status varchar [not null]
+  changed_by_user_id bigint(20)
+  changed_by_role varchar [not null]
+  note varchar(255)
+  created_at timestamp [not null]
+  Note: 'Side: Customer + Restaurant Side'
+}
+
+TableGroup Table_Reservations_and_Seating [color: #8B5CF6] {
+  restaurant_tables
+  table_combinations
+  table_combination_items
+  restaurant_reservation_duration_tiers
+  reservations
+  reservation_tables
+  reservation_status_history
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Ordering_and_Checkout | SIDE: Customer -> Restaurant Side | COLOR: #F97316
+// ----------------------------------------------------------------------------
+
+Table checkouts [headercolor: #F97316] {
+  checkout_id bigint(20) [pk, increment]
+  customer_id bigint(20) [not null]
+  idempotency_key varchar(64) [unique]
+  checkout_status varchar [not null]
+  total_amount decimal(12,2) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer -> Restaurant Side'
+}
+
+Table orders [headercolor: #F97316] {
+  order_id bigint(20) [pk, increment]
+  checkout_id bigint(20) [not null]
+  restaurant_id bigint(20) [not null]
+  customer_id bigint(20) [not null]
+  reservation_id bigint(20)
+  restaurant_name varchar(200) [not null]
+  customer_name varchar(200) [not null]
+  order_reference varchar(40) [not null, unique]
+  order_type varchar
+  order_priority varchar [not null]
+  order_status varchar [not null]
+  delivery_address_id bigint(20)
+  delivery_recipient_name varchar(150)
+  delivery_phone varchar(30)
+  delivery_address_text text
+  delivery_latitude decimal(10,8)
+  delivery_longitude decimal(11,8)
+  delivery_notes text
+  subtotal_amount decimal(12,2) [not null]
+  delivery_fee decimal(10,2) [not null]
+  priority_fee decimal(10,2) [not null]
+  discount_amount decimal(10,2) [not null]
+  total_amount decimal(12,2) [not null]
+  commission_rate decimal(5,2)
+  commission_amount decimal(10,2) [not null]
+  restaurant_payable decimal(12,2) [not null]
+  scheduled_for datetime
+  placed_at timestamp [not null]
+  accepted_at timestamp
+  ready_at timestamp
+  arrived_at timestamp
+  call_attempts int(10) [not null]
+  last_call_resolved_at timestamp
+  completed_at timestamp
+  inventory_deducted_at timestamp
+  cancelled_at timestamp
+  cancelled_by varchar
+  cancellation_reason varchar(255)
+  rejection_reason varchar(255)
+  rejected_at datetime
+  tip_amount decimal(10,2) [not null]
+  platform_discount_amount decimal(10,2) [not null]
+  restaurant_discount_amount decimal(10,2) [not null]
+  provider_discount_amount decimal(10,2) [not null]
+  promo_id bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Customer -> Restaurant Side'
+}
+
+Table order_items [headercolor: #F97316] {
+  order_item_id bigint(20) [pk, increment]
+  order_id bigint(20) [not null]
+  menu_item_id bigint(20)
+  item_name varchar(200) [not null]
+  unit_price decimal(10,2) [not null]
+  quantity smallint(5) [not null]
+  special_instructions text
+  line_total decimal(12,2) [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Customer -> Restaurant Side'
+}
+
+Table order_item_add_ons [headercolor: #F97316] {
+  order_item_add_on_id bigint(20) [pk, increment]
+  order_item_id bigint(20) [not null]
+  add_on_option_id bigint(20)
+  group_name varchar(100) [not null]
+  option_name varchar(100) [not null]
+  additional_price decimal(10,2) [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Customer -> Restaurant Side'
+}
+
+Table customer_incidents [headercolor: #F97316] {
+  id bigint(20) [pk, increment]
+  order_id bigint(20) [not null]
+  type varchar [not null]
+  details text
+  created_at timestamp
+  Note: 'Side: Customer -> Restaurant Side'
+}
+
+TableGroup Ordering_and_Checkout [color: #F97316] {
+  checkouts
+  orders
+  order_items
+  order_item_add_ons
+  customer_incidents
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Payments_Payouts_and_Ledger | SIDE: Shared Finance (Customer -> Platform -> Restaurant/Rider) | COLOR: #EAB308
+// ----------------------------------------------------------------------------
+
+Table payments [headercolor: #EAB308] {
+  payment_id bigint(20) [pk, increment]
+  payment_reference varchar(100) [unique]
+  provider_payment_id varchar(120)
+  provider_transaction_id varchar(120)
+  checkout_id bigint(20)
+  customer_id bigint(20) [not null]
+  payment_method varchar
+  provider_name varchar(50)
+  payment_channel varchar(50)
+  payment_type varchar [not null]
+  payment_status varchar [not null]
+  refund_status varchar
+  amount decimal(12,2) [not null]
+  related_payment_id bigint(20)
+  provider_response text
+  checkout_url varchar(1000)
+  paid_at timestamp
+  expires_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+Table payment_allocations [headercolor: #EAB308] {
+  allocation_id bigint(20) [pk, increment]
+  payment_id bigint(20) [not null]
+  order_id bigint(20)
+  reservation_id bigint(20)
+  allocation_type varchar
+  amount decimal(12,2) [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+Table payment_events [headercolor: #EAB308] {
+  event_id bigint(20) [pk, increment]
+  provider_name varchar(50) [not null]
+  event_key varchar(191) [not null]
+  payment_id bigint(20)
+  payload longtext
+  processing_status varchar [not null]
+  processed_at timestamp
+  error_message varchar(500)
+  created_at timestamp [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+Table payout_accounts [headercolor: #EAB308] {
+  payout_account_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [unique]
+  rider_id bigint(20) [unique]
+  provider varchar(100) [not null]
+  account_type varchar
+  account_holder_name varchar(150) [not null]
+  account_number_encrypted varchar(512) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+Table ledger_accounts [headercolor: #EAB308] {
+  account_id bigint(20) [pk, increment]
+  account_code varchar(40) [not null, unique]
+  account_name varchar(150) [not null]
+  account_type varchar
+  is_active tinyint(1) [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+Table ledger_journals [headercolor: #EAB308] {
+  journal_id bigint(20) [pk, increment]
+  journal_reference varchar(40) [not null, unique]
+  journal_type varchar
+  idempotency_key varchar(64) [unique]
+  currency char(3) [not null]
+  description varchar(255)
+  checkout_id bigint(20)
+  order_id bigint(20)
+  reservation_id bigint(20)
+  payment_id bigint(20)
+  payout_account_id bigint(20)
+  reverses_journal_id bigint(20) [unique]
+  provider_reference varchar(100)
+  posted_by bigint(20)
+  posted_at datetime [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+Table ledger_entries [headercolor: #EAB308] {
+  entry_id bigint(20) [pk, increment]
+  journal_id bigint(20) [not null]
+  account_id bigint(20) [not null]
+  direction varchar
+  amount decimal(12,2) [not null]
+  restaurant_id bigint(20)
+  rider_id bigint(20)
+  customer_user_id bigint(20)
+  created_at timestamp [not null]
+  Note: 'Side: Shared Finance (Customer -> Platform -> Restaurant/Rider)'
+}
+
+TableGroup Payments_Payouts_and_Ledger [color: #EAB308] {
+  payments
+  payment_allocations
+  payment_events
+  payout_accounts
+  ledger_accounts
+  ledger_journals
+  ledger_entries
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Rider_Management_and_Delivery | SIDE: Rider Side | COLOR: #06B6D4
+// ----------------------------------------------------------------------------
+
+Table riders [headercolor: #06B6D4] {
+  rider_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null, unique]
+  vehicle_type varchar
+  vehicle_brand varchar(100)
+  vehicle_model varchar(100)
+  vehicle_color varchar(50)
+  vehicle_year smallint(5)
+  plate_number varchar(30)
+  mv_file_number varchar(20)
+  vehicle_ownership varchar
+  vehicle_owner_name varchar(150)
+  vehicle_owner_relationship varchar(100)
+  bicycle_type varchar
+  motor_wattage varchar(50)
+  emergency_contact_name varchar(150) [not null]
+  emergency_contact_relationship varchar
+  emergency_contact_phone varchar(30) [not null]
+  emergency_contact_alt_phone varchar(30)
+  base_city_id bigint(20) [not null]
+  profile_photo varchar(500)
+  schedule_effective_date date
+  rider_status varchar [not null]
+  approved_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_available_days [headercolor: #06B6D4] {
+  rider_id bigint(20) [pk]
+  day_of_week varchar [pk]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_preferred_shifts [headercolor: #06B6D4] {
+  rider_id bigint(20) [pk]
+  shift_window varchar [pk]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_preferred_hubs [headercolor: #06B6D4] {
+  rider_hub_id bigint(20) [pk, increment]
+  rider_id bigint(20) [not null]
+  hub_name varchar(100) [not null]
+  sort_order smallint(5) [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_schedule_change_requests [headercolor: #06B6D4] {
+  schedule_request_id bigint(20) [pk, increment]
+  rider_id bigint(20) [not null]
+  entry_type varchar [not null]
+  status varchar [not null]
+  previous_effective_date date
+  effective_date date [not null]
+  reason text [not null]
+  submitted_by_user_id bigint(20) [not null]
+  submitted_at timestamp [not null]
+  reviewed_by_user_id bigint(20)
+  reviewed_at timestamp
+  admin_remarks text
+  applied_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_schedule_request_days [headercolor: #06B6D4] {
+  schedule_request_id bigint(20) [pk]
+  scope varchar [pk]
+  day_of_week varchar [pk]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_schedule_request_shifts [headercolor: #06B6D4] {
+  schedule_request_id bigint(20) [pk]
+  scope varchar [pk]
+  shift_window varchar [pk]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_schedule_request_hubs [headercolor: #06B6D4] {
+  request_hub_id bigint(20) [pk, increment]
+  schedule_request_id bigint(20) [not null]
+  scope varchar [not null]
+  hub_name varchar(100) [not null]
+  sort_order smallint(5) [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table delivery_batches [headercolor: #06B6D4] {
+  batch_id bigint(20) [pk, increment]
+  rider_id bigint(20)
+  active_rider_key bigint(20) [not null, unique]
+  zone_city_id bigint(20) [not null]
+  batch_status varchar [not null]
+  dispatch_state varchar [not null]
+  dispatch_round smallint(5) [not null]
+  route_version smallint(5) [not null]
+  current_stop_seq tinyint(3) [not null]
+  offer_expires_at datetime
+  accepted_at timestamp
+  completed_at timestamp
+  cancelled_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table batch_offer_attempts [headercolor: #06B6D4] {
+  attempt_id bigint(20) [pk, increment]
+  batch_id bigint(20) [not null]
+  dispatch_round smallint(5) [not null]
+  rider_id bigint(20) [not null]
+  attempt_status varchar [not null]
+  offered_at timestamp [not null]
+  expires_at datetime
+  responded_at timestamp
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table deliveries [headercolor: #06B6D4] {
+  delivery_id bigint(20) [pk, increment]
+  order_id bigint(20) [not null]
+  batch_id bigint(20)
+  rider_id bigint(20)
+  delivery_status varchar [not null]
+  pickup_seq tinyint(3)
+  dropoff_seq tinyint(3)
+  rider_compensation decimal(10,2) [not null]
+  cod_amount_collected decimal(12,2)
+  cod_collected_at timestamp
+  cod_remittance_status varchar [not null]
+  cod_remitted_at timestamp
+  cod_confirmed_by bigint(20)
+  assigned_at timestamp
+  accepted_at timestamp
+  pickup_arrived_at timestamp
+  picked_up_at timestamp
+  delivered_at timestamp
+  failed_at timestamp
+  failure_reason varchar(255)
+  proof_photo varchar(500)
+  recipient_name varchar(150)
+  proof_captured_at datetime
+  proof_latitude decimal(10,8)
+  proof_longitude decimal(11,8)
+  delivery_notes text
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  active_order_key bigint(20) [unique]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_locations [headercolor: #06B6D4] {
+  rider_location_id bigint(20) [pk, increment]
+  rider_id bigint(20) [not null]
+  delivery_id bigint(20)
+  latitude decimal(10,8) [not null]
+  longitude decimal(11,8) [not null]
+  accuracy_meters decimal(8,2)
+  heading decimal(6,2)
+  speed_mps decimal(6,2)
+  recorded_at timestamp [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table rider_delivery_declines [headercolor: #06B6D4] {
+  decline_id bigint(20) [pk, increment]
+  rider_id bigint(20) [not null]
+  order_id bigint(20) [not null]
+  declined_at timestamp [not null]
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Rider Side'
+}
+
+Table waiting_requests [headercolor: #06B6D4] {
+  id bigint(20) [pk, increment]
+  order_id bigint(20) [not null]
+  rider_id bigint(20) [not null]
+  request_no tinyint(3) [not null]
+  status varchar [not null]
+  requested_minutes int(10) [not null]
+  requested_at timestamp
+  expires_at timestamp
+  responded_at timestamp
+  wait_ends_at timestamp
+  Note: 'Side: Rider Side'
+}
+
+Table rider_support_tickets [headercolor: #06B6D4] {
+  ticket_id bigint(20) [pk, increment]
+  ticket_reference varchar(32) [not null, unique]
+  rider_id bigint(20) [not null]
+  order_id bigint(20)
+  category varchar(40) [not null]
+  priority varchar(20) [not null]
+  subject varchar(150) [not null]
+  description text [not null]
+  status varchar(20) [not null]
+  admin_response text
+  resolved_by bigint(20)
+  resolved_at timestamp
+  created_at timestamp
+  updated_at timestamp
+  Note: 'Side: Rider Side'
+}
+
+TableGroup Rider_Management_and_Delivery [color: #06B6D4] {
+  riders
+  rider_available_days
+  rider_preferred_shifts
+  rider_preferred_hubs
+  rider_schedule_change_requests
+  rider_schedule_request_days
+  rider_schedule_request_shifts
+  rider_schedule_request_hubs
+  delivery_batches
+  batch_offer_attempts
+  deliveries
+  rider_locations
+  rider_delivery_declines
+  waiting_requests
+  rider_support_tickets
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Onboarding_and_Verification | SIDE: Restaurant/Rider -> Admin Review | COLOR: #F43F5E
+// ----------------------------------------------------------------------------
+
+Table restaurant_applications [headercolor: #F43F5E] {
+  restaurant_application_id bigint(20) [pk, increment]
+  reference_number varchar(40) [not null, unique]
+  applicant_user_id bigint(20) [not null]
+  restaurant_id bigint(20) [not null, unique]
+  application_status varchar [not null]
+  applicant_position varchar
+  legal_first_name varchar(100) [not null]
+  legal_middle_name varchar(100)
+  legal_last_name varchar(100) [not null]
+  legal_suffix varchar(20)
+  date_of_birth date [not null]
+  contact_phone varchar(30) [not null]
+  contact_email varchar(255) [not null]
+  contact_email_verified_at datetime [not null]
+  declarations_accepted_at datetime [not null]
+  terms_version varchar(20) [not null]
+  submitted_at datetime [not null]
+  reviewer_note text
+  reviewed_by bigint(20)
+  reviewed_at datetime
+  decided_at datetime
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant/Rider -> Admin Review'
+}
+
+Table restaurant_application_branches [headercolor: #F43F5E] {
+  application_branch_id bigint(20) [pk, increment]
+  restaurant_application_id bigint(20) [not null]
+  branch_name varchar(150) [not null]
+  address_id bigint(20) [not null]
+  contact_phone varchar(30)
+  sort_order smallint(5) [not null]
+  created_branch_restaurant_id bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant/Rider -> Admin Review'
+}
+
+Table branch_permits [headercolor: #F43F5E] {
+  permit_id bigint(20) [pk, increment]
+  restaurant_id bigint(20) [unique]
+  application_branch_id bigint(20) [unique]
+  is_required_locally tinyint(1) [not null]
+  exemption_reason varchar(500)
+  file_path varchar(500) [unique]
+  original_filename varchar(255)
+  mime_type varchar(50)
+  file_size_bytes int(10)
+  permit_status varchar [not null]
+  review_note varchar(500)
+  uploaded_by bigint(20)
+  uploaded_at datetime
+  reviewed_by bigint(20)
+  reviewed_at datetime
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant/Rider -> Admin Review'
+}
+
+Table rider_applications [headercolor: #F43F5E] {
+  rider_application_id bigint(20) [pk, increment]
+  reference_number varchar(40) [not null, unique]
+  applicant_user_id bigint(20) [not null]
+  rider_id bigint(20) [not null]
+  application_status varchar [not null]
+  legal_first_name varchar(100) [not null]
+  legal_middle_name varchar(100)
+  legal_last_name varchar(100) [not null]
+  legal_suffix varchar(20)
+  date_of_birth date [not null]
+  gender varchar
+  contact_phone varchar(30) [not null]
+  contact_email varchar(255) [not null]
+  contact_email_verified_at datetime [not null]
+  company_name varchar(200)
+  residence_address_id bigint(20) [not null]
+  gov_id_type varchar
+  gov_id_number_encrypted varchar(512) [not null]
+  gov_id_is_permanent tinyint(1) [not null]
+  gov_id_expires_on date
+  flagged_section varchar(100)
+  flagged_document varchar(150)
+  declarations_accepted_at datetime [not null]
+  terms_version varchar(20) [not null]
+  submitted_at datetime [not null]
+  reviewer_note text
+  reviewed_by bigint(20)
+  reviewed_at datetime
+  decided_at datetime
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Restaurant/Rider -> Admin Review'
+}
+
+Table application_document_requests [headercolor: #F43F5E] {
+  request_id bigint(20) [pk, increment]
+  restaurant_application_id bigint(20)
+  rider_application_id bigint(20)
+  requested_by bigint(20) [not null]
+  document_name varchar(150) [not null]
+  reason text [not null]
+  instructions text
+  due_date date
+  request_status varchar [not null]
+  created_at timestamp [not null]
+  fulfilled_at datetime
+  Note: 'Side: Restaurant/Rider -> Admin Review'
+}
+
+Table application_documents [headercolor: #F43F5E] {
+  document_id bigint(20) [pk, increment]
+  restaurant_application_id bigint(20)
+  rider_application_id bigint(20)
+  request_id bigint(20)
+  document_code varchar
+  file_path varchar(500) [not null, unique]
+  original_filename varchar(255) [not null]
+  mime_type varchar(50) [not null]
+  file_size_bytes int(10) [not null]
+  document_status varchar [not null]
+  review_note varchar(500)
+  uploaded_by bigint(20) [not null]
+  uploaded_at datetime [not null]
+  reviewed_by bigint(20)
+  reviewed_at datetime
+  Note: 'Side: Restaurant/Rider -> Admin Review'
+}
+
+TableGroup Onboarding_and_Verification [color: #F43F5E] {
+  restaurant_applications
+  restaurant_application_branches
+  branch_permits
+  rider_applications
+  application_document_requests
+  application_documents
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Communication_Reviews_Notifications | SIDE: Shared (Customer + Rider + Restaurant, Admin Moderated) | COLOR: #6366F1
+// ----------------------------------------------------------------------------
+
+Table conversations [headercolor: #6366F1] {
+  id bigint(20) [pk, increment]
+  order_id bigint(20) [not null, unique]
+  rider_id bigint(20) [not null]
+  created_at timestamp
+  updated_at timestamp
+  Note: 'Side: Shared (Customer + Rider + Restaurant, Admin Moderated)'
+}
+
+Table messages [headercolor: #6366F1] {
+  id bigint(20) [pk, increment]
+  conversation_id bigint(20) [not null]
+  sender_id bigint(20) [not null]
+  message text [not null]
+  created_at timestamp
+  read_at timestamp
+  Note: 'Side: Shared (Customer + Rider + Restaurant, Admin Moderated)'
+}
+
+Table call_logs [headercolor: #6366F1] {
+  id bigint(20) [pk, increment]
+  order_id bigint(20) [not null]
+  rider_id bigint(20) [not null]
+  attempt_no int(10) [not null]
+  status varchar [not null]
+  counted_as_strike tinyint(1) [not null]
+  customer_was_offline tinyint(1)
+  created_at timestamp
+  expires_at timestamp
+  responded_at timestamp
+  Note: 'Side: Shared (Customer + Rider + Restaurant, Admin Moderated)'
+}
+
+Table notifications [headercolor: #6366F1] {
+  notification_id bigint(20) [pk, increment]
+  user_id bigint(20) [not null]
+  workspace varchar [not null]
+  type varchar(80) [not null]
+  title varchar(160) [not null]
+  body text [not null]
+  related_entity_type varchar(50)
+  related_entity_id bigint(20)
+  read_at timestamp
+  created_at timestamp [not null]
+  Note: 'Side: Shared (Customer + Rider + Restaurant, Admin Moderated)'
+}
+
+Table reviews [headercolor: #6366F1] {
+  review_id bigint(20) [pk, increment]
+  customer_id bigint(20) [not null]
+  restaurant_id bigint(20) [not null]
+  order_id bigint(20) [unique]
+  rating tinyint(3) [not null]
+  comment text
+  is_visible tinyint(1) [not null]
+  moderation_status varchar [not null]
+  counts_toward_rating tinyint(1) [not null]
+  flagged_at timestamp
+  flagged_by bigint(20)
+  flag_reason varchar(255)
+  moderated_by bigint(20)
+  moderated_at timestamp
+  moderation_action varchar [not null]
+  moderation_reason varchar(500)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Shared (Customer + Rider + Restaurant, Admin Moderated)'
+}
+
+Table rider_reviews [headercolor: #6366F1] {
+  rider_review_id bigint(20) [pk, increment]
+  customer_id bigint(20) [not null]
+  rider_id bigint(20) [not null]
+  order_id bigint(20) [not null, unique]
+  delivery_id bigint(20) [not null, unique]
+  rating tinyint(3) [not null]
+  comment text
+  is_visible tinyint(1) [not null]
+  moderation_status varchar [not null]
+  counts_toward_rating tinyint(1) [not null]
+  flagged_at timestamp
+  flagged_by bigint(20)
+  flag_reason varchar(255)
+  moderated_by bigint(20)
+  moderated_at timestamp
+  moderation_action varchar [not null]
+  moderation_reason varchar(500)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Shared (Customer + Rider + Restaurant, Admin Moderated)'
+}
+
+TableGroup Communication_Reviews_Notifications [color: #6366F1] {
+  conversations
+  messages
+  call_logs
+  notifications
+  reviews
+  rider_reviews
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Geography_and_Addresses | SIDE: Shared Infrastructure | COLOR: #84CC16
+// ----------------------------------------------------------------------------
+
+Table provinces [headercolor: #84CC16] {
+  province_id bigint(20) [pk, increment]
+  province_name varchar(100) [not null, unique]
+  created_at timestamp [not null]
+  Note: 'Side: Shared Infrastructure'
+}
+
+Table cities [headercolor: #84CC16] {
+  city_id bigint(20) [pk, increment]
+  province_id bigint(20) [not null]
+  city_name varchar(100) [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Shared Infrastructure'
+}
+
+Table barangays [headercolor: #84CC16] {
+  barangay_id bigint(20) [pk, increment]
+  city_id bigint(20) [not null]
+  barangay_name varchar(100) [not null]
+  created_at timestamp [not null]
+  Note: 'Side: Shared Infrastructure'
+}
+
+Table addresses [headercolor: #84CC16] {
+  address_id bigint(20) [pk, increment]
+  barangay_id bigint(20) [not null]
+  street varchar(255)
+  house_number varchar(50)
+  building_name varchar(150)
+  landmark text
+  postal_code char(4)
+  latitude decimal(10,8)
+  longitude decimal(11,8)
+  gps_accuracy decimal(8,2)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Shared Infrastructure'
+}
+
+TableGroup Geography_and_Addresses [color: #84CC16] {
+  provinces
+  cities
+  barangays
+  addresses
+}
+
+// ----------------------------------------------------------------------------
+// CLUSTER: Platform_Admin_and_System | SIDE: Admin / Laravel System Side | COLOR: #64748B
+// ----------------------------------------------------------------------------
+
+Table platform_settings [headercolor: #64748B] {
+  setting_key varchar(100) [pk]
+  setting_value varchar(255) [not null]
+  value_type varchar [not null]
+  setting_group varchar(50) [not null]
+  description varchar(255)
+  updated_by bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Admin / Laravel System Side'
+}
+
+Table platform_service_areas [headercolor: #64748B] {
+  platform_service_area_id bigint(20) [pk, increment]
+  province_id bigint(20) [not null]
+  city_id bigint(20)
+  barangay_id bigint(20)
+  area_level varchar [not null]
+  city_key bigint(20)
+  barangay_key bigint(20)
+  is_active tinyint(1) [not null]
+  center_latitude decimal(10,8)
+  center_longitude decimal(11,8)
+  boundary_geojson longtext
+  notes varchar(255)
+  updated_by bigint(20)
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+  Note: 'Side: Admin / Laravel System Side'
+}
+
+Table audit_logs [headercolor: #64748B] {
+  log_id bigint(20) [pk, increment]
+  actor_user_id bigint(20)
+  action varchar(100) [not null]
+  entity_type varchar(50) [not null]
+  entity_id varchar(100) [not null]
+  old_values longtext
+  new_values longtext
+  reason varchar(255)
+  ip_address varchar(45)
+  created_at timestamp [not null]
+  Note: 'Side: Admin / Laravel System Side'
+}
+
+Table migrations [headercolor: #64748B] {
+  id int(10) [pk, increment]
+  migration varchar(255) [not null]
+  batch int(11) [not null]
+  Note: 'Side: Admin / Laravel System Side'
+}
+
+Table jobs [headercolor: #64748B] {
+  id bigint(20) [pk, increment]
+  queue varchar(255) [not null]
+  payload longtext [not null]
+  attempts tinyint(3) [not null]
+  reserved_at int(10)
+  available_at int(10) [not null]
+  created_at int(10) [not null]
+  Note: 'Side: Admin / Laravel System Side'
+}
+
+Table failed_jobs [headercolor: #64748B] {
+  id bigint(20) [pk, increment]
+  uuid varchar(255) [not null, unique]
+  connection text [not null]
+  queue text [not null]
+  payload longtext [not null]
+  exception longtext [not null]
+  failed_at timestamp [not null]
+  Note: 'Side: Admin / Laravel System Side'
+}
+
+TableGroup Platform_Admin_and_System [color: #64748B] {
+  platform_settings
+  platform_service_areas
+  audit_logs
+  migrations
+  jobs
+  failed_jobs
+}
+
+// ============================================================================
+// FOREIGN KEY RELATIONSHIPS (154 total)
+// ============================================================================
+Ref: account_lifecycle_requests.reviewed_by_user_id > users.user_id
+Ref: account_lifecycle_requests.user_id > users.user_id
+Ref: add_on_groups.menu_item_id > menu_items.menu_item_id
+Ref: add_on_options.add_on_group_id > add_on_groups.add_on_group_id
+Ref: addresses.barangay_id > barangays.barangay_id
+Ref: application_document_requests.requested_by > users.user_id
+Ref: application_document_requests.restaurant_application_id > restaurant_applications.restaurant_application_id
+Ref: application_document_requests.rider_application_id > rider_applications.rider_application_id
+Ref: application_documents.request_id > application_document_requests.request_id
+Ref: application_documents.restaurant_application_id > restaurant_applications.restaurant_application_id
+Ref: application_documents.reviewed_by > users.user_id
+Ref: application_documents.rider_application_id > rider_applications.rider_application_id
+Ref: application_documents.uploaded_by > users.user_id
+Ref: audit_logs.actor_user_id > users.user_id
+Ref: barangays.city_id > cities.city_id
+Ref: batch_offer_attempts.batch_id > delivery_batches.batch_id
+Ref: batch_offer_attempts.rider_id > riders.rider_id
+Ref: branch_permits.application_branch_id > restaurant_application_branches.application_branch_id
+Ref: branch_permits.restaurant_id > restaurants.restaurant_id
+Ref: branch_permits.reviewed_by > users.user_id
+Ref: branch_permits.uploaded_by > users.user_id
+Ref: call_logs.order_id > orders.order_id
+Ref: call_logs.rider_id > riders.rider_id
+Ref: checkouts.customer_id > users.user_id
+Ref: cities.province_id > provinces.province_id
+Ref: conversations.order_id > orders.order_id
+Ref: conversations.rider_id > riders.rider_id
+Ref: customer_favorites.restaurant_id > restaurants.restaurant_id
+Ref: customer_favorites.user_id > users.user_id
+Ref: customer_incidents.order_id > orders.order_id
+Ref: deliveries.batch_id > delivery_batches.batch_id
+Ref: deliveries.cod_confirmed_by > users.user_id
+Ref: deliveries.order_id > orders.order_id
+Ref: deliveries.rider_id > riders.rider_id
+Ref: delivery_batches.zone_city_id > cities.city_id
+Ref: delivery_batches.rider_id > riders.rider_id
+Ref: featured_restaurant_weeks.restaurant_id > restaurants.restaurant_id
+Ref: featured_restaurant_weeks.selected_by > users.user_id
+Ref: featured_restaurant_weeks.supersedes_featured_week_id > featured_restaurant_weeks.featured_week_id
+Ref: ledger_entries.account_id > ledger_accounts.account_id
+Ref: ledger_entries.customer_user_id > users.user_id
+Ref: ledger_entries.journal_id > ledger_journals.journal_id
+Ref: ledger_entries.restaurant_id > restaurants.restaurant_id
+Ref: ledger_entries.rider_id > riders.rider_id
+Ref: ledger_journals.checkout_id > checkouts.checkout_id
+Ref: ledger_journals.order_id > orders.order_id
+Ref: ledger_journals.payment_id > payments.payment_id
+Ref: ledger_journals.payout_account_id > payout_accounts.payout_account_id
+Ref: ledger_journals.posted_by > users.user_id
+Ref: ledger_journals.reservation_id > reservations.reservation_id
+Ref: ledger_journals.reverses_journal_id > ledger_journals.journal_id
+Ref: menu_categories.restaurant_id > restaurants.restaurant_id
+Ref: menu_items.restaurant_id > restaurants.restaurant_id
+Ref: messages.conversation_id > conversations.id
+Ref: messages.sender_id > users.user_id
+Ref: notifications.user_id > users.user_id
+Ref: operating_hours.restaurant_id > restaurants.restaurant_id
+Ref: order_item_add_ons.order_item_id > order_items.order_item_id
+Ref: order_item_add_ons.add_on_option_id > add_on_options.add_on_option_id
+Ref: order_items.menu_item_id > menu_items.menu_item_id
+Ref: order_items.order_id > orders.order_id
+Ref: orders.checkout_id > checkouts.checkout_id
+Ref: orders.customer_id > users.user_id
+Ref: orders.delivery_address_id > addresses.address_id
+Ref: orders.promo_id > promos.promo_id
+Ref: orders.reservation_id > reservations.reservation_id
+Ref: orders.restaurant_id > restaurants.restaurant_id
+Ref: password_reset_tokens.user_id > users.user_id
+Ref: payment_allocations.order_id > orders.order_id
+Ref: payment_allocations.payment_id > payments.payment_id
+Ref: payment_allocations.reservation_id > reservations.reservation_id
+Ref: payment_events.payment_id > payments.payment_id
+Ref: payments.checkout_id > checkouts.checkout_id
+Ref: payments.customer_id > users.user_id
+Ref: payments.related_payment_id > payments.payment_id
+Ref: payout_accounts.restaurant_id > restaurants.restaurant_id
+Ref: payout_accounts.rider_id > riders.rider_id
+Ref: platform_service_areas.city_id > cities.city_id
+Ref: platform_service_areas.province_id > provinces.province_id
+Ref: platform_service_areas.updated_by > users.user_id
+Ref: platform_settings.updated_by > users.user_id
+Ref: profile_change_requests.requested_by_user_id > users.user_id
+Ref: profile_change_requests.reviewed_by_user_id > users.user_id
+Ref: promos.created_by > users.user_id
+Ref: promos.restaurant_id > restaurants.restaurant_id
+Ref: reservation_status_history.changed_by_user_id > users.user_id
+Ref: reservation_status_history.reservation_id > reservations.reservation_id
+Ref: reservation_tables.reservation_id > reservations.reservation_id
+Ref: reservation_tables.table_id > restaurant_tables.table_id
+Ref: reservations.checkout_id > checkouts.checkout_id
+Ref: reservations.customer_id > users.user_id
+Ref: reservations.no_show_marked_by > users.user_id
+Ref: reservations.restaurant_id > restaurants.restaurant_id
+Ref: reservations.table_combination_id > table_combinations.combination_id
+Ref: restaurant_application_branches.address_id > addresses.address_id
+Ref: restaurant_application_branches.restaurant_application_id > restaurant_applications.restaurant_application_id
+Ref: restaurant_application_branches.created_branch_restaurant_id > restaurants.restaurant_id
+Ref: restaurant_applications.restaurant_id > restaurants.restaurant_id
+Ref: restaurant_applications.reviewed_by > users.user_id
+Ref: restaurant_applications.applicant_user_id > users.user_id
+Ref: restaurant_category_map.category_id > restaurant_categories.category_id
+Ref: restaurant_category_map.restaurant_id > restaurants.restaurant_id
+Ref: restaurant_closures.restaurant_id > restaurants.restaurant_id
+Ref: restaurant_owners.restaurant_id > restaurants.restaurant_id
+Ref: restaurant_owners.user_id > users.user_id
+Ref: restaurant_reservation_duration_tiers.restaurant_id > restaurants.restaurant_id
+Ref: restaurant_staff.invited_by > users.user_id
+Ref: restaurant_staff.restaurant_id > restaurants.restaurant_id
+Ref: restaurant_staff.user_id > users.user_id
+Ref: restaurant_tables.restaurant_id > restaurants.restaurant_id
+Ref: restaurants.address_id > addresses.address_id
+Ref: restaurants.brand_restaurant_id > restaurants.restaurant_id
+Ref: restaurants.last_published_by > users.user_id
+Ref: restaurants.parent_restaurant_id > restaurants.restaurant_id
+Ref: reviews.customer_id > users.user_id
+Ref: reviews.flagged_by > users.user_id
+Ref: reviews.moderated_by > users.user_id
+Ref: rider_applications.residence_address_id > addresses.address_id
+Ref: rider_applications.reviewed_by > users.user_id
+Ref: rider_applications.rider_id > riders.rider_id
+Ref: rider_applications.applicant_user_id > users.user_id
+Ref: rider_available_days.rider_id > riders.rider_id
+Ref: rider_delivery_declines.order_id > orders.order_id
+Ref: rider_delivery_declines.rider_id > riders.rider_id
+Ref: rider_locations.delivery_id > deliveries.delivery_id
+Ref: rider_locations.rider_id > riders.rider_id
+Ref: rider_preferred_hubs.rider_id > riders.rider_id
+Ref: rider_preferred_shifts.rider_id > riders.rider_id
+Ref: rider_reviews.customer_id > users.user_id
+Ref: rider_reviews.flagged_by > users.user_id
+Ref: rider_reviews.moderated_by > users.user_id
+Ref: rider_reviews.rider_id > riders.rider_id
+Ref: rider_schedule_change_requests.reviewed_by_user_id > users.user_id
+Ref: rider_schedule_change_requests.rider_id > riders.rider_id
+Ref: rider_schedule_change_requests.submitted_by_user_id > users.user_id
+Ref: rider_schedule_request_days.schedule_request_id > rider_schedule_change_requests.schedule_request_id
+Ref: rider_schedule_request_hubs.schedule_request_id > rider_schedule_change_requests.schedule_request_id
+Ref: rider_schedule_request_shifts.schedule_request_id > rider_schedule_change_requests.schedule_request_id
+Ref: rider_support_tickets.order_id > orders.order_id
+Ref: rider_support_tickets.resolved_by > users.user_id
+Ref: rider_support_tickets.rider_id > riders.rider_id
+Ref: riders.base_city_id > cities.city_id
+Ref: riders.user_id > users.user_id
+Ref: service_areas.city_id > cities.city_id
+Ref: service_areas.restaurant_id > restaurants.restaurant_id
+Ref: table_combination_items.combination_id > table_combinations.combination_id
+Ref: table_combination_items.table_id > restaurant_tables.table_id
+Ref: table_combinations.restaurant_id > restaurants.restaurant_id
+Ref: user_addresses.address_id > addresses.address_id
+Ref: user_addresses.user_id > users.user_id
+Ref: user_contact_numbers.user_id > users.user_id
+Ref: user_settings.user_id > users.user_id
+Ref: waiting_requests.order_id > orders.order_id
+Ref: waiting_requests.rider_id > riders.rider_id

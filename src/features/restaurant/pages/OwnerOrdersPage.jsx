@@ -98,9 +98,12 @@ export default function OwnerOrdersPage() {
   const [pendingAction, setPendingAction] = useState(null);
   const [actionReason, setActionReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const [handoffBusyId, setHandoffBusyId] = useState(null);
+  const [handoffError, setHandoffError] = useState('');
+  const [handoffNotice, setHandoffNotice] = useState('');
 
-  const reload = useCallback(async () => {
-    setLoading(true);
+  const reload = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError('');
     try {
       const result = await ownerService.fetchRestaurantOrders({
@@ -116,12 +119,17 @@ export default function OwnerOrdersPage() {
     } catch (loadError) {
       setError(loadError.message || 'Unable to load restaurant orders.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [page, selectedRestaurantId]);
 
   useEffect(() => {
     reload();
+  }, [reload]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => reload({ silent: true }), 10000);
+    return () => window.clearInterval(intervalId);
   }, [reload]);
 
   const tabCounts = useMemo(() => {
@@ -178,6 +186,27 @@ export default function OwnerOrdersPage() {
       } catch {
         // Keep list summary visible if detail refresh fails.
       }
+    }
+  }
+
+  async function confirmPickupHandoff(order) {
+    if (handoffBusyId !== null) return;
+    setHandoffBusyId(order.id);
+    setHandoffError('');
+    setHandoffNotice('');
+    try {
+      const result = await ownerService.confirmPickupHandoff(order.id, selectedRestaurantId);
+      if (result.order) {
+        setOrders((prev) => prev.map((entry) => (entry.id === result.order.id ? result.order : entry)));
+      }
+      setHandoffNotice(result.handoffStatus === 'completed'
+        ? `Handoff confirmed for ${order.orderReference || `order #${order.id}`}. The rider can continue.`
+        : `Your confirmation is saved for ${order.orderReference || `order #${order.id}`}; waiting for the rider to confirm pickup.`);
+      window.dispatchEvent(new Event('salo:riderUpdated'));
+    } catch (actionError) {
+      setHandoffError(actionError.message || 'Unable to confirm this pickup handoff.');
+    } finally {
+      setHandoffBusyId(null);
     }
   }
 
@@ -241,6 +270,8 @@ export default function OwnerOrdersPage() {
 
   return (
     <OwnerLayout>
+      {handoffError && <p role="alert" style={{ color: 'var(--status-error-text, #b91c1c)' }}>{handoffError}</p>}
+      {handoffNotice && <p role="status" aria-live="polite">{handoffNotice}</p>}
       <div
         style={{
           display: 'grid',
@@ -386,6 +417,7 @@ export default function OwnerOrdersPage() {
             const isPickup = order.fulfillment === 'pickup';
             const cancellation = order.cancellationRequest;
             const statusKey = String(order.status || '').toLowerCase();
+            const canConfirmHandoff = access.canAccess(['orders.pickup.manage']);
             return (
               <article key={order.id} style={{ background: 'var(--surface-primary)', border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-xl)', overflow: 'hidden' }}>
                 <button type="button" aria-expanded={expanded} onClick={() => toggleExpand(order)} style={{
@@ -438,6 +470,34 @@ export default function OwnerOrdersPage() {
                           <p role="status" style={{ margin: '6px 0 0', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--status-info-text, #1d4ed8)' }}>
                             Rider arrived at restaurant ({formatDateTime(order.pickupArrivedAt)})
                           </p>
+                        )}
+                        {order.pickupArrivedAt && order.fulfillment === 'delivery' && statusKey === 'ready' && (
+                          <div aria-label="Rider pickup handoff" style={{ marginTop: 12, padding: 12, border: '1px solid var(--border-primary)', borderRadius: 'var(--radius-md)', background: 'var(--surface-primary)' }}>
+                            <p style={{ margin: 0, fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>Rider pickup handoff</p>
+                            {order.riderPickupConfirmedAt && (
+                              <p role="status" style={{ margin: '6px 0 0', fontSize: 'var(--font-size-xs)' }}>Rider confirmed receiving the order.</p>
+                            )}
+                            {order.restaurantHandoffConfirmedAt ? (
+                              <p role="status" style={{ margin: '6px 0 0', fontSize: 'var(--font-size-xs)' }}>
+                                Restaurant handoff confirmed. {order.riderPickupConfirmedAt ? 'Pickup is complete.' : 'Waiting for the rider to confirm pickup.'}
+                              </p>
+                            ) : canConfirmHandoff ? (
+                              <>
+                                <p style={{ margin: '6px 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>Confirm after handing the order to the rider. Pickup completes once the rider confirms too.</p>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={handoffBusyId !== null}
+                                  loading={handoffBusyId === order.id}
+                                  onClick={() => confirmPickupHandoff(order)}
+                                >
+                                  Confirm handoff to rider
+                                </Button>
+                              </>
+                            ) : (
+                              <p style={{ margin: '6px 0 0', fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)' }}>Ask an authorized order handler to confirm the handoff.</p>
+                            )}
+                          </div>
                         )}
                       </section>
                       {(order.isScheduled || order.scheduledDate || order.scheduledTime) && (

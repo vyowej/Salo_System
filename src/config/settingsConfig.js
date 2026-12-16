@@ -85,6 +85,21 @@ const ROLE_SPECIFIC_SECTIONS = {
       description: 'Toggle reservation acceptance and set your flat non-refundable reservation fee.',
     },
   ],
+  restaurant_staff: [
+    {
+      ...COMMON_SECTIONS[2],
+      description: 'Change the password for your SALO account.',
+    },
+    {
+      id: 'notifications',
+      group: 'Restaurant Staff',
+      scope: 'account',
+      label: 'Work notifications',
+      eyebrow: 'Work notifications',
+      title: 'Work Notification Preferences',
+      description: 'Choose which restaurant activity updates you want to receive.',
+    },
+  ],
   rider: [
     {
       id: 'verification',
@@ -108,8 +123,19 @@ const ROLE_SPECIFIC_SECTIONS = {
   ],
 };
 
+const STAFF_ACCOUNT_SECTIONS = [
+  COMMON_SECTIONS[0],
+  ROLE_SPECIFIC_SECTIONS.restaurant_staff[0],
+  COMMON_SECTIONS[3],
+  ROLE_SPECIFIC_SECTIONS.restaurant_staff[1],
+  COMMON_SECTIONS[4],
+];
+
 export function getSettingsSectionsForRole(role) {
   const roleSpecific = ROLE_SPECIFIC_SECTIONS[role] || [];
+  if (role === 'restaurant_staff') {
+    return STAFF_ACCOUNT_SECTIONS;
+  }
   if (role === 'admin') {
     return [
       ...roleSpecific,

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Features\Riders\Services\DispatchOfferService;
 use App\Features\Riders\Services\RiderService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -199,12 +198,11 @@ PHP;
             ['order_id' => $order2, 'pickup_seq' => 2, 'dropoff_seq' => 4],
         ]);
         DB::table('deliveries')->where('order_id', $order1)->update(['pickup_arrived_at' => $now->subMinute()->toDateTimeString()]);
-        $pickupCode1 = app(VerificationCodeService::class)->derivePickupCode($order1);
+        $this->confirmRestaurantPickupHandoff($order1);
 
         $codeA = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[3]);
 $orderId = (int) $argv[4];
-$pickupCode = $argv[5];
 $acq = $argv[1];
 $rel = $argv[2];
 $held = false;
@@ -220,10 +218,10 @@ $held = false;
         }
     }
 });
-app(\App\Features\Riders\Services\RouteExecutionService::class)->verifyPickup(
+app(\App\Features\Riders\Services\RouteExecutionService::class)->confirmPickup(
     $user,
     1,
-    ['order_id' => $orderId, 'pickup_code' => $pickupCode, 'expected_route_version' => 1],
+    ['order_id' => $orderId, 'expected_route_version' => 1],
     \Illuminate\Http\Request::create('/api/rider/route/stops/1/pickup', 'POST')
 );
 echo "PICKED_UP\n";
@@ -245,7 +243,7 @@ PHP;
 
         [$outA, $outB] = $this->runTwoConnectionLockRace(
             $codeA,
-            [(string) $riderUser->user_id, (string) $order1, $pickupCode1],
+            [(string) $riderUser->user_id, (string) $order1],
             $codeB,
             [(string) $admin->user_id, (string) $order1]
         );
@@ -393,12 +391,11 @@ PHP;
             ['order_id' => $order2, 'pickup_seq' => 2, 'dropoff_seq' => 4],
         ]);
         DB::table('deliveries')->where('order_id', $order1)->update(['pickup_arrived_at' => $now->subMinute()->toDateTimeString()]);
-        $pickupCode1 = app(VerificationCodeService::class)->derivePickupCode($order1);
+        $this->confirmRestaurantPickupHandoff($order1);
 
         $codeA = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[3]);
 $orderId = (int) $argv[4];
-$pickupCode = $argv[5];
 $acq = $argv[1];
 $rel = $argv[2];
 $held = false;
@@ -414,10 +411,10 @@ $held = false;
         }
     }
 });
-app(\App\Features\Riders\Services\RouteExecutionService::class)->verifyPickup(
+app(\App\Features\Riders\Services\RouteExecutionService::class)->confirmPickup(
     $user,
     1,
-    ['order_id' => $orderId, 'pickup_code' => $pickupCode, 'expected_route_version' => 1],
+    ['order_id' => $orderId, 'expected_route_version' => 1],
     \Illuminate\Http\Request::create('/api/rider/route/stops/1/pickup', 'POST')
 );
 echo "PICKUP_WIN\n";
@@ -426,13 +423,12 @@ PHP;
         $codeB = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[2]);
 $orderId = (int) $argv[3];
-$pickupCode = $argv[4];
 file_put_contents($argv[1], json_encode(['mysql_thread_id' => $cid]));
 try {
-    app(\App\Features\Riders\Services\RouteExecutionService::class)->verifyPickup(
+            app(\App\Features\Riders\Services\RouteExecutionService::class)->confirmPickup(
         $user,
         1,
-        ['order_id' => $orderId, 'pickup_code' => $pickupCode, 'expected_route_version' => 1],
+                ['order_id' => $orderId, 'expected_route_version' => 1],
         \Illuminate\Http\Request::create('/api/rider/route/stops/1/pickup', 'POST')
     );
     echo "PICKUP_DUP\n";
@@ -445,13 +441,13 @@ PHP;
 
         [$outA, $outB] = $this->runTwoConnectionLockRace(
             $codeA,
-            [(string) $riderUser->user_id, (string) $order1, $pickupCode1],
+            [(string) $riderUser->user_id, (string) $order1],
             $codeB,
-            [(string) $riderUser->user_id, (string) $order1, $pickupCode1]
+            [(string) $riderUser->user_id, (string) $order1]
         );
 
         $this->assertSame('PICKUP_WIN', trim($outA));
-        $this->assertSame('REJECTED:409:ROUTE_VERSION_CHANGED', trim($outB));
+        $this->assertSame('PICKUP_DUP', trim($outB));
 
         $batch = DB::table('delivery_batches')->where('batch_id', $batchId)->first();
         $this->assertSame(2, (int) $batch->current_stop_seq);

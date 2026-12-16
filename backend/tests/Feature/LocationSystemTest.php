@@ -28,6 +28,25 @@ class LocationSystemTest extends TestCase
         $this->getJson('/api/locations/barangays?province=Misamis+Oriental&city=Cagayan+de+Oro+City&q=Car')
             ->assertStatus(200)
             ->assertJsonFragment(['name' => 'Carmen']);
+
+        // 1-letter barangay search works both within a city and before a city is selected
+        $this->getJson('/api/locations/barangays?province=Misamis+Oriental&city=Cagayan+de+Oro+City&q=N')
+            ->assertStatus(200)
+            ->assertJsonFragment(['name' => 'Nazareth']);
+
+        $this->getJson('/api/locations/barangays?q=N')
+            ->assertStatus(200)
+            ->assertJsonFragment(['name' => 'Nazareth']);
+
+        // 1-letter street search returns immediate prefix-ranked street suggestions
+        $streetRes = $this->getJson('/api/locations/streets?province=Misamis+Oriental&city=Cagayan+de+Oro+City&q=N')
+            ->assertStatus(200);
+        $streets = $streetRes->json('data.streets');
+        $this->assertNotEmpty($streets);
+        $this->assertTrue(
+            str_starts_with(mb_strtolower($streets[0]['name']), 'n'),
+            '1-letter street search should rank N-prefixed streets first.'
+        );
     }
 
     public function test_admin_service_area_management_and_barangay_level_validation(): void

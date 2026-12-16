@@ -37,6 +37,8 @@ export default function OwnerDashboard() {
   const [recentOrders, setRecentOrders] = useState([]);
   const [upcomingReservations, setUpcomingReservations] = useState([]);
   const [restaurant, setRestaurant] = useState(null);
+  const [publishStatus, setPublishStatus] = useState(null);
+  const [menuLoaded, setMenuLoaded] = useState(false);
   const [warning, setWarning] = useState('');
   const [summary, setSummary] = useState(null);
   const [summaryWarnings, setSummaryWarnings] = useState([]);
@@ -50,8 +52,10 @@ export default function OwnerDashboard() {
     try {
       const canViewCustomer = access.canAccess(['orders.customer.view']);
       const canOrderHandle = access.canAccess(['orders.view']);
+      const canViewMenu = access.canAccess(['menu.view']);
+      let didLoadMenuItems = false;
 
-      const [profileResult, ordersResult, branchesResult] = await Promise.all([
+      const [profileResult, ordersResult, branchesResult, menuItemsResult, publishStatusResult] = await Promise.all([
         access.isOwner && selectedRestaurantId
           ? ownerService.getProfile(selectedRestaurantId).catch(() => null)
           : Promise.resolve(null),
@@ -65,8 +69,19 @@ export default function OwnerDashboard() {
         access.restaurants.length > 1
           ? ownerService.getBranches().catch(() => [])
           : Promise.resolve([]),
+        canViewMenu && selectedRestaurantId
+          ? ownerService.fetchMenuItems(selectedRestaurantId).then((items) => {
+              didLoadMenuItems = true;
+              return Array.isArray(items) ? items : [];
+            }).catch(() => [])
+          : Promise.resolve([]),
+        canViewMenu && selectedRestaurantId
+          ? ownerService.getMenuPublishStatus(selectedRestaurantId).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setBranchesList(Array.isArray(branchesResult) ? branchesResult : []);
+      setMenuLoaded(didLoadMenuItems);
+      setPublishStatus(publishStatusResult || null);
 
       const rest = profileResult || access.selectedRestaurant || null;
       const rawOrders = Array.isArray(ordersResult?.orders) ? ordersResult.orders : [];
@@ -100,7 +115,12 @@ export default function OwnerDashboard() {
         }
       }
 
-      const computed = computeDashboardStatsFromOrders(orders, reservations, localToday);
+      const computed = computeDashboardStatsFromOrders(
+        orders,
+        reservations,
+        localToday,
+        menuItemsResult,
+      );
       if (pendingTotalUpcoming !== null) {
         computed.stats.pendingReservations = pendingTotalUpcoming;
       }
@@ -196,7 +216,9 @@ export default function OwnerDashboard() {
         checklist={businessOnboarding.businessChecklist}
       />
 
-      {(Number(stats.totalMenuItems ?? stats.availableMenuItems ?? 1) === 0) && (
+      {menuLoaded
+        && !publishStatus?.is_published
+        && (Number(stats.totalMenuItems ?? 0) === 0 || publishStatus !== null) && (
         <div
           role="status"
           style={{
@@ -215,7 +237,10 @@ export default function OwnerDashboard() {
           }}
         >
           <span>
-            <strong>Not visible to customers yet:</strong> Add at least 1 menu item to make this restaurant visible to customers.
+            <strong>Not visible to customers yet:</strong>{' '}
+            {Number(stats.totalMenuItems ?? 0) === 0
+              ? 'Add at least 1 menu item to make this restaurant visible to customers.'
+              : 'Publish your menu so this restaurant appears to customers.'}
           </span>
           <Link to="/owner/menu" className="salo-partner-status-link">
             Go to Menu →
@@ -506,7 +531,7 @@ export default function OwnerDashboard() {
 
       <OwnerDashboardReservationsSection upcomingReservations={upcomingReservations} />
 
-      <OwnerDashboardMenuHealthSection stats={stats} />
+      <OwnerDashboardMenuHealthSection stats={stats} publishStatus={publishStatus} />
 
       <WarningDialog
         open={Boolean(warning)}

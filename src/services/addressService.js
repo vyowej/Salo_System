@@ -49,15 +49,17 @@ export function mapBackendAddress(raw) {
 }
 
 export function toBackendAddressPayload(data = {}) {
-  const streetLine = mergeLegacyStreetLine(data);
+  const rawStreet = String(data.street ?? '').trim();
+  const rawHouse = String(data.houseNumber ?? data.house_number ?? '').trim().slice(0, 50);
+  const rawBuilding = String(data.buildingName ?? data.building_name ?? '').trim().slice(0, 150);
   return {
     label: (data.label || 'Home').trim(),
     province: (data.province || '').trim(),
     city: (data.city || '').trim(),
     barangay: (data.barangay || '').trim(),
-    street: streetLine,
-    house_number: null,
-    building_name: null,
+    street: rawStreet || mergeLegacyStreetLine(data),
+    house_number: rawHouse || null,
+    building_name: rawBuilding || null,
     landmark: (data.notes || data.landmark || '').slice(0, 500).trim() || null,
     postal_code: data.postalCode ? String(data.postalCode).trim() : null,
     latitude: typeof data.lat === 'number' ? data.lat : null,

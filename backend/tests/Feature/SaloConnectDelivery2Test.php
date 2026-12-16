@@ -141,9 +141,9 @@ class SaloConnectDelivery2Test extends TestCase
         $this->actingAs($rider)->patchJson('/api/rider/availability', ['status' => 'online'])->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($orderId);
         $this->actingAs($rider)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => app(\App\Features\Riders\Services\VerificationCodeService::class)->derivePickupCode($orderId),
             'expected_route_version' => 1,
         ])->assertOk();
         $this->actingAs($rider)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();

@@ -7,7 +7,6 @@ use App\Features\Riders\Services\DispatchOfferService;
 use App\Features\Riders\Services\RiderDeliveryService;
 use App\Features\Riders\Services\RiderService;
 use App\Features\Riders\Services\RouteExecutionService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -246,24 +245,14 @@ class RiderPhaseR4ABackendFoundationTest extends TestCase
             'expected_route_version' => 3,
         ])->assertStatus(409)->assertJsonPath('code', 'BATCH_PAUSED_EMERGENCY');
 
-        $pickupCode2 = app(VerificationCodeService::class)->derivePickupCode($order2);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/pickup', [
             'order_id' => $order2,
-            'pickup_code' => $pickupCode2,
             'expected_route_version' => 3,
         ])->assertStatus(409)->assertJsonPath('code', 'BATCH_PAUSED_EMERGENCY');
 
-        try {
-            app(RouteExecutionService::class)->verifyDeliveryPin(
-                $riderUser,
-                $order1,
-                ['delivery_pin' => '0000', 'expected_route_version' => 3],
-                Request::create("/api/rider/orders/{$order1}/verify-pin", 'POST')
-            );
-            $this->fail('Expected BATCH_PAUSED_EMERGENCY on verifyDeliveryPin');
-        } catch (HttpResponseException $e) {
-            $this->assertSame(409, $e->getResponse()->getStatusCode());
-        }
+        $this->actingAs($riderUser)
+            ->postJson("/api/rider/orders/{$order1}/verify-pin", [])
+            ->assertNotFound();
 
         try {
             app(RouteExecutionService::class)->unbatchDelayedOrder(
@@ -467,11 +456,11 @@ class RiderPhaseR4ABackendFoundationTest extends TestCase
             ['expected_route_version' => 1],
             Request::create('/api/rider/route/stops/1/arrive', 'POST')
         );
-        $code1 = app(VerificationCodeService::class)->derivePickupCode($o1);
-        app(RouteExecutionService::class)->verifyPickup(
+        $this->confirmRestaurantPickupHandoff($o1);
+        app(RouteExecutionService::class)->confirmPickup(
             $r1User,
             1,
-            ['order_id' => $o1, 'pickup_code' => $code1, 'expected_route_version' => 1],
+            ['order_id' => $o1, 'expected_route_version' => 1],
             Request::create('/api/rider/route/stops/1/pickup', 'POST')
         );
         $this->assertSame(0, app(DispatchOfferService::class)->detectAndNotifyStalledPickups($now->addMinutes(20)));
@@ -499,7 +488,8 @@ class RiderPhaseR4ABackendFoundationTest extends TestCase
         $addr = $this->createAddress($barangayId, 8.4840, 124.6390);
         $orderId = $this->createReadyOrder($cust->user_id, $rest, $addr, $now->subMinutes(5));
         $batchId = $this->createAcceptedBatch($cityId, $riderId, [['order_id' => $orderId, 'pickup_seq' => 1, 'dropoff_seq' => 2]]);
-        $pickupCode = app(VerificationCodeService::class)->derivePickupCode($orderId);
+        $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($orderId);
 
         $codeA = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[3]);
@@ -531,13 +521,12 @@ PHP;
         $codeB = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[2]);
 $orderId = (int) $argv[3];
-$pickupCode = $argv[4];
 file_put_contents($argv[1], json_encode(['mysql_thread_id' => $cid]));
 try {
-    app(\App\Features\Riders\Services\RouteExecutionService::class)->verifyPickup(
+    app(\App\Features\Riders\Services\RouteExecutionService::class)->confirmPickup(
         $user,
         1,
-        ['order_id' => $orderId, 'pickup_code' => $pickupCode, 'expected_route_version' => 1],
+        ['order_id' => $orderId, 'expected_route_version' => 1],
         \Illuminate\Http\Request::create('/api/rider/route/stops/1/pickup', 'POST')
     );
     echo "PICKUP_OK\n";
@@ -552,7 +541,7 @@ PHP;
             $codeA,
             [(string) $riderUser->user_id, (string) $batchId],
             $codeB,
-            [(string) $riderUser->user_id, (string) $orderId, $pickupCode]
+            [(string) $riderUser->user_id, (string) $orderId]
         );
 
         $this->assertSame('PAUSED', trim($outA));
@@ -655,12 +644,11 @@ PHP;
         $orderId = $this->createReadyOrder($cust->user_id, $rest, $addr, $now->subMinutes(20));
         $batchId = $this->createAcceptedBatch($cityId, $riderId, [['order_id' => $orderId, 'pickup_seq' => 1, 'dropoff_seq' => 2]]);
         DB::table('deliveries')->where('order_id', $orderId)->update(['pickup_arrived_at' => $now->subMinutes(17)->toDateTimeString()]);
-        $pickupCode = app(VerificationCodeService::class)->derivePickupCode($orderId);
+        $this->confirmRestaurantPickupHandoff($orderId);
 
         $codeA = <<<'PHP'
 $user = \App\Models\User::findOrFail((int) $argv[3]);
 $orderId = (int) $argv[4];
-$pickupCode = $argv[5];
 $acq = $argv[1];
 $rel = $argv[2];
 $held = false;
@@ -676,10 +664,10 @@ $held = false;
         }
     }
 });
-app(\App\Features\Riders\Services\RouteExecutionService::class)->verifyPickup(
+app(\App\Features\Riders\Services\RouteExecutionService::class)->confirmPickup(
     $user,
     1,
-    ['order_id' => $orderId, 'pickup_code' => $pickupCode, 'expected_route_version' => 1],
+    ['order_id' => $orderId, 'expected_route_version' => 1],
     \Illuminate\Http\Request::create('/api/rider/route/stops/1/pickup', 'POST')
 );
 echo "PICKED_UP\n";
@@ -695,7 +683,7 @@ PHP;
 
         [$outA, $outB] = $this->runTwoConnectionLockRace(
             $codeA,
-            [(string) $riderUser->user_id, (string) $orderId, $pickupCode],
+            [(string) $riderUser->user_id, (string) $orderId],
             $codeB,
             [$now->toIso8601String()]
         );

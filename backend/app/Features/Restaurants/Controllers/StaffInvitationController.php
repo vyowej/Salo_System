@@ -26,6 +26,23 @@ class StaffInvitationController extends Controller
         return ApiResponse::success($data, 'Restaurant staff loaded.');
     }
 
+    public function searchCandidates(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['required', 'string', 'min:2', 'max:100'],
+            'restaurant_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $parsedId = isset($validated['restaurant_id']) ? (int) $validated['restaurant_id'] : null;
+        $data = $this->staffInvitationService->searchInvitableUsers(
+            $request->user(),
+            $parsedId,
+            (string) $validated['q'],
+        );
+
+        return ApiResponse::success($data, 'Matching users loaded.');
+    }
+
     public function storeInvitation(StoreStaffInvitationRequest $request): JsonResponse
     {
         $validated = $request->validated();

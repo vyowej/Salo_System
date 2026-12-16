@@ -1,7 +1,6 @@
 import { useCallback, useId } from 'react';
 import locationApiService from '../../services/locationApiService';
 import SearchableLocationInput from './SearchableLocationInput';
-import { mergeLegacyStreetLine } from '../../utils/addressFormatter';
 import { scrollFieldIntoView } from '../../hooks/useAnchoredDropdown';
 import './PhilippineAddressFields.css';
 
@@ -10,10 +9,10 @@ import './PhilippineAddressFields.css';
  * 1. Country: Philippines (fixed)
  * 2. Province (searchable input)
  * 3. City / Municipality (searchable input, guided by Province)
- * 4. Barangay (searchable input, guided by City / Municipality)
- * 5. Street (manual input)
- * 6. House / Building Number (manual input)
- * 7. Additional Details (unit, floor, landmark, delivery instructions)
+ * 4. Barangay (searchable input with instant 1-letter suggestions)
+ * 5. Street (searchable input with instant 1-letter suggestions)
+ * 6. House / Building No. (separate manual input)
+ * 7. Postal Code & Landmark (optional details)
  */
 export default function PhilippineAddressFields({
   value = {},
@@ -22,12 +21,15 @@ export default function PhilippineAddressFields({
   showStreetAndDetails = true,
   requireBarangay = true,
   requireCity = true,
+  requireHouseNumber = false,
   disabled = false,
 }) {
   const fieldUid = useId();
   const province = value.province || '';
   const city = value.city || '';
   const barangay = value.barangay || '';
+  const street = value.street || '';
+  const houseNumber = value.houseNumber ?? value.house_number ?? '';
 
   const update = (patch) => {
     onChange?.({
@@ -50,6 +52,11 @@ export default function PhilippineAddressFields({
   const fetchBarangays = useCallback(
     (q) => locationApiService.searchBarangays(city, province, q),
     [city, province],
+  );
+
+  const fetchStreets = useCallback(
+    (q) => locationApiService.searchStreets({ city, province, barangay, q }),
+    [city, province, barangay],
   );
 
   return (
@@ -96,33 +103,67 @@ export default function PhilippineAddressFields({
           label="Barangay"
           required={requireBarangay}
           value={barangay}
-          placeholder={city ? `Search barangay in ${city}` : 'Select or type city first'}
+          placeholder={city ? `Type 1+ letters for barangays in ${city}` : 'Type 1+ letters to search barangay'}
           disabled={disabled}
           error={errors.barangay}
           fetchSuggestions={fetchBarangays}
           onChangeText={(text) => update({ barangay: text })}
-          onSelect={(name) => update({ barangay: name })}
+          onSelect={(name, item) => {
+            const nextPatch = { barangay: name };
+            if (!city && item?.city) {
+              nextPatch.city = item.city;
+            }
+            if (!province && item?.province) {
+              nextPatch.province = item.province;
+            }
+            update(nextPatch);
+          }}
         />
 
         {showStreetAndDetails && (
           <>
-            <div className="salo-ph-field salo-ph-field--full">
-              <label className="salo-ph-label" htmlFor="salo-ph-street">
-                House/Building No. and Street <span className="salo-ph-required">*</span>
+            <SearchableLocationInput
+              id="salo-ph-street"
+              label="Street"
+              required
+              value={street}
+              placeholder={city ? `Type 1+ letters for streets in ${city}` : 'e.g. Rizal Street, National Highway'}
+              disabled={disabled}
+              error={errors.street}
+              fetchSuggestions={fetchStreets}
+              onChangeText={(text) => update({ street: text })}
+              onSelect={(name, item) => {
+                const nextPatch = { street: name };
+                if (!city && item?.city) {
+                  nextPatch.city = item.city;
+                }
+                if (!province && item?.province) {
+                  nextPatch.province = item.province;
+                }
+                update(nextPatch);
+              }}
+            />
+
+            <div className="salo-ph-field">
+              <label className="salo-ph-label" htmlFor="salo-ph-house-number">
+                House / Building No.{requireHouseNumber ? <span className="salo-ph-required">*</span> : ' (Optional)'}
               </label>
               <input
-                id="salo-ph-street"
-                name={`salo_street_${fieldUid}`}
+                id="salo-ph-house-number"
+                name={`salo_house_number_${fieldUid}`}
                 type="text"
                 autoComplete="off"
-                className={`salo-ph-input ${errors.street ? 'is-error' : ''}`}
-                value={mergeLegacyStreetLine(value)}
-                placeholder="e.g. 123 Rizal Street"
+                maxLength={50}
+                className={`salo-ph-input ${errors.houseNumber || errors.house_number ? 'is-error' : ''}`}
+                value={houseNumber}
+                placeholder="e.g. 123, Unit 4B, Sunrise Bldg."
                 disabled={disabled}
                 onFocus={(e) => scrollFieldIntoView(e.currentTarget)}
-                onChange={(e) => update({ street: e.target.value, houseNumber: '', buildingName: '' })}
+                onChange={(e) => update({ houseNumber: e.target.value })}
               />
-              {errors.street && <span className="salo-ph-error">{errors.street}</span>}
+              {(errors.houseNumber || errors.house_number) && (
+                <span className="salo-ph-error">{errors.houseNumber || errors.house_number}</span>
+              )}
             </div>
 
             <div className="salo-ph-field">
@@ -146,7 +187,7 @@ export default function PhilippineAddressFields({
               {errors.postalCode && <span className="salo-ph-error">{errors.postalCode}</span>}
             </div>
 
-            <div className="salo-ph-field">
+            <div className="salo-ph-field salo-ph-field--full">
               <label className="salo-ph-label" htmlFor="salo-ph-details">
                 Landmark (Optional)
               </label>

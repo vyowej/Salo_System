@@ -20,6 +20,13 @@ test('permission map grants owners all access and filters staff navigation', asy
     const { buildRestaurantAccess, canAccessNavigationItem } = await server.ssrLoadModule(
       '/src/features/restaurant/access/permissionMap.js',
     );
+    const { OWNER_NAV_CONFIG } = await server.ssrLoadModule(
+      '/src/components/navigation/ownerNavConfig.jsx',
+    );
+    assert.equal(
+      OWNER_NAV_CONFIG.some((item) => item.id === 'team' && item.href === '/owner/team'),
+      true,
+    );
     const restaurant = { id: 'restaurant-1' };
     const owner = buildRestaurantAccess(
       { id: 1 },
@@ -47,6 +54,7 @@ test('permission map grants owners all access and filters staff navigation', asy
     assert.equal(canAccessNavigationItem(staff, 'orders'), false);
     assert.equal(canAccessNavigationItem(staff, 'overview'), false);
     assert.equal(canAccessNavigationItem(staff, 'activity'), false);
+    assert.equal(canAccessNavigationItem(staff, 'settings'), true);
     const hoursManager = buildRestaurantAccess(
       { id: 8 },
       {

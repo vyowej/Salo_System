@@ -202,7 +202,6 @@ Route::prefix('rider')->middleware('auth')->group(function (): void {
 
         Route::get('/orders/{id}', [RiderConnectController::class, 'showOrder'])->whereNumber('id');
         Route::post('/orders/{id}/arrive', [RiderConnectController::class, 'arrive'])->whereNumber('id');
-        Route::post('/orders/{id}/verify-pin', [RiderRouteController::class, 'verifyPin'])->whereNumber('id');
         Route::post('/orders/{id}/call/start', [RiderConnectController::class, 'startCall'])->whereNumber('id');
         Route::post('/orders/{id}/deliver', [RiderConnectController::class, 'deliver'])->whereNumber('id');
 
@@ -300,6 +299,7 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::delete('/closures/{id}', [OwnerProfileController::class, 'deleteClosure'])->whereNumber('id');
 
         Route::get('/staff', [StaffInvitationController::class, 'index']);
+        Route::get('/staff/candidates', [StaffInvitationController::class, 'searchCandidates'])->middleware('throttle:30,1');
         Route::post('/staff/invitations', [StaffInvitationController::class, 'storeInvitation'])->middleware('throttle:20,1');
         Route::post('/staff/invitations/{id}/cancel', [StaffInvitationController::class, 'cancelInvitation'])->whereNumber('id');
         Route::patch('/staff/{id}/position', [StaffInvitationController::class, 'updatePosition'])->whereNumber('id');
@@ -360,6 +360,7 @@ Route::prefix('restaurant')->middleware('auth')->group(function (): void {
         Route::post('/orders/{id}/reject', [RestaurantOrderController::class, 'reject'])->whereNumber('id');
         Route::post('/orders/{id}/prepare', [RestaurantOrderController::class, 'prepare'])->whereNumber('id');
         Route::post('/orders/{id}/ready', [RestaurantOrderController::class, 'ready'])->whereNumber('id');
+        Route::post('/orders/{id}/confirm-pickup-handoff', [RestaurantOrderController::class, 'confirmPickupHandoff'])->whereNumber('id');
         Route::post('/orders/{id}/complete', [RestaurantOrderController::class, 'complete'])->whereNumber('id');
 
         Route::get('/reviews', [OwnerReviewController::class, 'index']);
@@ -508,6 +509,7 @@ Route::prefix('locations')->middleware('throttle:120,1')->group(function (): voi
     Route::get('/provinces', [LocationLookupController::class, 'provinces']);
     Route::get('/cities', [LocationLookupController::class, 'cities']);
     Route::get('/barangays', [LocationLookupController::class, 'barangays']);
+    Route::get('/streets', [LocationLookupController::class, 'streets']);
     Route::get('/active-service-areas', [LocationLookupController::class, 'activeServiceAreas']);
     Route::post('/validate-service-area', [LocationLookupController::class, 'validateServiceArea']);
 });

@@ -1,6 +1,6 @@
 import UiIcon from '../../../components/common/AppIcons';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import OwnerLayout from '../../../layouts/OwnerLayout';
 import ownerService from '../../../services/ownerService';
 import restaurantService from '../../../services/restaurantService';
@@ -148,6 +148,7 @@ function OwnerProfilePreview({ profile, restaurantId, stagedLogoPreview, stagedC
 
 export default function OwnerProfilePage() {
   const access = useRestaurantAccess();
+  const location = useLocation();
   const { selectedRestaurantId } = access;
   const permissions = useMemo(() => ({
     canEditProfile: access.canAccess(['business.profile.edit']),
@@ -201,13 +202,15 @@ export default function OwnerProfilePage() {
           pickup: Boolean(profile.offers_pickup),
         },
         location: {
-          province: loc?.address?.province || profile.address?.province || '',
-          city: loc?.address?.city || profile.address?.city || '',
-          barangay: loc?.address?.barangay || profile.address?.barangay || '',
-          streetAddress: loc?.address?.street || profile.address?.street || '',
-          postalCode: loc?.address?.postal_code || profile.address?.postal_code || '',
-          latitude: loc?.address?.latitude ?? '',
-          longitude: loc?.address?.longitude ?? '',
+          province: loc?.location?.province || loc?.address?.province || profile.address?.province || '',
+          city: loc?.location?.city || loc?.address?.city || profile.address?.city || '',
+          barangay: loc?.location?.barangay || loc?.address?.barangay || profile.address?.barangay || '',
+          streetAddress: loc?.location?.street || loc?.address?.street || profile.address?.street || '',
+          buildingNumber: loc?.location?.house_number || loc?.address?.house_number || profile.address?.house_number || '',
+          landmark: loc?.location?.landmark || loc?.address?.landmark || '',
+          postalCode: loc?.location?.postal_code || loc?.address?.postal_code || profile.address?.postal_code || '',
+          latitude: loc?.location?.latitude ?? loc?.address?.latitude ?? '',
+          longitude: loc?.location?.longitude ?? loc?.address?.longitude ?? '',
         },
         deliveryCoverage: {
           areas: loc?.coverage_areas || [],
@@ -228,6 +231,16 @@ export default function OwnerProfilePage() {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  useEffect(() => {
+    if (loading || !location.hash) return undefined;
+    const targetId = location.hash.replace(/^#/, '');
+    if (!targetId) return undefined;
+    const timer = window.setTimeout(() => {
+      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [loading, location.hash]);
 
   useEffect(() => () => {
     const cleanup = [...stagedImageIds.current].map((id) => restaurantService.removeImage({ id }));

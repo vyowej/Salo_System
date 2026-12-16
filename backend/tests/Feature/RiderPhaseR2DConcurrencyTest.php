@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -431,7 +430,7 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
         $this->assertSame(1, DB::table('deliveries')->where('order_id', $fx2['orderId'])->count());
     }
 
-    public function test_concurrent_connect_expired_call_vs_route_verify_pin_no_deadlock(): void
+    public function test_concurrent_expired_call_resolution_and_customer_response_no_deadlock(): void
     {
         $fx = $this->createCommittedFixture('arrived', true);
         DB::table('orders')->where('order_id', $fx['orderId'])->update([
@@ -450,26 +449,21 @@ class RiderPhaseR2DConcurrencyTest extends TestCase
             'responded_at' => null,
         ]);
 
-        [$resTimeout, $resPin] = $this->runConcurrentWorkers(
+        [$resTimeout, $resResponse] = $this->runConcurrentWorkers(
             ['action' => 'resolve_expired_call', 'order_id' => $fx['orderId'], 'call_log_id' => $callLogId],
-            ['action' => 'verify_pin', 'order_id' => $fx['orderId'], 'user_id' => $fx['riderUser']->user_id, 'expected_route_version' => 2],
+            ['action' => 'respond_call', 'order_id' => $fx['orderId'], 'user_id' => $fx['customer']->user_id, 'call_action' => 'accept'],
         );
 
         $this->assertNotSame(500, $resTimeout['status'], $resTimeout['error'] ?? '');
-        $this->assertNotSame(500, $resPin['status'], $resPin['error'] ?? '');
+        $this->assertNotSame(500, $resResponse['status'], $resResponse['error'] ?? '');
 
         $order = DB::table('orders')->where('order_id', $fx['orderId'])->first();
         $delivery = DB::table('deliveries')->where('order_id', $fx['orderId'])->first();
         $batch = DB::table('delivery_batches')->where('batch_id', $fx['batchId'])->first();
 
-        $this->assertContains($order->order_status, ['cancelled', 'customer_reached']);
-        if ($order->order_status === 'cancelled') {
-            $this->assertSame('cancelled', $delivery->delivery_status);
-            $this->assertSame('cancelled', $batch->batch_status);
-        } else {
-            $this->assertSame('picked_up', $delivery->delivery_status);
-            $this->assertSame('in_progress', $batch->batch_status);
-        }
+        $this->assertSame('cancelled', $order->order_status);
+        $this->assertSame('cancelled', $delivery->delivery_status);
+        $this->assertSame('cancelled', $batch->batch_status);
     }
 
     public function test_concurrent_call_response_vs_admin_cancel_and_null_batch_timeout_path(): void

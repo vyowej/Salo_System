@@ -1,6 +1,6 @@
 import UiIcon from '../../../components/common/AppIcons';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import CustomerLayout from '../../../layouts/CustomerLayout';
 import { useCart } from '../../../hooks/useCart';
 import customerService from '../../../services/customerService';
@@ -15,12 +15,11 @@ import { useDeliverySimulation } from '../../../hooks/useDeliverySimulation';
 import { formatMinutesSeconds, useServerCountdown } from '../../../hooks/useServerCountdown';
 import connectService from '../../../services/connectService';
 import { buildRiderMapState } from '../../rider/utils/riderMapData';
+import { getRiderDeliveryStatus } from '../../rider/utils/riderDeliveryStatus.js';
 import OrderReviewSection from '../components/OrderReviewSection';
 import { formatDateTimeManila, formatShortOrderId, formatPeso } from '../../../utils/format';
 import {
   createOrderDetailRefreshGuard,
-  getVisibleDeliveryPin,
-  isDeliveryPinHandoffStage,
   isTerminalOrReachedOrderStatus,
 } from '../../../utils/handoffCodeVisibility';
 import {
@@ -49,6 +48,8 @@ function isUpcomingOrder(order) {
 export default function OrderDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rateRequested = searchParams.get('rate') === '1';
   const { addItem, setRestaurantFulfillment, setRestaurantAddress } = useCart();
 
   const [allOrders, setAllOrders] = useState([]);
@@ -129,7 +130,6 @@ export default function OrderDetailPage() {
     createdAt: raw.placed_at ?? null,
     acceptedAt: raw.accepted_at ?? null,
     readyAt: raw.ready_at ?? null,
-    deliveryPin: raw.delivery_pin ?? null,
     arrivedAt: raw.arrived_at ?? null,
     deliveredAt: raw.delivered_at ?? null,
     completedAt: raw.completed_at ?? null,
@@ -242,10 +242,14 @@ export default function OrderDetailPage() {
 
         const orderFulfillment = String(mappedOrder?.fulfillment || 'delivery').toLowerCase();
         const orderStatusKey = normalizeOrderStatusKey(mappedOrder?.overallStatus);
+        const orderPaymentStatus = String(mappedOrder?.paymentStatus || '').toLowerCase();
+        const orderOnlineUnpaid = mappedOrder?.paymentMethod !== 'cod'
+          && !['paid', 'refunded', 'partially_refunded'].includes(orderPaymentStatus);
         const isTrackableDelivery =
           Boolean(mappedOrder) &&
           orderFulfillment === 'delivery' &&
-          !['pending', 'cancelled', 'rejected', 'failed'].includes(orderStatusKey);
+          !orderOnlineUnpaid &&
+          !['completed', 'delivered', 'cancelled', 'rejected', 'failed'].includes(orderStatusKey);
 
         if (isTrackableDelivery) {
           setTrackingLoading(true);
@@ -303,9 +307,13 @@ export default function OrderDetailPage() {
       const firstSub = mapped.subOrders?.[0];
       const fulfillmentKey = String(firstSub?.fulfillment || mapped.fulfillment || '').toLowerCase();
       const statusKey = normalizeOrderStatusKey(firstSub?.status || mapped.overallStatus);
+      const paymentStatus = String(mapped.paymentStatus || '').toLowerCase();
+      const onlineUnpaid = mapped.paymentMethod !== 'cod'
+        && !['paid', 'refunded', 'partially_refunded'].includes(paymentStatus);
       const isTrackable =
         fulfillmentKey === 'delivery' &&
-        !['pending', 'cancelled', 'rejected', 'failed'].includes(statusKey);
+        !onlineUnpaid &&
+        !['completed', 'delivered', 'cancelled', 'rejected', 'failed'].includes(statusKey);
 
       if (isTrackable) {
         try {
@@ -333,8 +341,14 @@ export default function OrderDetailPage() {
     let cancelled = false;
     (async () => {
       try {
-        const skipped = localStorage.getItem(`salo-review-skipped-${activeOrderId}`) === 'true';
-        if (skipped) return;
+        if (rateRequested) {
+          try {
+            localStorage.removeItem(`salo-review-skipped-${activeOrderId}`);
+          } catch {
+            // ignore storage errors
+          }
+        }
+        const skipped = !rateRequested && localStorage.getItem(`salo-review-skipped-${activeOrderId}`) === 'true';
         const rev = await import('../../../services/reviewService').then((m) => m.default.getOrderReviewStatus(activeOrderId)).catch(() => null);
         if (cancelled) return;
         const hasRest = Boolean(rev?.restaurant_review);
@@ -342,7 +356,7 @@ export default function OrderDetailPage() {
         const needsRider = Boolean(rev?.order_type === 'delivery' && (rev?.can_review_rider || hasRider));
         const allDone = hasRest && (!needsRider || hasRider);
         setReviewStatus({ allSubmitted: allDone, hasAnySubmitted: hasRest || hasRider });
-        if (!allDone) {
+        if (rateRequested || (!skipped && !allDone)) {
           setReviewModalOpen(true);
         }
       } catch {
@@ -352,7 +366,18 @@ export default function OrderDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeOrderId, orderOverallStatusKey]);
+  }, [activeOrderId, orderOverallStatusKey, rateRequested]);
+
+  const handleOpenReviewModal = () => {
+    if (activeOrderId) {
+      try {
+        localStorage.removeItem(`salo-review-skipped-${activeOrderId}`);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    setReviewModalOpen(true);
+  };
 
   const handleSkipReviewModal = () => {
     if (activeOrderId) {
@@ -391,7 +416,6 @@ export default function OrderDetailPage() {
         return {
           ...prev,
           overallStatus: payload?.order_status || 'customer_reached',
-          deliveryPin: null,
           pendingCall: null,
           serverNow: payload?.server_now ?? prev.serverNow,
           subOrders: (prev.subOrders || []).map((s) => ({
@@ -449,7 +473,6 @@ export default function OrderDetailPage() {
         return {
           ...prev,
           overallStatus: resolvedStatus,
-          deliveryPin: terminalOrReached ? null : prev.deliveryPin,
           arrivedAt: payload?.arrived_at ?? prev.arrivedAt,
           serverNow: payload?.server_now ?? prev.serverNow,
           subOrders: (prev.subOrders || []).map((s) => ({
@@ -458,7 +481,7 @@ export default function OrderDetailPage() {
           })),
         };
       });
-      if (activeOrderId && ['out_for_delivery', 'arrived'].includes(String(nextStatus || '').toLowerCase())) {
+      if (activeOrderId && ['out_for_delivery', 'arrived', 'delivered', 'completed'].includes(String(nextStatus || '').toLowerCase())) {
         refreshOrderDetail(activeOrderId);
       }
     });
@@ -470,7 +493,6 @@ export default function OrderDetailPage() {
         return {
           ...prev,
           overallStatus: 'cancelled',
-          deliveryPin: null,
           cancellationReason: payload?.cancel_reason ?? 'customer_unreachable',
           cancelledAt: payload?.cancelled_at ?? prev.cancelledAt,
           pendingCall: null,
@@ -623,6 +645,65 @@ export default function OrderDetailPage() {
   const subOrders = order?.subOrders || [];
   const safeSubIdx = subOrders[selectedSubIdx] ? selectedSubIdx : 0;
   const activeSub = subOrders[safeSubIdx] || subOrders[0] || null;
+  const subStatus = activeSub?.status || order?.overallStatus;
+  const statusKey = normalizeOrderStatusKey(subStatus);
+  const isOrderFinalized = ['completed', 'delivered', 'cancelled', 'rejected'].includes(statusKey);
+  const paymentStatusKey = String(order?.paymentStatus || '').toLowerCase();
+  const isOnlinePaymentUnpaid = Boolean(order)
+    && order.paymentMethod !== 'cod'
+    && !['paid', 'refunded', 'partially_refunded'].includes(paymentStatusKey);
+  const isOnlinePaymentFailed = isOnlinePaymentUnpaid
+    && ['failed', 'expired', 'declined', 'cancelled', 'voided'].includes(paymentStatusKey);
+  const fulfillment = String(activeSub?.fulfillment || order?.fulfillment || 'delivery').toLowerCase();
+  const showLiveDeliveryMap = Boolean(order)
+    && fulfillment === 'delivery'
+    && !isOrderFinalized
+    && !isOnlinePaymentUnpaid;
+  const riderTrackingStatus = tracking?.delivery
+    ? getRiderDeliveryStatus(subStatus, tracking.delivery.status)
+    : null;
+
+  useEffect(() => {
+    if (!activeOrderId || !showLiveDeliveryMap || trackingLoading) return undefined;
+
+    let active = true;
+    let requestInFlight = false;
+    const refreshTracking = async () => {
+      if (requestInFlight || document.visibilityState === 'hidden') return;
+      requestInFlight = true;
+      try {
+        const latestTracking = await customerService.getCustomerOrderTracking(activeOrderId);
+        if (active) {
+          setTracking(latestTracking ?? null);
+          setTrackingError('');
+          const trackedStatusKey = normalizeOrderStatusKey(latestTracking?.order_status);
+          if (trackedStatusKey && trackedStatusKey !== statusKey) {
+            refreshOrderDetail(activeOrderId);
+          }
+        }
+      } catch (err) {
+        if (active) {
+          setTrackingError(err?.message || 'Unable to refresh live tracking details.');
+        }
+      } finally {
+        requestInFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(refreshTracking, 8000);
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') refreshTracking();
+    };
+    window.addEventListener('focus', handleVisible);
+    document.addEventListener('visibilitychange', handleVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleVisible);
+      document.removeEventListener('visibilitychange', handleVisible);
+    };
+  }, [activeOrderId, showLiveDeliveryMap, trackingLoading, statusKey, refreshOrderDetail]);
 
   // Standby / Direct Track View when no upcoming orders exist
   if (!order && id === 'track') {
@@ -826,16 +907,6 @@ export default function OrderDetailPage() {
 
   const isCancellable = canCustomerCancelOrder(order);
 
-  const subStatus = activeSub?.status || order.overallStatus;
-  const statusKey = normalizeOrderStatusKey(subStatus);
-  const isOrderFinalized = ['completed', 'delivered', 'cancelled', 'rejected'].includes(statusKey);
-  const paymentStatusKey = String(order.paymentStatus || '').toLowerCase();
-  const isOnlinePaymentUnpaid = order.paymentMethod !== 'cod'
-    && !['paid', 'refunded', 'partially_refunded'].includes(paymentStatusKey);
-  const isOnlinePaymentFailed = isOnlinePaymentUnpaid
-    && ['failed', 'expired', 'declined', 'cancelled', 'voided'].includes(paymentStatusKey);
-  const fulfillment = String(activeSub?.fulfillment || order.fulfillment || 'delivery').toLowerCase();
-  const showLiveDeliveryMap = fulfillment === 'delivery' && !isOrderFinalized && !isOnlinePaymentUnpaid;
   const timelineSteps = buildOrderTimelineSteps({
     ...order,
     fulfillment,
@@ -849,7 +920,11 @@ export default function OrderDetailPage() {
       : null);
 
   const customerMapStatusText =
-    statusKey === 'delivered'
+    riderTrackingStatus?.label === 'Finding a rider'
+      ? "Your order is ready - we're finding a rider"
+      : riderTrackingStatus?.label === 'Heading to pickup'
+      ? `${tracking?.rider?.name ? `${tracking.rider.name} is` : 'Your rider is'} heading to pickup`
+      : statusKey === 'delivered'
       ? `Order delivered${order.riderFirstName ? ` by ${order.riderFirstName}` : ''}`
       : statusKey === 'customer_reached'
         ? `Call connected${order.riderFirstName ? ` · Meet ${order.riderFirstName} at your drop-off` : ' · Meet your rider at your drop-off'}`
@@ -878,7 +953,7 @@ export default function OrderDetailPage() {
                     : `Order received by ${activeSub?.restaurantName} · Awaiting restaurant confirmation`;
 
   return (
-    <CustomerLayout>
+    <CustomerLayout fullScreen={showLiveDeliveryMap}>
       {/* ── Cancel Order Confirmation Modal ─────────────── */}
       <Modal
         open={cancelModalOpen}
@@ -999,6 +1074,8 @@ export default function OrderDetailPage() {
                       ? 'error'
                       : isOnlinePaymentUnpaid
                         ? 'warning'
+                        : showLiveDeliveryMap && riderTrackingStatus
+                          ? riderTrackingStatus.variant
                         : statusKey === 'completed'
                           ? 'success'
                           : statusKey === 'cancelled' || statusKey === 'rejected'
@@ -1011,6 +1088,8 @@ export default function OrderDetailPage() {
                     ? 'Payment Failed'
                     : isOnlinePaymentUnpaid
                       ? 'Awaiting Payment'
+                      : showLiveDeliveryMap && riderTrackingStatus
+                        ? riderTrackingStatus.label
                       : formatOrderStatusText(subStatus, fulfillment)}
                 </Badge>
               </div>
@@ -1070,54 +1149,6 @@ export default function OrderDetailPage() {
                     {callNotice}
                   </small>
                 )}
-                {isDeliveryPinHandoffStage(fulfillment, statusKey) && (() => {
-                  const deliveryPin = getVisibleDeliveryPin(order, statusKey);
-                  return (
-                    <div
-                      aria-label="Delivery verification PIN"
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: 'var(--radius-sm)',
-                        border: '1px solid var(--border-primary)',
-                        background: 'var(--surface-primary)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: 12,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <strong style={{ display: 'block', fontSize: 'var(--font-size-sm)' }}>
-                          Delivery PIN
-                        </strong>
-                        <small style={{ color: 'var(--text-secondary)', display: 'block', marginTop: 2 }}>
-                          Provide this 4-digit PIN directly to your rider at drop-off before delivery completion.
-                        </small>
-                      </div>
-                      {deliveryPin ? (
-                        <span
-                          style={{
-                            fontFamily: 'monospace',
-                            fontSize: '1.35rem',
-                            fontWeight: 700,
-                            letterSpacing: '0.3em',
-                            padding: '6px 12px',
-                            borderRadius: 'var(--radius-sm)',
-                            background: 'var(--surface-secondary)',
-                            border: '1px solid var(--border-primary)',
-                          }}
-                        >
-                          {deliveryPin}
-                        </span>
-                      ) : (
-                        <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-                          Delivery PIN is not currently available.
-                        </span>
-                      )}
-                    </div>
-                  );
-                })()}
                 {statusKey === 'arrived' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
                     {activeWaitRequest?.status === 'pending' && waitCountdownSeconds > 0 && (
@@ -1152,7 +1183,7 @@ export default function OrderDetailPage() {
               </div>
             )}
 
-            {fulfillment === 'delivery' && (order.riderFirstName || tracking?.rider) && (
+            {!showLiveDeliveryMap && fulfillment === 'delivery' && (order.riderFirstName || tracking?.rider) && (
               <div style={{ marginBottom: 14 }}>
                 <OrderChatPanel
                   orderId={order.id}
@@ -1358,38 +1389,6 @@ export default function OrderDetailPage() {
 
             {showLiveDeliveryMap && (
               <>
-                <div className="customer-track-checkpoints customer-track-checkpoints--stacked" aria-label="Order fulfillment details">
-                  <div className="customer-track-checkpoint is-pickup is-current">
-                    <div className="customer-track-checkpoint__top">
-                      <span>1 · Pickup</span>
-                      <em>{formatOrderStatusText(subStatus, fulfillment)}</em>
-                    </div>
-                    <strong>{tracking?.pickup?.restaurant_name || activeSub?.restaurantName}</strong>
-                    {tracking?.pickup?.address && (
-                      <small>{tracking.pickup.address}</small>
-                    )}
-                    <small>Reference: {tracking?.order_reference || order.orderReference || `#${order.id}`}</small>
-                  </div>
-
-                  <div className="customer-track-checkpoint is-dropoff">
-                    <div className="customer-track-checkpoint__top">
-                      <span>2 · Drop-off</span>
-                      <em>{tracking?.delivery?.status ? formatOrderStatusText(tracking.delivery.status, fulfillment) : formatOrderStatusText(subStatus, fulfillment)}</em>
-                    </div>
-                    <strong>{tracking?.dropoff?.recipient_name || activeSub?.deliveryAddress?.recipientName || 'Delivery Address'}</strong>
-                    <small>{tracking?.dropoff?.address || customerDeliveryAddress || 'Address on file'}</small>
-                    {(tracking?.rider?.name || order.riderFirstName) && (
-                      <small>
-                        Assigned rider: <strong>{tracking?.rider?.name || order.riderFirstName}</strong>
-                        {tracking?.rider?.vehicle_type ? ` (${tracking.rider.vehicle_type}${tracking.rider.plate_number ? ` · ${tracking.rider.plate_number}` : ''})` : ''}
-                      </small>
-                    )}
-                    {(tracking?.dropoff?.notes || activeSub?.deliveryAddress?.notes) && (
-                      <small>Notes: {tracking?.dropoff?.notes || activeSub.deliveryAddress.notes}</small>
-                    )}
-                  </div>
-                </div>
-
                 <div className="customer-track-checkpoint" aria-live="polite">
                   <div className="customer-track-checkpoint__top">
                     <span>Live Rider Tracking</span>
@@ -1503,46 +1502,126 @@ export default function OrderDetailPage() {
             </div>
           )}
 
-          {showLiveDeliveryMap && customerMapState && (customerMapState.pickupMarker || customerMapState.dropoffMarker || customerMapState.riderMarker) && (
+          {showLiveDeliveryMap && (
             <div className="customer-track-map-viewport">
-              <SharedMap
-                center={customerMapState.center}
-                zoom={15}
-                height="100%"
-                markers={customerMapState.markers}
-                route={customerMapState.route}
-                onRouteCalculated={setRouteSummary}
-                showCoordsChip={Boolean(customerMapState.riderMarker) && !trackingSummary.isMasked}
-                floatingNotice={
-                  simulation.hasCompletedSimulation
-                    ? 'Rider arrived at drop-off in simulation.'
-                    : simulation.isSimulating
-                      ? 'Visual route simulation active.'
-                      : ''
-                }
-                ariaLabel="Live delivery route map"
-              />
-            </div>
-          )}
+              {customerMapState && (customerMapState.pickupMarker || customerMapState.dropoffMarker || customerMapState.riderMarker) ? (
+                <SharedMap
+                  center={customerMapState.center}
+                  zoom={15}
+                  height="100%"
+                  markers={customerMapState.markers}
+                  route={customerMapState.route}
+                  onRouteCalculated={setRouteSummary}
+                  showCoordsChip={Boolean(customerMapState.riderMarker) && !trackingSummary.isMasked}
+                  floatingNotice={
+                    simulation.hasCompletedSimulation
+                      ? 'Rider arrived at drop-off in simulation.'
+                      : simulation.isSimulating
+                        ? 'Visual route simulation active.'
+                        : ''
+                  }
+                  ariaLabel="Live delivery route map"
+                />
+              ) : (
+                <div className="customer-track-map-placeholder">
+                  <div>
+                    <strong>
+                      {trackingLoading
+                        ? 'Loading live delivery map...'
+                        : trackingError
+                          ? 'Live map temporarily unavailable'
+                          : 'Waiting for delivery coordinates'}
+                    </strong>
+                    <small>{trackingError || 'Your delivery route and rider location will appear here automatically.'}</small>
+                  </div>
+                </div>
+              )}
 
-          {fulfillment === 'delivery' && !isOrderFinalized && simulation.canSimulate && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={simulation.isSimulating ? simulation.stopSimulation : simulation.startSimulation}
-              >
-                {simulation.isSimulating
-                  ? `Simulating rider (${Math.round(simulation.progress * 100)}%) — Stop`
-                  : simulation.hasCompletedSimulation
-                    ? `Replay route simulation (~${simulation.durationSec}s)`
-                    : `Simulate rider movement (~${simulation.durationSec}s)`}
-              </Button>
+              <div className="customer-track-route-overlay" aria-label="Delivery pickup and drop-off">
+                <div className="customer-track-route-stop is-pickup">
+                  <span className="customer-track-route-stop__marker" aria-hidden="true">1</span>
+                  <div className="customer-track-route-stop__content">
+                    <div className="customer-track-route-stop__top">
+                      <span className="customer-track-route-stop__label">Pickup</span>
+                      <em>{formatOrderStatusText(subStatus, fulfillment)}</em>
+                    </div>
+                    <strong>{tracking?.pickup?.restaurant_name || activeSub?.restaurantName}</strong>
+                    <small title={tracking?.pickup?.address || ''}>{tracking?.pickup?.address || 'Restaurant pickup location'}</small>
+                    <small className="customer-track-route-stop__reference">
+                      Reference: {tracking?.order_reference || order.orderReference || `#${order.id}`}
+                    </small>
+                  </div>
+                </div>
+
+                <div className="customer-track-route-stop is-dropoff">
+                  <span className="customer-track-route-stop__marker" aria-hidden="true">2</span>
+                  <div className="customer-track-route-stop__content">
+                    <div className="customer-track-route-stop__top">
+                      <span className="customer-track-route-stop__label">Drop-off</span>
+                      <em className={riderTrackingStatus ? `customer-track-checkpoint__status is-${riderTrackingStatus.variant}` : ''}>
+                        {riderTrackingStatus?.label || formatOrderStatusText(subStatus, fulfillment)}
+                      </em>
+                    </div>
+                    <strong>{tracking?.dropoff?.recipient_name || activeSub?.deliveryAddress?.recipientName || 'Delivery Address'}</strong>
+                    <small title={tracking?.dropoff?.address || customerDeliveryAddress || ''}>
+                      {tracking?.dropoff?.address || customerDeliveryAddress || 'Address on file'}
+                    </small>
+                    {(tracking?.rider?.name || order.riderFirstName) && (
+                      <small>
+                        Assigned rider: <strong>{tracking?.rider?.name || order.riderFirstName}</strong>
+                        {tracking?.rider?.vehicle_type ? ` (${tracking.rider.vehicle_type}${tracking.rider.plate_number ? ` · ${tracking.rider.plate_number}` : ''})` : ''}
+                      </small>
+                    )}
+                    {(tracking?.dropoff?.notes || activeSub?.deliveryAddress?.notes) && (
+                      <small title={tracking?.dropoff?.notes || activeSub.deliveryAddress.notes}>
+                        Note: {tracking?.dropoff?.notes || activeSub.deliveryAddress.notes}
+                      </small>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {showLiveDeliveryMap && !isOrderFinalized && simulation.canSimulate && (
+                <div className="customer-track-map-simulation">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={simulation.isSimulating ? simulation.stopSimulation : simulation.startSimulation}
+                  >
+                    {simulation.isSimulating
+                      ? `Simulating rider (${Math.round(simulation.progress * 100)}%) — Stop`
+                      : simulation.hasCompletedSimulation
+                        ? `Replay route simulation (~${simulation.durationSec}s)`
+                        : `Simulate rider movement (~${simulation.durationSec}s)`}
+                  </Button>
+                </div>
+              )}
+
+              {showLiveDeliveryMap && fulfillment === 'delivery' && (order.riderFirstName || tracking?.rider) && (
+                <OrderChatPanel
+                  variant="map-dock"
+                  orderId={order.id}
+                  viewerRole="customer"
+                  initialUnreadCount={order.unreadMessagesCount ?? 0}
+                  isOrderEnded={isOrderFinalized}
+                />
+              )}
             </div>
           )}
 
           {['completed', 'delivered'].includes(statusKey) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <Button
+                variant={reviewStatus.allSubmitted ? 'outline' : 'primary'}
+                size="sm"
+                onClick={handleOpenReviewModal}
+              >
+                {reviewStatus.allSubmitted
+                  ? 'View Your Ratings'
+                  : fulfillment === 'delivery'
+                    ? 'Rate Restaurant & Rider'
+                    : 'Rate Restaurant'}
+              </Button>
               <Link
                 to={`/customer/orders/${order.id}/receipt`}
                 state={{ from: `/customer/orders/${order.id}` }}
@@ -1560,6 +1639,7 @@ export default function OrderDetailPage() {
 
       {['completed', 'delivered'].includes(statusKey) && (
         <Modal
+          open={reviewModalOpen}
           isOpen={reviewModalOpen}
           onClose={handleSkipReviewModal}
           title="Rate Your Experience"

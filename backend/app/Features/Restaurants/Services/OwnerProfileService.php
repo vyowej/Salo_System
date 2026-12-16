@@ -9,6 +9,7 @@ use App\Support\AuditLogService;
 use App\Support\FileStorageService;
 use App\Support\Storage\StoragePurpose;
 use App\Support\WorkspaceAccessResolver;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class OwnerProfileService
         private readonly AuditLogService $auditLogService,
         private readonly WorkspaceAccessResolver $workspaceAccessResolver,
         private readonly NotificationService $notificationService,
+        private readonly AvailabilityService $availabilityService,
     ) {}
 
     /**
@@ -694,6 +696,39 @@ class OwnerProfileService
             ->where('a.address_id', $row->address_id)
             ->first(['a.street', 'a.postal_code', 'b.barangay_name', 'c.city_name', 'p.province_name']);
 
+        $manilaNow = Carbon::now(AvailabilityService::TIMEZONE);
+        $relevantDates = [
+            $manilaNow->copy()->subDay()->toDateString(),
+            $manilaNow->toDateString(),
+        ];
+        $operatingHours = DB::table('operating_hours')
+            ->where('restaurant_id', $row->restaurant_id)
+            ->orderBy('day_of_week')
+            ->orderBy('opening_time')
+            ->get([
+                'day_of_week',
+                'opening_time',
+                'closing_time',
+                'closes_next_day',
+                'is_closed',
+            ]);
+        $closures = DB::table('restaurant_closures')
+            ->where('restaurant_id', $row->restaurant_id)
+            ->whereIn('closure_date', $relevantDates)
+            ->get(['closure_date', 'reason']);
+        $availability = $this->availabilityService->compute($row, $operatingHours, $closures, $manilaNow);
+        $todaySchedule = $this->availabilityService->resolveOperatingScheduleForDate($operatingHours, $closures, $manilaNow);
+        $availability['today_periods'] = array_map(
+            static fn (array $period): array => [
+                'opening_time' => substr($period['opening_time'], 0, 5),
+                'closing_time' => substr($period['closing_time'], 0, 5),
+                'closes_next_day' => $period['closes_next_day'],
+            ],
+            $todaySchedule['periods'],
+        );
+        $availability['manila_day_of_week'] = (int) $manilaNow->dayOfWeek;
+        $availability['manila_time'] = $manilaNow->format('H:i');
+
         return [
             'restaurant_id' => (int) $row->restaurant_id,
             'restaurant_name' => $row->restaurant_name,
@@ -701,6 +736,7 @@ class OwnerProfileService
             'business_type' => $row->business_type,
             'ownership_structure' => $row->ownership_structure,
             'restaurant_status' => $row->restaurant_status,
+            'is_published' => (bool) ($row->is_published ?? false),
             'description' => $row->description,
             'contact_phone' => $row->contact_phone,
             'business_email' => $row->business_email,
@@ -712,6 +748,7 @@ class OwnerProfileService
             'accepts_reservations' => (bool) ($row->accepts_reservations ?? false),
             'accepting_orders' => (bool) $row->accepting_orders,
             'accepting_reservations' => (bool) $row->accepting_reservations,
+            'availability' => $availability,
             'inventory_deduction_mode' => $row->inventory_deduction_mode ?? 'manual',
             'delivery_radius' => $row->delivery_radius !== null ? (float) $row->delivery_radius : null,
             'reservation_min_notice_hours' => (int) ($row->reservation_min_notice_hours ?? 2),

@@ -7,7 +7,6 @@ use App\Features\Reviews\Services\PlatformSettingsService;
 use App\Features\Riders\Services\BatchBuilderService;
 use App\Features\Riders\Services\DispatchOfferService;
 use App\Features\Riders\Services\RiderService;
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -175,33 +174,33 @@ class RiderPhaseR3Batch4CPartialCancellationTest extends TestCase
             ->assertStatus(409);
 
         // Pick up order2 (stop 2) and order3 (stop 3) -> current_stop_seq = 5 (skips cancelled order1 dropoff stop 4!)
-        $codes = app(VerificationCodeService::class);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/arrive', ['expected_route_version' => 2])->assertOk();
+        $this->confirmRestaurantPickupHandoff($order2);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/2/pickup', [
             'order_id' => $order2,
-            'pickup_code' => $codes->derivePickupCode($order2),
             'expected_route_version' => 2,
         ])->assertOk()
             ->assertJsonPath('data.route.current_stop_seq', 3)
             ->assertJsonPath('data.route.route_version', 3);
 
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/3/arrive', ['expected_route_version' => 3])->assertOk();
+        $this->confirmRestaurantPickupHandoff($order3);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/3/pickup', [
             'order_id' => $order3,
-            'pickup_code' => $codes->derivePickupCode($order3),
             'expected_route_version' => 3,
         ])->assertOk()
             ->assertJsonPath('data.route.current_stop_seq', 5)
             ->assertJsonPath('data.route.route_version', 4);
 
-        // 2. Deliver order2 (stop 5) -> advances to stop 6, route_version = 6
+        // 2. Customer accepts the SALO Connect call before order2 is delivered.
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/5/arrive', ['expected_route_version' => 4])->assertOk();
-        $this->actingAs($riderUser)->postJson("/api/rider/orders/{$order2}/verify-pin", [
-            'delivery_pin' => $codes->deriveDeliveryPin($order2),
-            'expected_route_version' => 4,
-        ])->assertOk();
+        $this->actingAs($riderUser)->postJson("/api/rider/orders/{$order2}/call/start")->assertOk();
+        $this->actingAs($cust)
+            ->postJson("/api/customer/orders/{$order2}/call/respond", ['action' => 'accept'])
+            ->assertOk()
+            ->assertJsonPath('data.order_status', 'customer_reached');
         $this->actingAs($riderUser)->post('/api/rider/deliveries/'.$order2.'/delivered', [
-            'expected_route_version' => 5,
+            'expected_route_version' => 4,
             'collected_amount' => 400.00,
             'proof_photo' => UploadedFile::fake()->image('pod2.jpg'),
         ], ['Accept' => 'application/json'])->assertOk();
@@ -311,12 +310,11 @@ class RiderPhaseR3Batch4CPartialCancellationTest extends TestCase
             ['order_id' => $order2, 'pickup_seq' => 2, 'dropoff_seq' => 4],
         ]);
 
-        $codes = app(VerificationCodeService::class);
         foreach ([1 => $order1, 2 => $order2] as $seq => $oid) {
             $this->actingAs($riderUser)->postJson("/api/rider/route/stops/{$seq}/arrive", ['expected_route_version' => $seq])->assertOk();
+            $this->confirmRestaurantPickupHandoff($oid);
             $this->actingAs($riderUser)->postJson("/api/rider/route/stops/{$seq}/pickup", [
                 'order_id' => $oid,
-                'pickup_code' => $codes->derivePickupCode($oid),
                 'expected_route_version' => $seq,
             ])->assertOk();
         }

@@ -359,8 +359,15 @@ export default function RestaurantDetailPage({ previewMode = false }) {
               <div className="rdp-hero-text">
                 <div className="rdp-hero-title-row">
                   <h1 className="rdp-hero-name">{restaurant.displayName || restaurant.name}</h1>
-                  <Badge variant={restaurant.isOpen ? 'success' : 'default'} dot size="md" style={{ fontSize: 13, fontWeight: 700, padding: '4px 12px' }}>
-                    {restaurant.isOpen ? 'Open Now' : 'Closed'}
+                  <Badge
+                    variant={!restaurant.isOpen ? 'default' : (acceptingOrders ? 'success' : 'warning')}
+                    dot
+                    size="md"
+                    style={{ fontSize: 13, fontWeight: 700, padding: '4px 12px' }}
+                  >
+                    {!restaurant.isOpen
+                      ? (restaurant.availability?.temporarily_unavailable ? 'Temporarily Unavailable' : 'Closed')
+                      : (acceptingOrders ? 'Open Now' : 'Orders Paused')}
                   </Badge>
                   {restaurant.cuisine && (
                     <span className="rdp-hero-cuisine-pill">
@@ -448,13 +455,14 @@ export default function RestaurantDetailPage({ previewMode = false }) {
               <div className="rdp-branch-switcher__links">
                 <span className="rdp-branch-switcher__label">{BRANCH_BROWSE_COPY.otherBranchesLabel}</span>
                 {restaurant.siblings.map((sib) => {
-                  const sibOpen = Boolean(sib.availability?.is_open);
+                  const sibOpen = Boolean(sib.availability?.is_open) && !sib.availability?.not_accepting_orders;
+                  const sibPaused = Boolean(sib.availability?.is_open) && Boolean(sib.availability?.not_accepting_orders);
                   return (
                     <Link key={sib.id} to={`/customer/restaurants/${sib.id}`} className="rdp-branch-pill">
                       <strong>{sib.branchName || sib.displayName}</strong>
                       {sib.shortAddress && <span className="rdp-branch-pill__addr">· {sib.shortAddress}</span>}
                       <span className={`rdp-branch-pill__status ${sibOpen ? 'is-open' : 'is-closed'}`}>
-                        {sibOpen ? BRANCH_BROWSE_COPY.openLabel : BRANCH_BROWSE_COPY.closedLabel}
+                        {sibOpen ? BRANCH_BROWSE_COPY.openLabel : (sibPaused ? 'Orders Paused' : BRANCH_BROWSE_COPY.closedLabel)}
                       </span>
                     </Link>
                   );

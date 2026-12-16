@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Input, Select } from '../../../components/forms';
 import Button from '../../../components/common/Button';
 import LinkedAccountBanner from '../../../components/application/LinkedAccountBanner';
+import { PhilippineAddressFields } from '../../../components/location';
 import { formatFormalAddress } from '../../../utils/addressFormatter';
 
 const GENDER_OPTIONS = [
@@ -41,16 +42,6 @@ export default function PersonalInformationStep({
     onChange?.({
       ...data,
       [field]: value,
-    });
-  };
-
-  const handleAddressChange = (addrField, value) => {
-    onChange?.({
-      ...data,
-      address: {
-        ...data.address,
-        [addrField]: value,
-      },
     });
   };
 
@@ -241,65 +232,40 @@ export default function PersonalInformationStep({
               </div>
             ) : (
               <>
-                <Input
-                  id="rider-street"
-                  label="House/Building No. and Street"
-                  placeholder="e.g. 123 Rizal Street"
-                  value={data.address?.street || ''}
-                  onChange={(e) => handleAddressChange('street', e.target.value)}
-                  error={errors.street}
-                  required
-                />
-
-                <div className="grid-cols-2">
-                  <Input
-                    id="rider-barangay"
-                    label="Barangay"
-                    placeholder="e.g. Pinyahan"
-                    value={data.address?.barangay || ''}
-                    onChange={(e) => handleAddressChange('barangay', e.target.value)}
-                    error={errors.barangay}
-                    required
-                  />
-
-                  <Input
-                    id="rider-city"
-                    label="City / Municipality"
-                    placeholder="e.g. Quezon City"
-                    value={data.address?.city || ''}
-                    onChange={(e) => handleAddressChange('city', e.target.value)}
-                    error={errors.city}
-                    required
-                  />
-                </div>
-
-                <div className="grid-cols-2">
-                  <Input
-                    id="rider-province"
-                    label="Province"
-                    placeholder="e.g. Metro Manila"
-                    value={data.address?.province || ''}
-                    onChange={(e) => handleAddressChange('province', e.target.value)}
-                    required
-                  />
-
-                  <Input
-                    id="rider-postal"
-                    label="Postal Code"
-                    placeholder="e.g. 1100"
-                    value={data.address?.postalCode || ''}
-                    onChange={(e) => handleAddressChange('postalCode', e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    error={errors.postalCode}
-                    required
-                  />
-                </div>
-
-                <Input
-                  id="rider-landmark"
-                  label="Landmark (Optional)"
-                  placeholder="e.g. near red gate / church"
-                  value={data.address?.landmark || ''}
-                  onChange={(e) => handleAddressChange('landmark', e.target.value)}
+                <PhilippineAddressFields
+                  value={{
+                    province: data.address?.province || '',
+                    city: data.address?.city || '',
+                    barangay: data.address?.barangay || '',
+                    street: data.address?.street || '',
+                    houseNumber: data.address?.houseNumber || '',
+                    postalCode: data.address?.postalCode || '',
+                    landmark: data.address?.landmark || '',
+                    notes: data.address?.landmark || '',
+                  }}
+                  onChange={(nextAddr) =>
+                    onChange?.({
+                      ...data,
+                      address: {
+                        ...data.address,
+                        province: nextAddr.province ?? data.address?.province ?? '',
+                        city: nextAddr.city ?? data.address?.city ?? '',
+                        barangay: nextAddr.barangay ?? data.address?.barangay ?? '',
+                        street: nextAddr.street ?? data.address?.street ?? '',
+                        houseNumber: nextAddr.houseNumber ?? data.address?.houseNumber ?? '',
+                        postalCode: nextAddr.postalCode ?? data.address?.postalCode ?? '',
+                        landmark: nextAddr.landmark ?? nextAddr.notes ?? data.address?.landmark ?? '',
+                      },
+                    })
+                  }
+                  errors={{
+                    province: errors.province,
+                    city: errors.city,
+                    barangay: errors.barangay,
+                    street: errors.street,
+                    houseNumber: errors.houseNumber,
+                    postalCode: errors.postalCode,
+                  }}
                 />
 
                 {!hasSavedAddresses && (

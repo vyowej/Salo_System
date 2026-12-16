@@ -487,6 +487,8 @@ CREATE TABLE `deliveries` (
   `assigned_at` timestamp NULL DEFAULT NULL,
   `accepted_at` timestamp NULL DEFAULT NULL,
   `pickup_arrived_at` timestamp NULL DEFAULT NULL,
+  `rider_pickup_confirmed_at` timestamp NULL DEFAULT NULL,
+  `restaurant_handoff_confirmed_at` timestamp NULL DEFAULT NULL,
   `picked_up_at` timestamp NULL DEFAULT NULL,
   `delivered_at` timestamp NULL DEFAULT NULL,
   `failed_at` timestamp NULL DEFAULT NULL,

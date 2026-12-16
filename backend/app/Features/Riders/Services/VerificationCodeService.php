@@ -8,26 +8,14 @@ class VerificationCodeService
 {
     public const PURPOSE_PICKUP_CODE = 'salo:pickup_code:v1';
 
-    public const PURPOSE_DELIVERY_PIN = 'salo:delivery_pin:v1';
-
     public function derivePickupCode(int $orderId): string
     {
         return $this->deriveFourDigitCode($orderId, self::PURPOSE_PICKUP_CODE, $this->primaryKey());
     }
 
-    public function deriveDeliveryPin(int $orderId): string
-    {
-        return $this->deriveFourDigitCode($orderId, self::PURPOSE_DELIVERY_PIN, $this->primaryKey());
-    }
-
     public function verifyPickupCode(int $orderId, string $candidate): bool
     {
         return $this->verifyAgainstKeys($orderId, self::PURPOSE_PICKUP_CODE, $candidate);
-    }
-
-    public function verifyDeliveryPin(int $orderId, string $candidate): bool
-    {
-        return $this->verifyAgainstKeys($orderId, self::PURPOSE_DELIVERY_PIN, $candidate);
     }
 
     private function verifyAgainstKeys(int $orderId, string $purpose, string $candidate): bool

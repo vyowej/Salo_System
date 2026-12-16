@@ -239,6 +239,10 @@ function AppShell() {
         title: 'Active delivery | SALO Rider',
         description: 'Track delivery progress, proof, and rider actions.',
       },
+      '/rider/map': {
+        title: 'Map & Tracking | SALO Rider',
+        description: 'View your live GPS position, route waypoints, and active delivery map.',
+      },
       '/rider/history': {
         title: 'Delivery history | SALO Rider',
         description: 'Review past deliveries, payment, and record details.',

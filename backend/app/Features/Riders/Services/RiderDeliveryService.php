@@ -5,6 +5,7 @@ namespace App\Features\Riders\Services;
 use App\Features\Connect\Events\OrderStatusUpdated;
 use App\Features\Connect\Services\ConversationService;
 use App\Features\Connect\Services\OrderConnectService;
+use App\Features\Connect\Services\OrderRealtimeEventDispatcher;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Services\DeliveryFeeCalculator;
 use App\Features\Orders\Support\OrderTimestampFormatter;
@@ -41,6 +42,7 @@ class RiderDeliveryService
         private readonly ?RiderCompensationCalculator $compensationCalculator = null,
         private readonly ?PlatformSettingsService $platformSettingsService = null,
         private readonly ?RouteExecutionService $routeExecutionService = null,
+        private readonly ?OrderRealtimeEventDispatcher $orderRealtimeEventDispatcher = null,
     ) {}
 
     public function requireActiveRider(User $user): object
@@ -1002,6 +1004,18 @@ class RiderDeliveryService
                     relatedEntityType: 'order',
                     relatedEntityId: $orderId,
                 );
+
+                $arrivedIso = OrderTimestampFormatter::toManilaIso($order->arrived_at ?? null);
+                $serverNowIso = OrderTimestampFormatter::toManilaIso($now) ?? $now->toIso8601String();
+                $eventDispatcher = $this->orderRealtimeEventDispatcher ?? app(OrderRealtimeEventDispatcher::class);
+                DB::afterCommit(static function () use ($orderId, $arrivedIso, $serverNowIso, $eventDispatcher): void {
+                    $eventDispatcher->dispatch(new OrderStatusUpdated(
+                        orderId: $orderId,
+                        orderStatus: 'completed',
+                        arrivedAt: $arrivedIso,
+                        serverNow: $serverNowIso,
+                    ), $orderId);
+                });
             });
         } catch (\Throwable $e) {
             if ($storedProofPath !== null) {

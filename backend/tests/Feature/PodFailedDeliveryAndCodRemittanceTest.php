@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Features\Riders\Services\VerificationCodeService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
@@ -152,9 +151,9 @@ class PodFailedDeliveryAndCodRemittanceTest extends TestCase
 
         $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($orderId);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
             'expected_route_version' => 1,
         ])->assertOk();
         $this->actingAs($riderUser)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();
@@ -240,9 +239,9 @@ class PodFailedDeliveryAndCodRemittanceTest extends TestCase
 
         $this->actingAs($riderUser)->postJson("/api/rider/deliveries/{$orderId}/accept")->assertOk();
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/arrive', ['expected_route_version' => 1])->assertOk();
+        $this->confirmRestaurantPickupHandoff($orderId);
         $this->actingAs($riderUser)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
-            'pickup_code' => app(VerificationCodeService::class)->derivePickupCode($orderId),
             'expected_route_version' => 1,
         ])->assertOk();
         $this->actingAs($riderUser)->postJson("/api/rider/orders/{$orderId}/arrive")->assertOk();

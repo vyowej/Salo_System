@@ -44,8 +44,9 @@ function normalizeRestaurantOrder(raw) {
     rejectionReason: raw.rejection_reason ?? null,
     acceptedAt: raw.accepted_at ?? null,
     readyAt: raw.ready_at ?? null,
-    pickupCode: raw.pickup_code ?? null,
     pickupArrivedAt: raw.pickup_arrived_at ?? null,
+    riderPickupConfirmedAt: raw.rider_pickup_confirmed_at ?? null,
+    restaurantHandoffConfirmedAt: raw.restaurant_handoff_confirmed_at ?? null,
     deliveredAt: raw.delivered_at ?? null,
     completedAt: raw.completed_at ?? null,
     cancelledAt: raw.cancelled_at ?? null,
@@ -661,6 +662,15 @@ export const ownerService = {
     const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : '';
     const res = await apiClient.post(`/restaurant/orders/${encodeURIComponent(orderId)}/ready${qs}`, {});
     return normalizeRestaurantOrder(res?.data?.order ?? null);
+  },
+
+  async confirmPickupHandoff(orderId, restaurantId = null) {
+    const qs = restaurantId ? `?restaurant_id=${encodeURIComponent(restaurantId)}` : '';
+    const res = await apiClient.post(`/restaurant/orders/${encodeURIComponent(orderId)}/confirm-pickup-handoff${qs}`, {});
+    return {
+      handoffStatus: res?.data?.handoff_status ?? null,
+      order: normalizeRestaurantOrder(res?.data?.order ?? null),
+    };
   },
 
   async completeOrder(orderId, restaurantId = null) {

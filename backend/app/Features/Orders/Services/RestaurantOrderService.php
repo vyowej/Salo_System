@@ -7,7 +7,7 @@ use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
 use App\Features\Restaurants\Services\OwnerInventoryService;
-use App\Features\Riders\Services\VerificationCodeService;
+use App\Features\Riders\Services\RouteExecutionService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\WorkspaceAccessResolver;
@@ -40,7 +40,7 @@ class RestaurantOrderService
         private readonly WorkspaceAccessResolver $workspaceAccessResolver,
         private readonly OwnerInventoryService $ownerInventoryService,
         private readonly RefundService $refundService,
-        private readonly ?VerificationCodeService $verificationCodeService = null,
+        private readonly RouteExecutionService $routeExecutionService,
     ) {}
 
     public function requireActiveAuthorizedRestaurant(User $user, ?int $restaurantId = null): object
@@ -102,6 +102,8 @@ class RestaurantOrderService
                 'o.rejected_at',
                 'o.placed_at',
                 'd.pickup_arrived_at',
+                'd.rider_pickup_confirmed_at',
+                'd.restaurant_handoff_confirmed_at',
                 'd.delivered_at',
                 'ru.first_name as rider_first_name',
                 'cu.phone_number as customer_phone',
@@ -153,8 +155,9 @@ class RestaurantOrderService
                 'rejection_reason' => $row->rejection_reason,
                 'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
                 'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
-                'pickup_code' => $this->resolvePickupCodeForRow($row),
                 'pickup_arrived_at' => OrderTimestampFormatter::toManilaIso($row->pickup_arrived_at ?? null),
+                'rider_pickup_confirmed_at' => OrderTimestampFormatter::toManilaIso($row->rider_pickup_confirmed_at ?? null),
+                'restaurant_handoff_confirmed_at' => OrderTimestampFormatter::toManilaIso($row->restaurant_handoff_confirmed_at ?? null),
                 'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
                 'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
                 'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),
@@ -182,9 +185,18 @@ class RestaurantOrderService
     /**
      * @return array<string, mixed>
      */
-    public function getOrderDetail(User $user, int $orderId, ?int $restaurantId = null): array
+    public function getOrderDetail(
+        User $user,
+        int $orderId,
+        ?int $restaurantId = null,
+        string $permission = 'orders.view',
+    ): array
     {
-        $restaurant = $this->requireActiveAuthorizedRestaurant($user, $restaurantId);
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantForOrders(
+            $user,
+            $restaurantId,
+            $permission,
+        );
         $targetId = (int) $restaurant->restaurant_id;
 
         $row = DB::table('orders as o')
@@ -195,7 +207,15 @@ class RestaurantOrderService
             ->where('o.order_id', $orderId)
             ->where('o.restaurant_id', $targetId)
             ->whereNull('o.reservation_id')
-            ->select(['o.*', 'd.pickup_arrived_at', 'd.delivered_at', 'ru.first_name as rider_first_name', 'cu.phone_number as customer_phone'])
+            ->select([
+                'o.*',
+                'd.pickup_arrived_at',
+                'd.rider_pickup_confirmed_at',
+                'd.restaurant_handoff_confirmed_at',
+                'd.delivered_at',
+                'ru.first_name as rider_first_name',
+                'cu.phone_number as customer_phone',
+            ])
             ->first();
 
         if (! $row) {
@@ -245,8 +265,9 @@ class RestaurantOrderService
             'rejection_reason' => $row->rejection_reason,
             'accepted_at' => OrderTimestampFormatter::toManilaIso($row->accepted_at),
             'ready_at' => OrderTimestampFormatter::toManilaIso($row->ready_at ?? null),
-            'pickup_code' => $this->resolvePickupCodeForRow($row),
             'pickup_arrived_at' => OrderTimestampFormatter::toManilaIso($row->pickup_arrived_at ?? null),
+            'rider_pickup_confirmed_at' => OrderTimestampFormatter::toManilaIso($row->rider_pickup_confirmed_at ?? null),
+            'restaurant_handoff_confirmed_at' => OrderTimestampFormatter::toManilaIso($row->restaurant_handoff_confirmed_at ?? null),
             'delivered_at' => OrderTimestampFormatter::toManilaIso($row->delivered_at),
             'completed_at' => OrderTimestampFormatter::toManilaIso($row->completed_at),
             'cancelled_at' => OrderTimestampFormatter::toManilaIso($row->cancelled_at),
@@ -257,6 +278,29 @@ class RestaurantOrderService
             'rider' => $row->rider_first_name ? ['first_name' => $row->rider_first_name] : null,
             'items' => $items,
         ];
+    }
+
+    /**
+     * Record the authorized restaurant's side of the rider handoff.
+     *
+     * @return array{handoff_status: string, idempotent_replay: bool}
+     */
+    public function confirmPickupHandoff(User $user, int $orderId, ?int $restaurantId, Request $request): array
+    {
+        $restaurant = $this->workspaceAccessResolver->requireActiveAuthorizedRestaurantWithPermission(
+            user: $user,
+            permission: 'orders.pickup.manage',
+            restaurantId: $restaurantId,
+            forbiddenMessage: 'Forbidden: you are not authorized to confirm rider pickups for this restaurant.',
+            inactiveMessagePrefix: 'Restaurant pickup confirmation is only available for active restaurants',
+        );
+
+        return $this->routeExecutionService->confirmRestaurantHandoff(
+            $user,
+            $orderId,
+            (int) $restaurant->restaurant_id,
+            $request,
+        );
     }
 
     /**
@@ -466,16 +510,4 @@ class RestaurantOrderService
         }
     }
 
-    private function resolvePickupCodeForRow(object $row): ?string
-    {
-        if (
-            $row->order_type !== 'delivery'
-            || ! in_array((string) $row->order_status, ['accepted', 'preparing', 'ready'], true)
-        ) {
-            return null;
-        }
-
-        return ($this->verificationCodeService ?? app(VerificationCodeService::class))
-            ->derivePickupCode((int) $row->order_id);
-    }
 }

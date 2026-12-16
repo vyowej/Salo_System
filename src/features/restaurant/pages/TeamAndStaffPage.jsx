@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Badge from '../../../components/common/Badge';
 import Button from '../../../components/common/Button';
-import Card from '../../../components/common/Card';
+import { Card, CardBody } from '../../../components/common/Card';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { StateView } from '../../../components/feedback';
 import OwnerLayout from '../../../layouts/OwnerLayout';
@@ -47,10 +47,17 @@ export default function TeamAndStaffPage() {
   const [error, setError] = useState(null);
 
   const [identifier, setIdentifier] = useState('');
+  const [selectedCandidate, setSelectedCandidate] = useState(null);
+  const [candidates, setCandidates] = useState([]);
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidatesOpen, setCandidatesOpen] = useState(false);
+  const [candidatesError, setCandidatesError] = useState('');
   const [staffPosition, setStaffPosition] = useState(() => availablePositions[1] || availablePositions[0] || '');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const pickerRef = useRef(null);
+  const searchSeqRef = useRef(0);
 
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
@@ -81,11 +88,88 @@ export default function TeamAndStaffPage() {
     loadStaff();
   }, [loadStaff]);
 
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target)) {
+        setCandidatesOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    const cleanQuery = identifier.trim();
+    if (!restaurantId || !isOwner || !isActiveRestaurant || cleanQuery.length < 2) {
+      setCandidates([]);
+      setCandidatesLoading(false);
+      setCandidatesError('');
+      return undefined;
+    }
+
+    if (selectedCandidate && cleanQuery.toLowerCase() === selectedCandidate.username.toLowerCase()) {
+      setCandidatesLoading(false);
+      return undefined;
+    }
+
+    const reqSeq = ++searchSeqRef.current;
+    const controller = new AbortController();
+    setCandidatesLoading(true);
+    setCandidatesError('');
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const list = await staffInvitationService.searchStaffCandidates({
+          query: cleanQuery,
+          restaurantId,
+          signal: controller.signal,
+        });
+        if (reqSeq !== searchSeqRef.current) return;
+        setCandidates(list);
+        setCandidatesOpen(true);
+      } catch (err) {
+        if (err?.name === 'AbortError' || reqSeq !== searchSeqRef.current) return;
+        setCandidates([]);
+        setCandidatesError(err?.message || 'Unable to search users right now.');
+      } finally {
+        if (reqSeq === searchSeqRef.current) {
+          setCandidatesLoading(false);
+        }
+      }
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [identifier, restaurantId, isOwner, isActiveRestaurant, selectedCandidate]);
+
+  const handleIdentifierChange = (value) => {
+    setIdentifier(value);
+    if (selectedCandidate && value.trim().toLowerCase() !== selectedCandidate.username.toLowerCase()) {
+      setSelectedCandidate(null);
+    }
+    if (value.trim().length >= 2) {
+      setCandidatesOpen(true);
+    } else {
+      setCandidatesOpen(false);
+      setCandidates([]);
+    }
+  };
+
+  const handleSelectCandidate = (candidate) => {
+    if (!candidate?.can_invite) return;
+    setSelectedCandidate(candidate);
+    setIdentifier(candidate.username);
+    setCandidatesOpen(false);
+    setCandidatesError('');
+  };
+
   const handleInviteSubmit = async (event) => {
     event.preventDefault();
     if (sending || !restaurantId) return;
 
-    const cleanIdentifier = identifier.trim();
+    const cleanIdentifier = (selectedCandidate?.username || identifier).trim();
     if (!cleanIdentifier) {
       setFeedback({ tone: 'error', message: TEAM_STAFF_COPY.identifierRequiredError });
       return;
@@ -102,6 +186,9 @@ export default function TeamAndStaffPage() {
       });
       setFeedback({ tone: 'success', message: result.message });
       setIdentifier('');
+      setSelectedCandidate(null);
+      setCandidates([]);
+      setCandidatesOpen(false);
       setNote('');
       await loadStaff();
     } catch (err) {
@@ -332,67 +419,140 @@ export default function TeamAndStaffPage() {
               </div>
             )}
 
-            <Card style={{ marginBottom: 'var(--space-4)' }}>
-              <form onSubmit={handleInviteSubmit} style={{ display: 'grid', gap: 'var(--space-3)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-                  <div>
-                    <h2 style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}>{TEAM_STAFF_COPY.inviteTitle}</h2>
-                    <p style={{ margin: '4px 0 0', fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)' }}>
-                      {TEAM_STAFF_COPY.inviteSubtitle}
-                    </p>
+            <Card className="team-invite-card">
+              <CardBody>
+                <form onSubmit={handleInviteSubmit} className="team-invite-form">
+                  <div className="team-invite-header">
+                    <div>
+                      <h2>{TEAM_STAFF_COPY.inviteTitle}</h2>
+                      <p>{TEAM_STAFF_COPY.inviteSubtitle}</p>
+                    </div>
+                    {selectedBranchLabel && (
+                      <Badge variant="info" size="sm">
+                        {TEAM_STAFF_COPY.targetBranchPrefix} {selectedBranchLabel}
+                      </Badge>
+                    )}
                   </div>
-                  {selectedBranchLabel && (
-                    <Badge variant="info" size="sm">
-                      {TEAM_STAFF_COPY.targetBranchPrefix} {selectedBranchLabel}
-                    </Badge>
-                  )}
-                </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
-                  <label className="team-field" style={{ display: 'grid', gap: 6 }}>
-                    <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>{TEAM_STAFF_COPY.identifierLabel}</span>
-                    <input
-                      type="text"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder={TEAM_STAFF_COPY.identifierPlaceholder}
-                      disabled={sending}
-                      required
-                    />
-                  </label>
+                  <div className="team-invite-grid">
+                    <div className="team-identifier-picker" ref={pickerRef}>
+                      <label className="team-field">
+                        <span>{TEAM_STAFF_COPY.identifierLabel}</span>
+                        <input
+                          type="text"
+                          value={identifier}
+                          autoComplete="off"
+                          aria-autocomplete="list"
+                          aria-expanded={candidatesOpen}
+                          onFocus={() => {
+                            if (identifier.trim().length >= 2 && !selectedCandidate) {
+                              setCandidatesOpen(true);
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape') {
+                              setCandidatesOpen(false);
+                            }
+                          }}
+                          onChange={(e) => handleIdentifierChange(e.target.value)}
+                          placeholder={TEAM_STAFF_COPY.identifierPlaceholder}
+                          disabled={sending}
+                          required
+                        />
+                      </label>
 
-                  <label className="team-field" style={{ display: 'grid', gap: 6 }}>
-                    <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>{TEAM_STAFF_COPY.positionLabel}</span>
-                    <select
-                      value={staffPosition}
-                      onChange={(e) => setStaffPosition(e.target.value)}
-                      disabled={sending}
-                    >
-                      {availablePositions.map((pos) => (
-                        <option key={pos} value={pos}>{pos}</option>
-                      ))}
-                    </select>
-                  </label>
+                      {selectedCandidate && (
+                        <div className="team-candidate-selected">
+                          <span>
+                            <strong>{selectedCandidate.full_name}</strong> (@{selectedCandidate.username}
+                            {selectedCandidate.email_masked ? ` · ${selectedCandidate.email_masked}` : ''})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCandidate(null);
+                              setIdentifier('');
+                              setCandidates([]);
+                            }}
+                          >
+                            {TEAM_STAFF_COPY.candidateClearLabel}
+                          </button>
+                        </div>
+                      )}
 
-                  <label className="team-field" style={{ display: 'grid', gap: 6 }}>
-                    <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>{TEAM_STAFF_COPY.noteLabel}</span>
-                    <input
-                      type="text"
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      placeholder={TEAM_STAFF_COPY.notePlaceholder}
-                      maxLength={500}
-                      disabled={sending}
-                    />
-                  </label>
-                </div>
+                      {candidatesOpen && identifier.trim().length >= 2 && !selectedCandidate && (
+                        <div className="team-candidate-dropdown" role="listbox" aria-label="Matching SALO users">
+                          {candidatesLoading ? (
+                            <div className="team-candidate-status">{TEAM_STAFF_COPY.candidatesLoadingLabel}</div>
+                          ) : candidatesError ? (
+                            <div className="team-candidate-status" role="alert">{candidatesError}</div>
+                          ) : candidates.length === 0 ? (
+                            <div className="team-candidate-status">{TEAM_STAFF_COPY.candidatesEmptyLabel}</div>
+                          ) : (
+                            candidates.map((candidate) => (
+                              <button
+                                key={candidate.user_id}
+                                type="button"
+                                role="option"
+                                aria-selected={false}
+                                className="team-candidate-option"
+                                disabled={!candidate.can_invite}
+                                onClick={() => handleSelectCandidate(candidate)}
+                              >
+                                <span className="team-candidate-option__meta">
+                                  <strong>{candidate.full_name}</strong>
+                                  <small>
+                                    @{candidate.username}
+                                    {candidate.email_masked ? ` · ${candidate.email_masked}` : ''}
+                                  </small>
+                                </span>
+                                {candidate.branch_status === 'active' ? (
+                                  <Badge variant="completed" size="sm">{TEAM_STAFF_COPY.candidateAlreadyActiveLabel}</Badge>
+                                ) : candidate.branch_status === 'pending' ? (
+                                  <Badge variant="info" size="sm">{TEAM_STAFF_COPY.candidateAlreadyPendingLabel}</Badge>
+                                ) : (
+                                  <span className="team-select-indicator">Select</span>
+                                )}
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button type="submit" variant="primary" size="sm" disabled={sending}>
-                    {sending ? TEAM_STAFF_COPY.sendingButton : TEAM_STAFF_COPY.sendButton}
-                  </Button>
-                </div>
-              </form>
+                    <label className="team-field">
+                      <span>{TEAM_STAFF_COPY.positionLabel}</span>
+                      <select
+                        value={staffPosition}
+                        onChange={(e) => setStaffPosition(e.target.value)}
+                        disabled={sending}
+                      >
+                        {availablePositions.map((pos) => (
+                          <option key={pos} value={pos}>{pos}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="team-field">
+                      <span>{TEAM_STAFF_COPY.noteLabel}</span>
+                      <input
+                        type="text"
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        placeholder={TEAM_STAFF_COPY.notePlaceholder}
+                        maxLength={500}
+                        disabled={sending}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="team-invite-footer">
+                    <Button type="submit" variant="primary" size="sm" disabled={sending}>
+                      {sending ? TEAM_STAFF_COPY.sendingButton : TEAM_STAFF_COPY.sendButton}
+                    </Button>
+                  </div>
+                </form>
+              </CardBody>
             </Card>
 
             {hasMultipleBranches && (
@@ -464,7 +624,8 @@ export default function TeamAndStaffPage() {
 
                   return (
                     <Card key={member.id}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                      <CardBody>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <strong>{fullName}</strong>
@@ -542,7 +703,8 @@ export default function TeamAndStaffPage() {
                             )}
                           </div>
                         )}
-                      </div>
+                        </div>
+                      </CardBody>
                     </Card>
                   );
                 })}

@@ -40,6 +40,12 @@ The backend exposes `order_handler_positions` (from `config('salo.orders.handler
 > [!NOTE]
 > **Team and Staff:** Staff invitations are implemented under `/api/restaurant/staff/invitations` and `/api/account/staff-invitations` with `staff_position` validated against `config('salo.staff.positions')` (see [NOTIFICATIONS.md](./NOTIFICATIONS.md)). Order-handling access remains governed by `config('salo.orders.handler_positions')`.
 
+### Rider Pickup Handoff Confirmation
+
+For a `ready` delivery order after the assigned rider arrives, the rider taps **I've Received the Order** and an authorized order handler confirms **Confirm handoff to rider** after physically handing over the order. The order advances to `out_for_delivery` only after both confirmations. The expanded order details show which side has confirmed; the rider's screen refreshes the handoff status automatically. The `POST /api/restaurant/orders/{id}/confirm-pickup-handoff` endpoint requires `orders.pickup.manage` and is scoped to the user's authorized active restaurant.
+
+The reversible migration `2026_12_16_000001_add_pickup_handoff_confirmations.php` adds nullable `deliveries.rider_pickup_confirmed_at` and `deliveries.restaurant_handoff_confirmed_at` timestamps. No existing records are rewritten; both fields are cleared when an order is returned to dispatch. Rollback drops the two new columns and therefore discards confirmation timestamps, so do not roll it back after the new flow is in use without preserving that audit data. The schema reference is updated in [salo_db.sql](../database/salo_db.sql).
+
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/restaurant/orders` | Paginated list (`page`, `per_page`), newest first, optional `status` filter, scoped to the restaurant |
@@ -49,6 +55,7 @@ The backend exposes `order_handler_positions` (from `config('salo.orders.handler
 | `POST` | `/api/restaurant/orders/{id}/reject` | Transition `pending` -> `rejected` (requires `reason`; HTTP `422` if missing) |
 | `POST` | `/api/restaurant/orders/{id}/prepare` | Transition `accepted` -> `preparing` |
 | `POST` | `/api/restaurant/orders/{id}/ready` | Transition `preparing` -> `ready` |
+| `POST` | `/api/restaurant/orders/{id}/confirm-pickup-handoff` | Confirm physical handoff to the assigned rider; order advances only after rider confirmation too |
 | `POST` | `/api/restaurant/orders/{id}/complete` | Transition `ready` (`pickup` only) -> `completed` and mark pending cash payment `paid` |
 
 ---
