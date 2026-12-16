@@ -70,7 +70,7 @@ class StaffInvitationsTest extends TestCase
         $this->actingAs($owner)
             ->postJson('/api/restaurant/staff/invitations', [
                 'email' => $invitee->email,
-                'staff_position' => 'Order Handler',
+                'staff_position' => 'Order Staff',
                 'note' => 'Welcome aboard!',
             ])
             ->assertOk()
@@ -176,7 +176,7 @@ class StaffInvitationsTest extends TestCase
 
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'email' => $invitee->email,
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertStatus(422);
 
         // Inactive restaurant blocked -> 403
@@ -252,7 +252,7 @@ class StaffInvitationsTest extends TestCase
         // Invite using uppercase email and uppercase username after dropping LOWER()
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'email' => strtoupper($inviteeByEmail->email),
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertOk();
 
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
@@ -325,7 +325,7 @@ class StaffInvitationsTest extends TestCase
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'restaurant_id' => $restaurantId,
             'username' => $matchA->username,
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertOk();
 
         // Non-owner cannot search candidates -> 403

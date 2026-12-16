@@ -183,8 +183,8 @@ test('getMissingBusinessApplicationRequirements names missing items and passes w
 
 test('getMissingRiderApplicationRequirements names missing items and passes when complete', () => {
   const missingInitial = getMissingRiderApplicationRequirements(INITIAL_RIDER_APPLICATION_STATE);
-  assert.ok(missingInitial.some((m) => m.field === 'verification'));
-  assert.ok(missingInitial.some((m) => m.field === 'primaryClearance'));
+  assert.ok(missingInitial.some((m) => m.field === 'firstName'));
+  assert.ok(missingInitial.some((m) => m.field === 'lastName'));
 
   const completeRider = {
     ...INITIAL_RIDER_APPLICATION_STATE,
