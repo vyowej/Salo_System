@@ -16,7 +16,84 @@ import {
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
 import './OwnerTablesPage.css';
 
-const DEFAULT_AREA_SUGGESTIONS = ['Indoor', 'Outdoor', 'Terrace', 'Private Room'];
+const DEFAULT_AREA_SUGGESTIONS = [
+  'Indoor',
+  'Outdoor',
+  'Patio',
+  'VIP',
+  'Terrace',
+  'Balcony',
+  'Bar',
+  'Private Room',
+  'General Dining Area',
+];
+
+const CUSTOM_AREA_OPTION = '__custom__';
+
+const AREA_PREFIX_MAP = {
+  indoor: 'IN',
+  'indoor dining': 'IN',
+  'main dining': 'MD',
+  outdoor: 'OUT',
+  'outdoor seating': 'OUT',
+  patio: 'PAT',
+  vip: 'VIP',
+  'vip room': 'VIP',
+  'vip lounge': 'VIP',
+  terrace: 'TER',
+  balcony: 'BAL',
+  bar: 'BAR',
+  'bar counter': 'BAR',
+  garden: 'GDN',
+  'second floor': '2F',
+  '2nd floor': '2F',
+  mezzanine: 'MEZ',
+  'private room': 'PRV',
+};
+
+function resolveTableCodePrefix(diningArea) {
+  const normalized = String(diningArea || '').trim().toLowerCase();
+  if (!normalized || normalized === 'general' || normalized === 'general dining area') {
+    return 'T';
+  }
+  if (AREA_PREFIX_MAP[normalized]) {
+    return AREA_PREFIX_MAP[normalized];
+  }
+  const words = normalized.split(/[^a-z0-9]+/i).filter(Boolean);
+  if (words.length >= 2) {
+    const initials = words.slice(0, 3).map((w) => w[0].toUpperCase()).join('');
+    return initials || 'T';
+  }
+  const alnum = normalized.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  return alnum ? alnum.slice(0, 3) : 'T';
+}
+
+function generateNextTableCode(diningArea, existingTables = []) {
+  const prefix = resolveTableCodePrefix(diningArea);
+  const existingLower = new Set();
+  const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escaped}-(\\d+)$`, 'i');
+  let maxNum = 0;
+
+  existingTables.forEach((t) => {
+    const name = String(t?.tableName || t?.table_name || '').trim();
+    if (!name) return;
+    existingLower.add(name.toLowerCase());
+    const match = name.match(pattern);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (num > maxNum) maxNum = num;
+    }
+  });
+
+  let nextNum = maxNum + 1;
+  let candidate = `${prefix}-${String(nextNum).padStart(2, '0')}`;
+  while (existingLower.has(candidate.toLowerCase())) {
+    nextNum += 1;
+    candidate = `${prefix}-${String(nextNum).padStart(2, '0')}`;
+  }
+  return candidate;
+}
 
 const STATUS_BADGE_MAP = {
   available: { variant: 'success', label: 'Available' },
@@ -109,6 +186,8 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
   // Add / Edit modal state
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState(null);
+  const [isCustomArea, setIsCustomArea] = useState(false);
+  const [isCustomCode, setIsCustomCode] = useState(false);
   const [formValues, setFormValues] = useState({
     table_name: '',
     seating_capacity: '4',
@@ -258,12 +337,16 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
   }
 
   function openAddModal() {
+    const initialArea = selectedArea !== 'all' ? selectedArea : 'Indoor';
+    const isKnown = areaSuggestions.includes(initialArea);
     setEditingTable(null);
+    setIsCustomArea(!isKnown && initialArea !== '');
+    setIsCustomCode(false);
     setFormValues({
-      table_name: '',
+      table_name: generateNextTableCode(initialArea, tables),
       seating_capacity: '4',
       min_party_size: '1',
-      dining_area: selectedArea !== 'all' ? selectedArea : '',
+      dining_area: initialArea,
       description: '',
     });
     setFieldErrors({});
@@ -272,12 +355,16 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
   }
 
   function openEditModal(table) {
+    const existingArea = table.diningArea || '';
+    const isKnown = existingArea === '' || areaSuggestions.includes(existingArea);
     setEditingTable(table);
+    setIsCustomArea(!isKnown);
+    setIsCustomCode(false);
     setFormValues({
       table_name: table.tableName || '',
       seating_capacity: String(table.capacity ?? 4),
       min_party_size: String(table.minPartySize ?? 1),
-      dining_area: table.diningArea || '',
+      dining_area: existingArea,
       description: table.description || '',
     });
     setFieldErrors({});
@@ -304,7 +391,13 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
     const trimmedArea = String(formValues.dining_area || '').trim();
     const trimmedDesc = String(formValues.description || '').trim();
 
-    if (!trimmedName) {
+    if (!editingTable && !trimmedArea) {
+      nextErrors.dining_area = 'Please select or enter a dining area first.';
+    } else if (trimmedArea.length > 100) {
+      nextErrors.dining_area = 'Dining area must not exceed 100 characters.';
+    }
+
+    if ((editingTable || isCustomCode) && !trimmedName) {
       nextErrors.table_name = 'Table name is required.';
     } else if (trimmedName.length > 50) {
       nextErrors.table_name = 'Table name must not exceed 50 characters.';
@@ -318,10 +411,6 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
       nextErrors.min_party_size = 'Minimum party size must be at least 1.';
     } else if (Number.isInteger(capacity) && minParty > capacity) {
       nextErrors.min_party_size = `Minimum party size cannot exceed seating capacity (${capacity}).`;
-    }
-
-    if (trimmedArea.length > 100) {
-      nextErrors.dining_area = 'Dining area must not exceed 100 characters.';
     }
 
     if (trimmedDesc.length > 255) {
@@ -340,7 +429,7 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
     setSaving(true);
     try {
       const payload = {
-        table_name: String(formValues.table_name || '').trim(),
+        table_name: editingTable || isCustomCode ? String(formValues.table_name || '').trim() : null,
         seating_capacity: Number(formValues.seating_capacity),
         min_party_size:
           formValues.min_party_size === '' || formValues.min_party_size === null
@@ -357,10 +446,11 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
           text: `Table "${payload.table_name}" updated.`,
         });
       } else {
-        await ownerService.addTable(selectedRestaurantId, payload);
+        const created = await ownerService.addTable(selectedRestaurantId, payload);
+        const createdCode = created?.tableName || created?.table_name || formValues.table_name;
         setBannerMessage({
           type: 'success',
-          text: `Table "${payload.table_name}" added to your floor plan.`,
+          text: `Table "${createdCode}" added to your floor plan.`,
         });
       }
 
@@ -956,58 +1046,130 @@ export default function OwnerTablesPage({ embedded = false } = {}) {
 
             <div className="owner-form-row">
               <div className="owner-form-group">
-                <label htmlFor="table_name_input">
-                  Table Name / Code <span className="req">*</span>
+                <label htmlFor="dining_area_select">
+                  Dining Area / Section {!editingTable && <span className="req">*</span>}
                 </label>
+                <select
+                  id="dining_area_select"
+                  className={fieldErrors.dining_area ? 'has-error' : ''}
+                  value={isCustomArea ? CUSTOM_AREA_OPTION : (formValues.dining_area || '')}
+                  onChange={(e) => {
+                    const selected = e.target.value;
+                    if (selected === CUSTOM_AREA_OPTION) {
+                      setIsCustomArea(true);
+                      setFormValues((prev) => ({
+                        ...prev,
+                        dining_area: '',
+                        table_name: !editingTable && !isCustomCode ? generateNextTableCode('', tables) : prev.table_name,
+                      }));
+                    } else {
+                      setIsCustomArea(false);
+                      setFormValues((prev) => ({
+                        ...prev,
+                        dining_area: selected,
+                        table_name: !editingTable && !isCustomCode ? generateNextTableCode(selected, tables) : prev.table_name,
+                      }));
+                    }
+                    if (fieldErrors.dining_area) {
+                      setFieldErrors((prev) => ({ ...prev, dining_area: '' }));
+                    }
+                  }}
+                  disabled={saving}
+                >
+                  <option value="">Select dining area...</option>
+                  {areaSuggestions.map((area) => (
+                    <option key={area} value={area}>
+                      {area}
+                    </option>
+                  ))}
+                  <option value={CUSTOM_AREA_OPTION}>+ Custom area...</option>
+                </select>
+                {isCustomArea && (
+                  <input
+                    id="dining_area_input"
+                    type="text"
+                    maxLength={100}
+                    placeholder="Enter custom dining area (e.g. Roof Deck)"
+                    style={{ marginTop: '8px' }}
+                    className={fieldErrors.dining_area ? 'has-error' : ''}
+                    value={formValues.dining_area}
+                    onChange={(e) => {
+                      const nextArea = e.target.value;
+                      setFormValues((prev) => ({
+                        ...prev,
+                        dining_area: nextArea,
+                        table_name: !editingTable && !isCustomCode ? generateNextTableCode(nextArea, tables) : prev.table_name,
+                      }));
+                      if (fieldErrors.dining_area) {
+                        setFieldErrors((prev) => ({ ...prev, dining_area: '' }));
+                      }
+                    }}
+                    disabled={saving}
+                  />
+                )}
+                {fieldErrors.dining_area ? (
+                  <span className="owner-field-error">{fieldErrors.dining_area}</span>
+                ) : (
+                  <span className="owner-field-hint">Choose the floor zone first to auto-generate the table code.</span>
+                )}
+              </div>
+
+              <div className="owner-form-group">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <label htmlFor="table_name_input" style={{ margin: 0 }}>
+                    Table Name / Code <span className="req">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    className="owner-link-btn"
+                    style={{ fontSize: '0.75rem', background: 'none', border: 'none', padding: 0, color: 'var(--salo-accent, #c85a17)', cursor: 'pointer', fontWeight: 600 }}
+                    disabled={saving}
+                    onClick={() => {
+                      if (isCustomCode) {
+                        setIsCustomCode(false);
+                        if (!editingTable) {
+                          setFormValues((prev) => ({
+                            ...prev,
+                            table_name: generateNextTableCode(prev.dining_area, tables),
+                          }));
+                        } else {
+                          setFormValues((prev) => ({
+                            ...prev,
+                            table_name: editingTable.tableName || prev.table_name,
+                          }));
+                        }
+                      } else {
+                        setIsCustomCode(true);
+                      }
+                    }}
+                  >
+                    {isCustomCode ? (editingTable ? 'Keep original' : 'Use auto-generated') : 'Customize'}
+                  </button>
+                </div>
                 <input
                   id="table_name_input"
                   type="text"
                   maxLength={50}
-                  placeholder="e.g. T-01, Patio-3, VIP-1"
+                  placeholder="Auto-generated (e.g. IN-01)"
                   className={fieldErrors.table_name ? 'has-error' : ''}
                   value={formValues.table_name}
+                  readOnly={!isCustomCode}
+                  disabled={saving || !isCustomCode}
                   onChange={(e) => {
                     setFormValues((prev) => ({ ...prev, table_name: e.target.value }));
                     if (fieldErrors.table_name) {
                       setFieldErrors((prev) => ({ ...prev, table_name: '' }));
                     }
                   }}
-                  disabled={saving}
                 />
                 {fieldErrors.table_name ? (
                   <span className="owner-field-error">{fieldErrors.table_name}</span>
                 ) : (
-                  <span className="owner-field-hint">Unique label up to 50 characters.</span>
-                )}
-              </div>
-
-              <div className="owner-form-group">
-                <label htmlFor="dining_area_input">Dining Area / Section</label>
-                <input
-                  id="dining_area_input"
-                  type="text"
-                  list="owner-dining-area-suggestions"
-                  maxLength={100}
-                  placeholder="e.g. Indoor, Outdoor, Terrace"
-                  className={fieldErrors.dining_area ? 'has-error' : ''}
-                  value={formValues.dining_area}
-                  onChange={(e) => {
-                    setFormValues((prev) => ({ ...prev, dining_area: e.target.value }));
-                    if (fieldErrors.dining_area) {
-                      setFieldErrors((prev) => ({ ...prev, dining_area: '' }));
-                    }
-                  }}
-                  disabled={saving}
-                />
-                <datalist id="owner-dining-area-suggestions">
-                  {areaSuggestions.map((area) => (
-                    <option key={area} value={area} />
-                  ))}
-                </datalist>
-                {fieldErrors.dining_area ? (
-                  <span className="owner-field-error">{fieldErrors.dining_area}</span>
-                ) : (
-                  <span className="owner-field-hint">Optional floor zone (max 100 chars).</span>
+                  <span className="owner-field-hint">
+                    {isCustomCode
+                      ? 'Custom label up to 50 characters.'
+                      : (editingTable ? 'Locked to existing table code. Click Customize to rename.' : 'Auto-generated from the selected dining area.')}
+                  </span>
                 )}
               </div>
             </div>

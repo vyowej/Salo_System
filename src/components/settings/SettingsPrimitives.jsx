@@ -199,6 +199,7 @@ export function BecomePartnerSettingsCards({ currentRole, user }) {
 }
 
 export function SettingsPasswordCard({ role = 'account' }) {
+  const [isEditingPassword, setIsEditingPassword] = useState(false);
   const [passwords, setPasswords] = useState({
     current_password: '',
     password: '',
@@ -208,8 +209,19 @@ export function SettingsPasswordCard({ role = 'account' }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
 
+  const handleCancelPasswordEdit = () => {
+    setPasswords({
+      current_password: '',
+      password: '',
+      password_confirmation: '',
+    });
+    setError('');
+    setIsEditingPassword(false);
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!isEditingPassword) return;
     setError('');
     setStatus('');
 
@@ -234,6 +246,7 @@ export function SettingsPasswordCard({ role = 'account' }) {
         password: '',
         password_confirmation: '',
       });
+      setIsEditingPassword(false);
       setStatus('Password updated successfully.');
     } catch (err) {
       setError(err?.message || 'Unable to update password.');
@@ -246,6 +259,20 @@ export function SettingsPasswordCard({ role = 'account' }) {
     <SettingsCard
       title="Change password"
       description="Use at least 8 characters and a password you have not used recently."
+      actions={!isEditingPassword ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            setError('');
+            setStatus('');
+            setIsEditingPassword(true);
+          }}
+        >
+          Edit password
+        </Button>
+      ) : null}
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div className="salo-settings-form-grid">
@@ -254,7 +281,10 @@ export function SettingsPasswordCard({ role = 'account' }) {
               id={`${role}-pw-current`}
               type="password"
               autoComplete="current-password"
+              placeholder={isEditingPassword ? 'Enter current password' : '••••••••••••'}
               value={passwords.current_password}
+              readOnly={!isEditingPassword}
+              disabled={!isEditingPassword}
               onChange={(event) => {
                 setPasswords((prev) => ({ ...prev, current_password: event.target.value }));
                 setError('');
@@ -268,7 +298,10 @@ export function SettingsPasswordCard({ role = 'account' }) {
               id={`${role}-pw-next`}
               type="password"
               autoComplete="new-password"
+              placeholder={isEditingPassword ? 'At least 8 characters' : '••••••••••••'}
               value={passwords.password}
+              readOnly={!isEditingPassword}
+              disabled={!isEditingPassword}
               onChange={(event) => {
                 setPasswords((prev) => ({ ...prev, password: event.target.value }));
                 setError('');
@@ -282,7 +315,10 @@ export function SettingsPasswordCard({ role = 'account' }) {
               id={`${role}-pw-confirm`}
               type="password"
               autoComplete="new-password"
+              placeholder={isEditingPassword ? 'Re-enter new password' : '••••••••••••'}
               value={passwords.password_confirmation}
+              readOnly={!isEditingPassword}
+              disabled={!isEditingPassword}
               onChange={(event) => {
                 setPasswords((prev) => ({ ...prev, password_confirmation: event.target.value }));
                 setError('');
@@ -295,11 +331,16 @@ export function SettingsPasswordCard({ role = 'account' }) {
         {error && <p className="salo-settings-field-error" role="alert">{error}</p>}
         {status && <p className="salo-settings-notice" role="status">{status}</p>}
 
-        <div>
-          <Button type="submit" variant="primary" size="sm" loading={saving}>
-            Update password
-          </Button>
-        </div>
+        {isEditingPassword && (
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <Button type="submit" variant="primary" size="sm" loading={saving}>
+              Save password
+            </Button>
+            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={handleCancelPasswordEdit}>
+              Cancel
+            </Button>
+          </div>
+        )}
       </form>
     </SettingsCard>
   );
@@ -319,6 +360,7 @@ export function SettingsAccountSection({
   const { user: authUser, updateUser } = useAuth();
   const activeUser = user || authUser;
   const [switchOpen, setSwitchOpen] = useState(false);
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileForm, setProfileForm] = useState(() => ({
     username: activeUser?.username || '',
     first_name: activeUser?.first_name || '',
@@ -362,8 +404,22 @@ export function SettingsAccountSection({
         activeUser.owned_restaurants.some((r) => ['approved', 'active'].includes(String(r?.restaurant_status || '').toLowerCase()))
     );
 
+  const handleCancelProfileEdit = () => {
+    setProfileForm({
+      username: activeUser?.username || '',
+      first_name: activeUser?.first_name || '',
+      middle_initial: activeUser?.middle_initial || '',
+      last_name: activeUser?.last_name || '',
+      phone_number: activeUser?.phone_number || '',
+      date_of_birth: activeUser?.date_of_birth || '',
+    });
+    setProfileError('');
+    setIsEditingProfile(false);
+  };
+
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
+    if (!isEditingProfile) return;
     setProfileError('');
     setProfileStatus('');
     setProfileSaving(true);
@@ -377,6 +433,7 @@ export function SettingsAccountSection({
         : profileForm;
       const updatedUser = await accountService.updateProfile(payload);
       updateUser?.(updatedUser);
+      setIsEditingProfile(false);
       setProfileStatus('Profile updated.');
     } catch (err) {
       setProfileError(err?.message || 'Unable to update profile.');
@@ -415,6 +472,20 @@ export function SettingsAccountSection({
             ? 'Your legal name and date of birth are locked to protect your verified Rider / Restaurant Owner identity.'
             : 'Update your personal details and contact number.'
         }
+        actions={!isEditingProfile ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setProfileError('');
+              setProfileStatus('');
+              setIsEditingProfile(true);
+            }}
+          >
+            Edit profile
+          </Button>
+        ) : null}
       >
         <form onSubmit={handleProfileSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {isVerifiedPartner && (
@@ -428,6 +499,8 @@ export function SettingsAccountSection({
                 id={`settings-username-${role}`}
                 type="text"
                 value={profileForm.username}
+                readOnly={!isEditingProfile}
+                disabled={!isEditingProfile}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, username: event.target.value }))}
                 required
               />
@@ -442,8 +515,8 @@ export function SettingsAccountSection({
                 id={`settings-first-name-${role}`}
                 type="text"
                 value={profileForm.first_name}
-                readOnly={isVerifiedPartner}
-                disabled={isVerifiedPartner}
+                readOnly={!isEditingProfile || isVerifiedPartner}
+                disabled={!isEditingProfile || isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, first_name: event.target.value }))}
                 required
               />
@@ -459,8 +532,8 @@ export function SettingsAccountSection({
                 type="text"
                 maxLength={1}
                 value={profileForm.middle_initial}
-                readOnly={isVerifiedPartner}
-                disabled={isVerifiedPartner}
+                readOnly={!isEditingProfile || isVerifiedPartner}
+                disabled={!isEditingProfile || isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, middle_initial: event.target.value }))}
               />
             </SettingsField>
@@ -474,8 +547,8 @@ export function SettingsAccountSection({
                 id={`settings-last-name-${role}`}
                 type="text"
                 value={profileForm.last_name}
-                readOnly={isVerifiedPartner}
-                disabled={isVerifiedPartner}
+                readOnly={!isEditingProfile || isVerifiedPartner}
+                disabled={!isEditingProfile || isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, last_name: event.target.value }))}
                 required
               />
@@ -486,6 +559,8 @@ export function SettingsAccountSection({
                 id={`settings-phone-${role}`}
                 type="tel"
                 value={profileForm.phone_number}
+                readOnly={!isEditingProfile}
+                disabled={!isEditingProfile}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, phone_number: event.target.value }))}
                 placeholder="e.g. +63 917 123 4567"
               />
@@ -500,8 +575,8 @@ export function SettingsAccountSection({
                 id={`settings-dob-${role}`}
                 type="date"
                 value={profileForm.date_of_birth}
-                readOnly={isVerifiedPartner}
-                disabled={isVerifiedPartner}
+                readOnly={!isEditingProfile || isVerifiedPartner}
+                disabled={!isEditingProfile || isVerifiedPartner}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, date_of_birth: event.target.value }))}
               />
             </SettingsField>
@@ -510,11 +585,16 @@ export function SettingsAccountSection({
           {profileError && <p className="salo-settings-field-error" role="alert">{profileError}</p>}
           {profileStatus && <p className="salo-settings-notice" role="status">{profileStatus}</p>}
 
-          <div>
-            <Button type="submit" variant="primary" size="sm" loading={profileSaving}>
-              Save profile
-            </Button>
-          </div>
+          {isEditingProfile && (
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Button type="submit" variant="primary" size="sm" loading={profileSaving}>
+                Save profile
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={profileSaving} onClick={handleCancelProfileEdit}>
+                Cancel
+              </Button>
+            </div>
+          )}
         </form>
       </SettingsCard>
 
@@ -526,6 +606,7 @@ export function SettingsAccountSection({
               type="email"
               value={emailValue ?? profileEmail}
               readOnly
+              disabled
             />
           </SettingsField>
 

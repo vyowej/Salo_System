@@ -210,7 +210,7 @@ class OwnerTableService
         );
         $targetRestaurantId = (int) $restaurant->restaurant_id;
 
-        $tableName = trim((string) $validated['table_name']);
+        $requestedTableName = isset($validated['table_name']) ? trim((string) $validated['table_name']) : '';
         $seatingCapacity = (int) $validated['seating_capacity'];
         $minPartySize = array_key_exists('min_party_size', $validated) && $validated['min_party_size'] !== null
             ? (int) $validated['min_party_size']
@@ -229,12 +229,14 @@ class OwnerTableService
             ? trim((string) $validated['description'])
             : null;
 
-        $this->assertUniqueTableName($targetRestaurantId, $tableName);
+        if ($requestedTableName !== '') {
+            $this->assertUniqueTableName($targetRestaurantId, $requestedTableName);
+        }
 
         try {
             $tableId = DB::transaction(function () use (
                 $targetRestaurantId,
-                $tableName,
+                $requestedTableName,
                 $seatingCapacity,
                 $minPartySize,
                 $diningArea,
@@ -243,6 +245,9 @@ class OwnerTableService
                 $request,
             ): int {
                 $timestamp = CarbonImmutable::now('Asia/Manila')->format('Y-m-d H:i:s');
+                $tableName = $requestedTableName !== ''
+                    ? $requestedTableName
+                    : $this->generateNextTableCode($targetRestaurantId, $diningArea);
 
                 $id = (int) DB::table('restaurant_tables')->insertGetId([
                     'restaurant_id' => $targetRestaurantId,
@@ -287,6 +292,86 @@ class OwnerTableService
         }
 
         return $this->showTable($user, $tableId, $targetRestaurantId, null, $now);
+    }
+
+    private function generateNextTableCode(int $restaurantId, ?string $diningArea): string
+    {
+        $prefix = $this->resolveTableCodePrefix($diningArea);
+
+        $existingNames = DB::table('restaurant_tables')
+            ->where('restaurant_id', $restaurantId)
+            ->lockForUpdate()
+            ->pluck('table_name');
+
+        $existingLower = [];
+        $maxNum = 0;
+        $pattern = '/^'.preg_quote($prefix, '/').'-(\d+)$/i';
+
+        foreach ($existingNames as $name) {
+            $trimmed = trim((string) $name);
+            $existingLower[mb_strtolower($trimmed)] = true;
+            if (preg_match($pattern, $trimmed, $matches)) {
+                $num = (int) $matches[1];
+                if ($num > $maxNum) {
+                    $maxNum = $num;
+                }
+            }
+        }
+
+        $nextNum = $maxNum + 1;
+        do {
+            $candidate = sprintf('%s-%02d', $prefix, $nextNum);
+            $nextNum++;
+        } while (isset($existingLower[mb_strtolower($candidate)]));
+
+        return $candidate;
+    }
+
+    private function resolveTableCodePrefix(?string $diningArea): string
+    {
+        $normalized = strtolower(trim((string) $diningArea));
+        if ($normalized === '' || $normalized === 'general' || $normalized === 'general dining area') {
+            return 'T';
+        }
+
+        $presetMap = [
+            'indoor' => 'IN',
+            'indoor dining' => 'IN',
+            'main dining' => 'MD',
+            'outdoor' => 'OUT',
+            'outdoor seating' => 'OUT',
+            'patio' => 'PAT',
+            'vip' => 'VIP',
+            'vip room' => 'VIP',
+            'vip lounge' => 'VIP',
+            'terrace' => 'TER',
+            'balcony' => 'BAL',
+            'bar' => 'BAR',
+            'bar counter' => 'BAR',
+            'garden' => 'GDN',
+            'second floor' => '2F',
+            '2nd floor' => '2F',
+            'mezzanine' => 'MEZ',
+            'private room' => 'PRV',
+        ];
+
+        if (isset($presetMap[$normalized])) {
+            return $presetMap[$normalized];
+        }
+
+        $words = preg_split('/[^a-z0-9]+/i', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (count($words) >= 2) {
+            $initials = '';
+            foreach (array_slice($words, 0, 3) as $word) {
+                $initials .= strtoupper($word[0]);
+            }
+
+            return $initials !== '' ? $initials : 'T';
+        }
+
+        $alnum = strtoupper((string) preg_replace('/[^a-z0-9]/i', '', $normalized));
+
+        return $alnum !== '' ? substr($alnum, 0, 3) : 'T';
     }
 
     /**

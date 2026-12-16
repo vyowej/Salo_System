@@ -15,8 +15,10 @@ class StoreOwnerTableRequest extends FormRequest
     {
         $updates = [];
 
-        if ($this->has('table_name') && is_string($this->input('table_name'))) {
-            $updates['table_name'] = trim($this->input('table_name'));
+        if ($this->has('table_name')) {
+            $rawName = $this->input('table_name');
+            $trimmedName = is_string($rawName) ? trim($rawName) : $rawName;
+            $updates['table_name'] = ($trimmedName === '' || $trimmedName === null) ? null : $trimmedName;
         }
 
         if ($this->has('dining_area')) {
@@ -42,7 +44,7 @@ class StoreOwnerTableRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'table_name' => ['required', 'string', 'max:50'],
+            'table_name' => ['nullable', 'string', 'max:50'],
             'seating_capacity' => ['required', 'integer', 'min:1', 'max:100'],
             'min_party_size' => ['nullable', 'integer', 'min:1', 'lte:seating_capacity'],
             'dining_area' => ['nullable', 'string', 'max:100'],

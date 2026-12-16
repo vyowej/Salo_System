@@ -84,6 +84,8 @@ export default function OwnerSettingsPage() {
 
   const canEditBusiness = isOwner && (can?.('business.profile.edit') ?? true);
   const canManagePhotos = isOwner && (can?.('business.photos.manage') ?? true);
+  const [isEditingBusiness, setIsEditingBusiness] = useState(false);
+  const canModifyBusiness = canEditBusiness && isEditingBusiness;
 
   const [activeSection, setActiveSection] = useState(sections[0]?.id || 'business');
   const visibleSection = sections.some((section) => section.id === activeSection)
@@ -217,6 +219,7 @@ export default function OwnerSettingsPage() {
       }
 
       setDirty(false);
+      setIsEditingBusiness(false);
       setLoadingState('ready');
     } catch {
       setLoadingState('error');
@@ -320,6 +323,7 @@ export default function OwnerSettingsPage() {
         setSavedAccountSettings(merged);
       }
       setDirty(false);
+      setIsEditingBusiness(false);
       setNotice(isOwner ? 'Restaurant settings saved.' : 'Account settings saved.');
       if (canEditBusiness) {
         notifyRestaurantAvailabilityUpdated({
@@ -342,8 +346,34 @@ export default function OwnerSettingsPage() {
     if (savedForm) setForm(savedForm);
     setAccountSettings(savedAccountSettings);
     setDirty(false);
+    setIsEditingBusiness(false);
     setNotice('');
   };
+
+  const businessEditActions = canEditBusiness ? (
+    isEditingBusiness ? (
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <Button type="button" variant="primary" size="sm" loading={saving} onClick={handleSave}>
+          Save changes
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={saving} onClick={handleDiscard}>
+          Cancel
+        </Button>
+      </div>
+    ) : (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setNotice('');
+          setIsEditingBusiness(true);
+        }}
+      >
+        Edit settings
+      </Button>
+    )
+  ) : null;
 
   const handlePickImage = (target, event) => {
     const file = event.target.files?.[0];
@@ -516,6 +546,7 @@ export default function OwnerSettingsPage() {
             <SettingsCard
               title="Service Channels"
               description="Enable or disable ordering channels offered by your restaurant."
+              actions={businessEditActions}
             >
               <div className="salo-settings-toggle-list">
                 <SettingsToggleRow
@@ -523,7 +554,7 @@ export default function OwnerSettingsPage() {
                   label="Delivery orders"
                   description="Allow customers to place delivery orders within your service radius."
                   checked={form?.offers_delivery}
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   onChange={(checked) => updateField('offers_delivery', checked)}
                 />
                 <SettingsToggleRow
@@ -531,7 +562,7 @@ export default function OwnerSettingsPage() {
                   label="Self-pickup orders"
                   description="Allow customers to order ahead and pick up at your counter."
                   checked={form?.offers_pickup}
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   onChange={(checked) => updateField('offers_pickup', checked)}
                 />
                 <SettingsToggleRow
@@ -539,7 +570,7 @@ export default function OwnerSettingsPage() {
                   label="Dine-in service"
                   description="Show dine-in availability on your SALO storefront."
                   checked={form?.offers_dine_in}
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   onChange={(checked) => updateField('offers_dine_in', checked)}
                 />
               </div>
@@ -552,7 +583,7 @@ export default function OwnerSettingsPage() {
                     min="0.5"
                     max="100"
                     step="0.5"
-                    disabled={!canEditBusiness}
+                    disabled={!canModifyBusiness}
                     value={form?.delivery_radius ?? ''}
                     onChange={(e) => updateField('delivery_radius', e.target.value)}
                   />
@@ -567,6 +598,7 @@ export default function OwnerSettingsPage() {
           <SettingsCard
             title="Order Acceptance & Inventory"
             description="Control live order intake and when tracked menu stock is deducted."
+            actions={businessEditActions}
           >
             <div className="salo-settings-toggle-list">
               <SettingsToggleRow
@@ -574,7 +606,7 @@ export default function OwnerSettingsPage() {
                 label="Accepting new orders"
                 description="Pause incoming orders temporarily during peak hours or kitchen prep."
                 checked={form?.accepting_orders}
-                disabled={!canEditBusiness}
+                disabled={!canModifyBusiness}
                 onChange={(checked) => updateField('accepting_orders', checked)}
               />
             </div>
@@ -583,7 +615,7 @@ export default function OwnerSettingsPage() {
               <SettingsField id="owner-inventory-mode" label="Inventory deduction mode">
                 <select
                   id="owner-inventory-mode"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.inventory_deduction_mode || 'manual'}
                   onChange={(e) => updateField('inventory_deduction_mode', e.target.value)}
                 >
@@ -601,6 +633,7 @@ export default function OwnerSettingsPage() {
           <SettingsCard
             title="Reservation settings"
             description="Configure table booking rules, deposits, and fees. Deposits are collected directly by your restaurant (no online payment gateway)."
+            actions={businessEditActions}
           >
             <div className="salo-settings-toggle-list">
               <SettingsToggleRow
@@ -608,7 +641,7 @@ export default function OwnerSettingsPage() {
                 label="Enable table reservations"
                 description="Allow customers to request table reservations from your storefront."
                 checked={form?.accepts_reservations}
-                disabled={!canEditBusiness}
+                disabled={!canModifyBusiness}
                 onChange={(checked) => updateField('accepts_reservations', checked)}
               />
               <SettingsToggleRow
@@ -616,7 +649,7 @@ export default function OwnerSettingsPage() {
                 label="Currently accepting new bookings"
                 description="Temporarily pause reservation requests without disabling the feature."
                 checked={form?.accepting_reservations}
-                disabled={!canEditBusiness || !form?.accepts_reservations}
+                disabled={!canModifyBusiness || !form?.accepts_reservations}
                 onChange={(checked) => updateField('accepting_reservations', checked)}
               />
               <SettingsToggleRow
@@ -628,7 +661,7 @@ export default function OwnerSettingsPage() {
                     : 'Automatically confirm new bookings when a matching table is available.'
                 }
                 checked={Boolean(form?.reservation_auto_confirm)}
-                disabled={!canEditBusiness || Boolean(form?.reservation_deposit_required)}
+                disabled={!canModifyBusiness || Boolean(form?.reservation_deposit_required)}
                 onChange={(checked) => updateField('reservation_auto_confirm', checked)}
               />
               {fieldErrors.reservation_auto_confirm && (
@@ -639,7 +672,7 @@ export default function OwnerSettingsPage() {
                 label="Require non-refundable reservation fee"
                 description="Require a flat non-refundable reservation fee for new bookings, paid upfront at checkout."
                 checked={Boolean(form?.reservation_deposit_required)}
-                disabled={!canEditBusiness}
+                disabled={!canModifyBusiness}
                 onChange={(checked) => updateField('reservation_deposit_required', checked)}
               />
             </div>
@@ -660,7 +693,7 @@ export default function OwnerSettingsPage() {
                   type="number"
                   min="1"
                   max="365"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_max_advance_days ?? 30}
                   onChange={(e) => updateField('reservation_max_advance_days', e.target.value)}
                 />
@@ -679,7 +712,7 @@ export default function OwnerSettingsPage() {
                   type="number"
                   min="0"
                   max="168"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_min_notice_hours ?? 2}
                   onChange={(e) => updateField('reservation_min_notice_hours', e.target.value)}
                 />
@@ -696,7 +729,7 @@ export default function OwnerSettingsPage() {
                   type="number"
                   min="1"
                   max="100"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_max_party_size ?? 8}
                   onChange={(e) => updateField('reservation_max_party_size', e.target.value)}
                 />
@@ -713,7 +746,7 @@ export default function OwnerSettingsPage() {
                   type="number"
                   min="0"
                   max="1440"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_cancellation_cutoff_minutes ?? 120}
                   onChange={(e) => updateField('reservation_cancellation_cutoff_minutes', e.target.value)}
                 />
@@ -730,7 +763,7 @@ export default function OwnerSettingsPage() {
                   type="number"
                   min="15"
                   max="1440"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_pending_expiry_minutes ?? 120}
                   onChange={(e) => updateField('reservation_pending_expiry_minutes', e.target.value)}
                 />
@@ -748,7 +781,7 @@ export default function OwnerSettingsPage() {
                   min="0"
                   max="100000"
                   step="0.01"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_deposit_amount ?? 0}
                   onChange={(e) => updateField('reservation_deposit_amount', e.target.value)}
                 />
@@ -766,7 +799,7 @@ export default function OwnerSettingsPage() {
                   min="0"
                   max="100000"
                   step="0.01"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_service_fee ?? 0}
                   onChange={(e) => updateField('reservation_service_fee', e.target.value)}
                 />
@@ -784,7 +817,7 @@ export default function OwnerSettingsPage() {
                   min="0"
                   max="10000"
                   step="0.01"
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_overtime_fee_per_hour ?? 100}
                   onChange={(e) => updateField('reservation_overtime_fee_per_hour', e.target.value)}
                 />
@@ -801,7 +834,7 @@ export default function OwnerSettingsPage() {
                 <textarea
                   id="owner-res-notes"
                   rows={3}
-                  disabled={!canEditBusiness}
+                  disabled={!canModifyBusiness}
                   value={form?.reservation_notes || ''}
                   onChange={(e) => updateField('reservation_notes', e.target.value)}
                   placeholder="Optional arrival grace period or table holding notes"

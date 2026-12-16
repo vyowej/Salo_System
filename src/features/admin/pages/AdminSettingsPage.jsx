@@ -37,6 +37,13 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
   const [baseDistanceKm, setBaseDistanceKm] = useState('1');
   const [perExtraKm, setPerExtraKm] = useState('10.00');
   const [maxFee, setMaxFee] = useState('120.00');
+  const [savedFees, setSavedFees] = useState({
+    baseFee: '25.00',
+    baseDistanceKm: '1',
+    perExtraKm: '10.00',
+    maxFee: '120.00',
+  });
+  const [isEditingFees, setIsEditingFees] = useState(false);
   const [feeLoading, setFeeLoading] = useState(true);
   const [feeLoadError, setFeeLoadError] = useState('');
   const [feeSaving, setFeeSaving] = useState(false);
@@ -56,10 +63,17 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
     try {
       const data = await adminApiService.getFeesConfig();
       if (data) {
-        setBaseFee(String(data.base_fee_formatted ?? data.base_fee ?? '25.00'));
-        setBaseDistanceKm(String(data.base_distance_km ?? '1'));
-        setPerExtraKm(String(data.per_extra_km_formatted ?? data.per_extra_km ?? '10.00'));
-        setMaxFee(String(data.max_fee_formatted ?? data.max_fee ?? '120.00'));
+        const nextFees = {
+          baseFee: String(data.base_fee_formatted ?? data.base_fee ?? '25.00'),
+          baseDistanceKm: String(data.base_distance_km ?? '1'),
+          perExtraKm: String(data.per_extra_km_formatted ?? data.per_extra_km ?? '10.00'),
+          maxFee: String(data.max_fee_formatted ?? data.max_fee ?? '120.00'),
+        };
+        setBaseFee(nextFees.baseFee);
+        setBaseDistanceKm(nextFees.baseDistanceKm);
+        setPerExtraKm(nextFees.perExtraKm);
+        setMaxFee(nextFees.maxFee);
+        setSavedFees(nextFees);
       }
     } catch (err) {
       setFeeLoadError(err?.message || 'Unable to load current delivery fee settings.');
@@ -79,9 +93,18 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
     cap: Number(maxFee),
   }), [baseFee, baseDistanceKm, perExtraKm, maxFee]);
 
+  const handleCancelFeesEdit = () => {
+    setBaseFee(savedFees.baseFee);
+    setBaseDistanceKm(savedFees.baseDistanceKm);
+    setPerExtraKm(savedFees.perExtraKm);
+    setMaxFee(savedFees.maxFee);
+    setFeeError('');
+    setIsEditingFees(false);
+  };
+
   const handleSaveFees = async (e) => {
     e.preventDefault();
-    if (!canEditFees) return;
+    if (!canEditFees || !isEditingFees) return;
 
     setFeeNotice('');
     setFeeError('');
@@ -113,10 +136,18 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
         max_fee: maxFee.trim(),
         reason: 'Updated delivery fee settings from Admin Settings.',
       });
-      setBaseFee(String(updated?.base_fee_formatted ?? updated?.base_fee ?? baseFee));
-      setBaseDistanceKm(String(updated?.base_distance_km ?? baseDistanceKm));
-      setPerExtraKm(String(updated?.per_extra_km_formatted ?? updated?.per_extra_km ?? perExtraKm));
-      setMaxFee(String(updated?.max_fee_formatted ?? updated?.max_fee ?? maxFee));
+      const nextFees = {
+        baseFee: String(updated?.base_fee_formatted ?? updated?.base_fee ?? baseFee),
+        baseDistanceKm: String(updated?.base_distance_km ?? baseDistanceKm),
+        perExtraKm: String(updated?.per_extra_km_formatted ?? updated?.per_extra_km ?? perExtraKm),
+        maxFee: String(updated?.max_fee_formatted ?? updated?.max_fee ?? maxFee),
+      };
+      setBaseFee(nextFees.baseFee);
+      setBaseDistanceKm(nextFees.baseDistanceKm);
+      setPerExtraKm(nextFees.perExtraKm);
+      setMaxFee(nextFees.maxFee);
+      setSavedFees(nextFees);
+      setIsEditingFees(false);
       setFeeNotice('Delivery fee settings updated for new checkouts.');
       window.dispatchEvent(new CustomEvent('salo:deliveryFeeUpdated', {
         detail: { flat_delivery_fee: Number(updated?.base_fee ?? baseFee) },
@@ -166,6 +197,21 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
           <SettingsCard
             title="Delivery & Order Fees"
             description="Base delivery fee covers the base distance, plus extra per-km up to the maximum cap. Small order fee (₱15 under ₱100) applies automatically on delivery orders."
+            actions={canEditFees && !isEditingFees ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={feeLoading}
+                onClick={() => {
+                  setFeeError('');
+                  setFeeNotice('');
+                  setIsEditingFees(true);
+                }}
+              >
+                Edit fees
+              </Button>
+            ) : null}
           >
             {feeLoadError && (
               <div
@@ -199,7 +245,8 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
                     step="0.01"
                     min="0"
                     value={baseFee}
-                    disabled={feeLoading || !canEditFees}
+                    readOnly={!isEditingFees}
+                    disabled={feeLoading || !canEditFees || !isEditingFees}
                     onChange={(e) => setBaseFee(e.target.value)}
                   />
                 </SettingsField>
@@ -210,7 +257,8 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
                     step="1"
                     min="1"
                     value={baseDistanceKm}
-                    disabled={feeLoading || !canEditFees}
+                    readOnly={!isEditingFees}
+                    disabled={feeLoading || !canEditFees || !isEditingFees}
                     onChange={(e) => setBaseDistanceKm(e.target.value)}
                   />
                 </SettingsField>
@@ -221,7 +269,8 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
                     step="0.01"
                     min="0"
                     value={perExtraKm}
-                    disabled={feeLoading || !canEditFees}
+                    readOnly={!isEditingFees}
+                    disabled={feeLoading || !canEditFees || !isEditingFees}
                     onChange={(e) => setPerExtraKm(e.target.value)}
                   />
                 </SettingsField>
@@ -232,7 +281,8 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
                     step="0.01"
                     min="0"
                     value={maxFee}
-                    disabled={feeLoading || !canEditFees}
+                    readOnly={!isEditingFees}
+                    disabled={feeLoading || !canEditFees || !isEditingFees}
                     onChange={(e) => setMaxFee(e.target.value)}
                   />
                 </SettingsField>
@@ -286,10 +336,13 @@ export default function AdminSettingsPage({ initialSection = 'fees' }) {
                 </p>
               )}
 
-              {canEditFees && (
-                <div>
+              {canEditFees && isEditingFees && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <Button type="submit" variant="primary" size="sm" disabled={feeLoading || feeSaving}>
                     {feeSaving ? 'Saving...' : 'Save Fee Settings'}
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" disabled={feeSaving} onClick={handleCancelFeesEdit}>
+                    Cancel
                   </Button>
                 </div>
               )}

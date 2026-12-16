@@ -332,6 +332,15 @@
   outline-offset: 1px;
 }
 
+.salo-settings-field input:disabled,
+.salo-settings-field select:disabled,
+.salo-settings-field textarea:disabled {
+  background: var(--bg-secondary, #f5f2ed);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
 .salo-settings-field-hint {
   margin: 0;
   color: var(--text-muted);

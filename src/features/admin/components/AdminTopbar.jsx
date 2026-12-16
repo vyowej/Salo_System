@@ -148,7 +148,7 @@ export default function AdminTopbar({
         roleTone={ROLE_META.admin.tone}
         actions={actionsNode}
         notificationsSlot={notificationsSlot}
-        showThemeToggle
+        showThemeToggle={false}
         showMobileBrand={false}
         profileButton={(
           <ProfileMenu

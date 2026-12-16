@@ -297,10 +297,10 @@ export default function RiderSettingsPage() {
             >
               <div className="salo-settings-form-grid">
                 <SettingsField id="rider-em-name" label="Emergency Contact">
-                  <input id="rider-em-name" type="text" readOnly value={riderProfile?.emergency_contact_name || '—'} />
+                  <input id="rider-em-name" type="text" readOnly disabled value={riderProfile?.emergency_contact_name || '—'} />
                 </SettingsField>
                 <SettingsField id="rider-em-phone" label="Emergency Phone">
-                  <input id="rider-em-phone" type="text" readOnly value={riderProfile?.emergency_contact_phone || '—'} />
+                  <input id="rider-em-phone" type="text" readOnly disabled value={riderProfile?.emergency_contact_phone || '—'} />
                 </SettingsField>
               </div>
               <div style={{ marginTop: '8px' }}>
@@ -366,7 +366,7 @@ export default function RiderSettingsPage() {
                   </div>
                 </SettingsField>
                 <SettingsField id="rider-city-check" label="Base City">
-                  <input id="rider-city-check" type="text" readOnly value={riderProfile?.base_city || '—'} />
+                  <input id="rider-city-check" type="text" readOnly disabled value={riderProfile?.base_city || '—'} />
                 </SettingsField>
               </div>
             </div>
