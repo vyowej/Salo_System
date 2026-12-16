@@ -358,8 +358,14 @@ class RestaurantBranchService
                 continue;
             }
 
-            $clonedPhoto = $item->photo_image
-                ? $fileStorage->copyPublicImageToCategory((string) $item->photo_image, [
+            $sourcePhoto = ($item->photo_image !== null && trim((string) $item->photo_image) !== '')
+                ? (string) $item->photo_image
+                : (($item->published_photo_image !== null && trim((string) $item->published_photo_image) !== '')
+                    ? (string) $item->published_photo_image
+                    : null);
+
+            $clonedPhoto = $sourcePhoto !== null
+                ? $fileStorage->copyPublicImageToCategory($sourcePhoto, [
                     'brand_restaurant_id' => $targetBrandId,
                     'restaurant_id' => $targetRestaurantId,
                     'restaurant_name' => $targetName,

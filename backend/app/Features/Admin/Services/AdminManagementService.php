@@ -193,7 +193,7 @@ class AdminManagementService
             ->whereIn('application_status', ['submitted', 'pending_review', 'under_review', 'resubmitted'])
             ->count();
         $pendingPermits = (int) DB::table('branch_permits')
-            ->whereIn('permit_status', ['submitted', 'under_review'])
+            ->whereIn('permit_status', ['pending_review', 'submitted', 'under_review'])
             ->count();
         $codSubmitted = (int) DB::table('deliveries')
             ->where('delivery_status', 'delivered')

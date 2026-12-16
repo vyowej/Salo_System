@@ -447,8 +447,13 @@ class FileStorageService
 
         $ext = strtolower(pathinfo($relative, PATHINFO_EXTENSION)) ?: 'jpg';
         $targetRestaurantId = (int) ($targetOwnerContext['restaurant_id'] ?? 0);
-        $newRelative = "restaurants/{$targetRestaurantId}/menu/".Str::uuid()->toString().'.'.$ext;
-        Storage::disk('public')->copy($relative, $newRelative);
+        $targetDir = "restaurants/{$targetRestaurantId}/menu";
+        Storage::disk('public')->makeDirectory($targetDir);
+
+        $newRelative = "{$targetDir}/".Str::uuid()->toString().'.'.$ext;
+        if (! Storage::disk('public')->copy($relative, $newRelative)) {
+            return $relative;
+        }
 
         return $newRelative;
     }

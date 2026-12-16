@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AdminLayout from '../../../layouts/AdminLayout';
 import adminApiService from '../../../services/adminApiService';
 
@@ -88,11 +88,13 @@ function mapRestaurant(row) {
 }
 
 export default function AdminRestaurantsPage() {
+  const navigate = useNavigate();
   const { permissions } = useAdminSession();
   const { query: globalQuery } = useAdminPageSearch({ scopeLabel: 'Restaurants', placeholder: 'Search restaurants by name, owner, city, status', searchableFields: ['name', 'ownerName', 'ownerEmail', 'address', 'zone', 'status'] });
   const [restaurants, setRestaurants] = useState([]);
   const [meta, setMeta] = useState({ current_page: 1, last_page: 1, per_page: 15, total: 0 });
   const [pendingApplicationsCount, setPendingApplicationsCount] = useState(0);
+  const [pendingPermitsCount, setPendingPermitsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [view, setView] = useState('Directory');
@@ -115,7 +117,7 @@ export default function AdminRestaurantsPage() {
     setLoading(true);
     setError('');
     try {
-      const [restData, appData] = await Promise.all([
+      const [restData, appData, permitData] = await Promise.all([
         adminApiService.getRestaurants({
           search: effectiveSearch,
           status: statusFilter,
@@ -123,6 +125,7 @@ export default function AdminRestaurantsPage() {
           per_page: 15,
         }),
         adminApiService.getApplications({ type: 'restaurant', per_page: 100 }),
+        adminApiService.getBranchPermits({ status: 'pending_review', per_page: 1 }).catch(() => null),
       ]);
 
       const mapped = (restData?.items || []).map(mapRestaurant);
@@ -133,6 +136,7 @@ export default function AdminRestaurantsPage() {
         ['pending', 'under_review', 'needs_revision'].includes(String(item.application_status || '').toLowerCase())
       ).length;
       setPendingApplicationsCount(pendingCount);
+      setPendingPermitsCount(Number(permitData?.meta?.total ?? 0));
     } catch (err) {
       setError(err?.message || 'Failed to load restaurants from the server.');
     } finally {
@@ -273,6 +277,10 @@ export default function AdminRestaurantsPage() {
         <RowActionMenu
           ariaLabel={`Actions for ${restaurant.name}`}
           items={[
+            !restaurant.isMainBranch && {
+              label: 'Review branch permit',
+              onClick: () => navigate('/admin/branch-permits'),
+            },
             restaurant.status === 'Suspended' && canActivate && {
               label: 'Reactivate',
               onClick: () => askAction(restaurant, 'Reactivate'),
@@ -310,7 +318,12 @@ export default function AdminRestaurantsPage() {
         <PageHeader
           title="Restaurant Partners"
           description="Manage approved restaurant partners, service coverage, account status, and operating performance."
-          actions={<Link className="admin-action-button" to="/admin/applications?type=restaurant">Pending applications ({pendingApplicationsCount})</Link>}
+          actions={(
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Link className="admin-action-button" to="/admin/branch-permits">Branch permits ({pendingPermitsCount})</Link>
+              <Link className="admin-action-button" to="/admin/applications?type=restaurant">Pending applications ({pendingApplicationsCount})</Link>
+            </div>
+          )}
         />
         {notice && <p className="admin-inline-notice" role="status">{notice}</p>}
         {error && (
