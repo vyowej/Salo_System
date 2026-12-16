@@ -26,14 +26,14 @@ export const INVENTORY_MENU_DISPLAY = Object.freeze({
   page: Object.freeze({
     eyebrow: 'Restaurant operations',
     title: 'Inventory',
-    description: 'Track menu item stock and configure deduction when orders are completed.',
+    description: 'Track menu item stock and choose when automatic stock deduction happens.',
     loading: 'Loading inventory...',
     loadErrorTitle: 'Inventory could not be loaded',
   }),
   settings: Object.freeze({
     ariaLabel: 'Stock deduction settings',
     title: 'Order stock deduction',
-    description: 'On-completion deductions apply to tracked menu quantities and are recorded once per order.',
+    description: 'Automatic deduction can happen at checkout or order completion. Manual mode leaves stock unchanged by orders.',
     fieldLabel: 'Deduction mode',
     fieldAriaLabel: 'Inventory deduction mode',
     saving: 'Saving deduction mode...',
@@ -41,6 +41,7 @@ export const INVENTORY_MENU_DISPLAY = Object.freeze({
     modes: Object.freeze([
       Object.freeze({ value: 'manual', label: 'Manual (default)' }),
       Object.freeze({ value: 'on_completion', label: 'On order completion' }),
+      Object.freeze({ value: 'on_checkout', label: 'When order is placed' }),
     ]),
   }),
   errors: Object.freeze({

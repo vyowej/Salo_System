@@ -66,6 +66,17 @@ export const OWNER_NAV_CONFIG = [
     ),
   },
   {
+    id: 'inventory',
+    label: 'Inventory',
+    href: '/owner/inventory',
+    icon: (
+      <svg {...iconProps}>
+        <path d="M4 7.5L12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+        <path d="M4.5 7.8L12 12l7.5-4.2M12 12v8.5M8 5.3l8 4.5" />
+      </svg>
+    ),
+  },
+  {
     id: 'promotions',
     label: 'Vouchers',
     href: '/owner/promotions',

@@ -316,6 +316,12 @@ class User extends Authenticatable
             return [];
         }
 
+        $normalized = match ($normalized) {
+            'order handler' => 'order staff',
+            'reservation handler' => 'reservation staff',
+            default => $normalized,
+        };
+
         $map = (array) config('salo.staff.position_permissions', []);
         foreach ($map as $configuredPosition => $permissions) {
             if (strtolower(trim((string) $configuredPosition)) === $normalized) {
@@ -397,6 +403,12 @@ class User extends Authenticatable
         if ($normalized === '') {
             return false;
         }
+
+        $normalized = match ($normalized) {
+            'order handler' => 'order staff',
+            'reservation handler' => 'reservation staff',
+            default => $normalized,
+        };
 
         $allowed = array_map(
             static fn (mixed $item): string => strtolower(trim((string) $item)),

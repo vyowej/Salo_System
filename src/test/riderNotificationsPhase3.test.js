@@ -48,13 +48,19 @@ test('RiderLayout, RiderNotificationsMenu, and RiderNotificationsPage are wired 
   const layoutSrc = fs.readFileSync(path.resolve('src/layouts/RiderLayout.jsx'), 'utf8');
   const menuSrc = fs.readFileSync(path.resolve('src/features/rider/components/RiderNotificationsMenu.jsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.resolve('src/features/rider/pages/RiderNotificationsPage.jsx'), 'utf8');
+  const navSrc = fs.readFileSync(path.resolve('src/components/navigation/riderNavConfig.jsx'), 'utf8');
 
   assert.match(layoutSrc, /RiderNotificationsMenu/);
-  assert.match(layoutSrc, /notificationsSlot=\{<RiderNotificationsMenu \/>\}/);
+  assert.match(layoutSrc, /notificationsSlot=\{<RiderNotificationsMenu onUnreadCountsChange=\{setNotificationDestinationCounts\} \/>\}/);
+  assert.match(layoutSrc, /notificationDestinationCounts\[item\.id\]/);
+  assert.match(layoutSrc, /markMenuNotificationsRead\(item\.id\)/);
+  assert.doesNotMatch(navSrc, /id:\s*'notifications'/);
   assert.doesNotMatch(layoutSrc, /dashboard\?\.unread_notifications/);
 
   assert.match(menuSrc, /useWorkspaceNotifications\(/);
   assert.match(menuSrc, /workspace:\s*'rider'/);
+  assert.match(menuSrc, /pollIntervalMs:\s*30000/);
+  assert.match(menuSrc, /onUnreadCountsChange\?\.\(workspaceDestinationCounts\)/);
   assert.match(menuSrc, /markAsRead\(/);
   assert.match(menuSrc, /onMarkAllAsRead=\{markAllAsRead\}/);
   assert.match(menuSrc, /getNotificationRoute\(/);

@@ -161,7 +161,7 @@ class OwnerProfileController extends Controller
             'accepts_reservations' => ['sometimes', 'boolean'],
             'accepting_orders' => ['sometimes', 'boolean'],
             'accepting_reservations' => ['sometimes', 'boolean'],
-            'inventory_deduction_mode' => ['sometimes', 'string', 'in:manual,on_completion'],
+            'inventory_deduction_mode' => ['sometimes', 'string', 'in:manual,on_completion,on_checkout'],
             'delivery_radius' => ['sometimes', 'nullable', 'numeric', 'min:0.5', 'max:100'],
             'reservation_min_notice_hours' => ['sometimes', 'integer', 'min:0', 'max:168'],
             'reservation_max_party_size' => ['sometimes', 'integer', 'min:1', 'max:100'],

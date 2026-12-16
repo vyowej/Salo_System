@@ -355,26 +355,20 @@ class RiderPhaseR2BRouteExecutionTest extends TestCase
         // Legacy /picked-up bypass is blocked
         $this->actingAs($rider1)->postJson("/api/rider/deliveries/{$orderId}/picked-up")->assertStatus(409);
 
-        // Rider confirmation alone does not advance until restaurant staff confirms too.
+        // Rider confirmation alone completes pickup and advances the route to the next stop.
         $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
             'expected_route_version' => 1,
         ])->assertOk()
-            ->assertJsonPath('data.handoff_status', 'waiting_for_restaurant')
-            ->assertJsonPath('data.route.current_stop_seq', 1)
-            ->assertJsonPath('data.route.stops.0.rider_pickup_confirmed_at', fn ($value) => is_string($value));
-
-        $this->actingAs($rider1)
-            ->postJson("/api/restaurant/orders/{$orderId}/confirm-pickup-handoff?restaurant_id={$restaurantId}")
-            ->assertForbidden();
-
-        $this->actingAs($owner)
-            ->postJson("/api/restaurant/orders/{$orderId}/confirm-pickup-handoff?restaurant_id={$restaurantId}")
-            ->assertOk()
             ->assertJsonPath('data.handoff_status', 'completed')
-            ->assertJsonPath('data.order.order_status', 'out_for_delivery');
+            ->assertJsonPath('data.route.batch_status', 'in_progress')
+            ->assertJsonPath('data.route.current_stop_seq', 2)
+            ->assertJsonPath('data.route.route_version', 2)
+            ->assertJsonPath('data.route.stops.0.rider_pickup_confirmed_at', fn ($value) => is_string($value))
+            ->assertJsonPath('data.route.stops.0.stop_status', 'completed')
+            ->assertJsonPath('data.route.stops.1.stop_status', 'current');
 
-        // Once both sides confirm, the route advances to the next stop.
+        // Idempotent replay after pickup completion returns completed state.
         $this->actingAs($rider1)->postJson('/api/rider/route/stops/1/pickup', [
             'order_id' => $orderId,
             'expected_route_version' => 1,

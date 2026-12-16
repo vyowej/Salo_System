@@ -8,6 +8,7 @@ use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
+use App\Features\Restaurants\Services\OwnerInventoryService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\FileStorageService;
@@ -24,6 +25,7 @@ class CustomerOrderService
         private readonly NotificationService $notificationService,
         private readonly RefundService $refundService,
         private readonly OrderConnectService $connectService,
+        private readonly OwnerInventoryService $ownerInventoryService,
     ) {}
 
     /**
@@ -343,6 +345,10 @@ class CustomerOrderService
                     'cancellation_reason' => $cleanReason,
                     'updated_at' => $now,
                 ]);
+            $this->ownerInventoryService->restoreStockForOrderIfDeducted(
+                $orderId,
+                (int) $user->user_id,
+            );
 
             $oldAuditValues = ['order_status' => $currentStatus];
             $newAuditValues = ['order_status' => 'cancelled'];

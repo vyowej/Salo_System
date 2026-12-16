@@ -24,6 +24,7 @@ class CheckoutOrderTest extends TestCase
             'last_name' => 'Buyer',
             'phone_number' => '+639171234567',
             'email' => "{$prefix}_".random_int(10000, 99999).'@example.com',
+            'email_verified_at' => now(),
             'password_hash' => Hash::make('SecretPass123!'),
             'user_role' => 'customer',
             'account_status' => 'active',

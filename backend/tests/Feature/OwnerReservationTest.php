@@ -369,7 +369,7 @@ class OwnerReservationTest extends TestCase
 
         $ownerA = $this->createOwnerUser($restaurantA, 'rb-own-a@salo.local');
         $ownerB = $this->createOwnerUser($restaurantB, 'rb-own-b@salo.local');
-        $resHandler = $this->createStaffUser($restaurantA, 'rb-res@salo.local', 'Reservation Handler');
+        $resHandler = $this->createStaffUser($restaurantA, 'rb-res@salo.local', 'Reservation Staff');
         $orderStaff = $this->createStaffUser($restaurantA, 'rb-ord@salo.local', 'Order Staff');
         $customer = $this->createUser('rb-cust@salo.local');
 

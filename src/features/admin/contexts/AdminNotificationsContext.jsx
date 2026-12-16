@@ -22,6 +22,7 @@ export function AdminNotificationsProvider({ children }) {
   const {
     items,
     workspaceUnreadCount,
+    workspaceDestinationCounts,
     loading,
     error,
     markingAll,
@@ -32,6 +33,7 @@ export function AdminNotificationsProvider({ children }) {
     workspace: 'admin',
     perPage: 8,
     fetchList: false,
+    pollIntervalMs: 30000,
   });
 
   const notifications = useMemo(
@@ -82,6 +84,7 @@ export function AdminNotificationsProvider({ children }) {
   const value = useMemo(() => ({
     notifications,
     unreadCount: workspaceUnreadCount,
+    workspaceDestinationCounts,
     loading,
     error,
     markingAll,
@@ -93,6 +96,7 @@ export function AdminNotificationsProvider({ children }) {
   }), [
     notifications,
     workspaceUnreadCount,
+    workspaceDestinationCounts,
     loading,
     error,
     markingAll,

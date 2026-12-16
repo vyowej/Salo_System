@@ -36,7 +36,7 @@ class CustomerReservationTest extends TestCase
         $this->insertDailyOperatingHours($restaurantId, '10:00:00', '22:00:00');
 
         $owner = $this->createOwnerUser($restaurantId, 'res-own@salo.local');
-        $resStaff = $this->createStaffUser($restaurantId, 'res-staff@salo.local', 'Reservation Handler');
+        $resStaff = $this->createStaffUser($restaurantId, 'res-staff@salo.local', 'Reservation Staff');
         $orderStaff = $this->createStaffUser($restaurantId, 'ord-staff@salo.local', 'Order Staff');
 
         // Tables: 6-top and 4-top in Indoor -> party of 3 should get 4-top (best-fit)

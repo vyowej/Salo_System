@@ -17,7 +17,7 @@ class UpdateOwnerInventoryConfigRequest extends FormRequest
      */
     public function rules(): array
     {
-        $allowedModes = (array) config('salo.inventory.deduction_modes', ['manual', 'on_completion']);
+        $allowedModes = (array) config('salo.inventory.deduction_modes', ['manual', 'on_completion', 'on_checkout']);
 
         return [
             'restaurant_id' => ['nullable', 'integer', 'min:1'],

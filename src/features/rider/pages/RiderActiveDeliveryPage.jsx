@@ -165,9 +165,7 @@ export default function RiderActiveDeliveryPage() {
         setRoute(result.route);
       }
       await loadCurrent({ silent: true });
-      setNotice(result?.handoff_status === 'completed'
-        ? 'Restaurant confirmed the handoff. Proceed to the next stop in your route.'
-        : 'Pickup confirmed. Waiting for restaurant staff to confirm the handoff.');
+      setNotice('Pickup confirmed! Order is now out for delivery. Proceed to the next stop in your route.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
@@ -559,7 +557,7 @@ export default function RiderActiveDeliveryPage() {
 
               {isCurrent && isPickup && isArrived && !stop.rider_pickup_confirmed_at && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <p role="status" style={{ margin: 0 }}>Confirm pickup after restaurant staff hands over the order. Staff must also confirm the handoff.</p>
+                  <p role="status" style={{ margin: 0 }}>Confirm pickup once you have received the order from the restaurant.</p>
                   <Button
                     type="button"
                     variant="primary"
@@ -619,9 +617,6 @@ export default function RiderActiveDeliveryPage() {
                         </Button>
                       </div>
                     </div>
-                  )}
-                  {isCurrent && isPickup && isArrived && stop.rider_pickup_confirmed_at && !stop.restaurant_handoff_confirmed_at && (
-                    <p role="status">You confirmed pickup. Waiting for restaurant staff to confirm the handoff.</p>
                   )}
                 </div>
               )}

@@ -172,7 +172,7 @@ class WorkspaceAccessResolver
 
     /**
      * Resolve and authorize an active restaurant for reservation operations
-     * (owners, Manager, Reservation Handler, Reservation Staff).
+     * (owners, Manager, Reservation Staff).
      */
     public function requireActiveAuthorizedRestaurantForReservations(
         User $user,
@@ -190,7 +190,7 @@ class WorkspaceAccessResolver
 
     /**
      * Resolve and authorize an active restaurant for table management operations
-     * (owners, Manager, Reservation Handler, Reservation Staff).
+     * (owners, Manager, Reservation Staff).
      */
     public function requireActiveAuthorizedRestaurantForTables(
         User $user,

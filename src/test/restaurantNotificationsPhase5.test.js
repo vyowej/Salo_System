@@ -154,12 +154,18 @@ test('OwnerLayout, OwnerNotificationsMenu, and TeamAndStaffPage are wired to res
   const layoutSrc = fs.readFileSync(path.resolve('src/layouts/OwnerLayout.jsx'), 'utf8');
   const menuSrc = fs.readFileSync(path.resolve('src/features/restaurant/components/OwnerNotificationsMenu.jsx'), 'utf8');
   const teamSrc = fs.readFileSync(path.resolve('src/features/restaurant/pages/TeamAndStaffPage.jsx'), 'utf8');
+  const navSrc = fs.readFileSync(path.resolve('src/components/navigation/ownerNavConfig.jsx'), 'utf8');
 
   assert.match(layoutSrc, /OwnerNotificationsMenu/);
-  assert.match(layoutSrc, /notificationsSlot=\{<OwnerNotificationsMenu \/>\}/);
+  assert.match(layoutSrc, /notificationsSlot=\{<OwnerNotificationsMenu onUnreadCountsChange=\{setNotificationDestinationCounts\} \/>\}/);
+  assert.match(layoutSrc, /notificationDestinationCounts\[item\.id\]/);
+  assert.match(layoutSrc, /markMenuNotificationsRead\(item\.id\)/);
+  assert.doesNotMatch(navSrc, /id:\s*'notifications'/);
 
   assert.match(menuSrc, /useWorkspaceNotifications\(/);
   assert.match(menuSrc, /workspace:\s*'restaurant'/);
+  assert.match(menuSrc, /pollIntervalMs:\s*30000/);
+  assert.match(menuSrc, /onUnreadCountsChange\?\.\(workspaceDestinationCounts\)/);
   assert.match(menuSrc, /markAsRead\(/);
   assert.match(menuSrc, /onMarkAllAsRead=\{markAllAsRead\}/);
   assert.match(menuSrc, /getNotificationRoute\(/);

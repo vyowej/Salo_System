@@ -208,7 +208,7 @@ class ReservationFoundationTest extends TestCase
 
     public function test_manager_and_reservation_positions_have_reservation_and_table_permissions(): void
     {
-        foreach (['Manager', 'Reservation Handler', 'Reservation Staff'] as $position) {
+        foreach (['Manager', 'Reservation Staff'] as $position) {
             $this->assertTrue(User::positionHasPermission($position, 'reservations.view'), "{$position} should have reservations.view");
             $this->assertTrue(User::positionHasPermission($position, 'reservations.approve'), "{$position} should have reservations.approve");
             $this->assertTrue(User::positionHasPermission($position, 'reservations.reject'), "{$position} should have reservations.reject");

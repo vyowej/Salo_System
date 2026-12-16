@@ -472,13 +472,13 @@ class MenuPublishWorkflowTest extends TestCase
             [
                 'restaurant_id' => $restId,
                 'user_id' => $orderStaff->user_id,
-                'staff_position' => 'Order Handler',
+                'staff_position' => 'Order Staff',
                 'staff_status' => 'active',
                 'joined_at' => now(),
             ],
         ]);
 
-        // Order Handler cannot publish
+        // Order Staff cannot publish
         $this->actingAs($orderStaff)->postJson('/api/restaurant/menu/publish', ['restaurant_id' => $restId])
             ->assertStatus(403);
 

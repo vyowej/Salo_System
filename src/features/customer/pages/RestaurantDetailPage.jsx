@@ -106,7 +106,7 @@ export default function RestaurantDetailPage({ previewMode = false }) {
   const offersPickup = restaurant?.fulfillment?.pickup !== false;
   const acceptingOrders = restaurant?.operatingSchedule?.acceptingOrders !== false;
   const acceptingReservations = restaurant?.operatingSchedule?.acceptingReservations !== false;
-  const canStartOrder = acceptingOrders;
+  const canStartOrder = acceptingOrders && Boolean(restaurant?.isOpen);
   const coverage = restaurant?.deliveryCoverage || {};
   const coverageText = coverage.method === 'cities'
     ? coverage.cities?.join(', ')
@@ -314,7 +314,9 @@ export default function RestaurantDetailPage({ previewMode = false }) {
             ? 'Ordering is disabled in preview mode.'
             : !acceptingOrders
             ? 'This restaurant is not accepting orders right now.'
-            : 'Ordering is unavailable while the restaurant is closed.'
+            : !restaurant?.isOpen
+            ? 'This restaurant is currently closed. Reservations are available only.'
+            : 'Ordering is unavailable.'
         }
       />
 
@@ -480,7 +482,7 @@ export default function RestaurantDetailPage({ previewMode = false }) {
             )}
           {!restaurant.isOpen && acceptingOrders && (
             <p role="status" className="rdp-hero-notice">
-              Currently outside regular hours · Orders will be prepared upon opening.
+              Currently closed · Reservations are available, but orders are not.
             </p>
           )}
           {!acceptingReservations && (

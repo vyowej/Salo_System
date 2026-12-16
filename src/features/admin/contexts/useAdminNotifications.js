@@ -7,6 +7,7 @@ export function useAdminNotifications() {
     return {
       notifications: [],
       unreadCount: 0,
+      workspaceDestinationCounts: {},
       markAsRead: () => {},
       markAllAsRead: () => {},
       pendingApplicationsCount: 0,

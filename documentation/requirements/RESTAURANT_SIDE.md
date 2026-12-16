@@ -1061,14 +1061,14 @@ The system must not automatically treat the first registered owner as the only l
 - Monitors orders, reservations, menu availability, and staff activities.
 - May assist in coordinating restaurant operations.
 
-**Order Handler**
+**Order Staff**
 
 - Receives and reviews incoming orders.
 - Accepts or rejects orders when assigned.
 - Updates order preparation status.
 - Manages pickup and dispatch preparation.
 
-**Reservation Handler**
+**Reservation Staff**
 
 - Reviews reservation requests.
 - Checks table availability.
@@ -1174,7 +1174,7 @@ Owners should be able to change a staff member's position and assigned responsib
 
 ## 12.8 Permission Assignment
 
-**Implemented Model (Decided 2026-11-23):** Staff are assigned **per branch** (`restaurant_staff.restaurant_id`, one invitation per branch). Permissions are **position-derived from the canonical backend configuration map** (`backend/config/salo.php`: `Manager`, `Order Handler`, `Order Staff`, `Reservation Handler`, `Reservation Staff`, `Inventory Manager`, `Menu Manager`), exposed to the frontend via `/api/auth/me`.
+**Implemented Model (Decided 2026-11-23):** Staff are assigned **per branch** (`restaurant_staff.restaurant_id`, one invitation per branch). Permissions are **position-derived from the canonical backend configuration map** (`backend/config/salo.php`: `Manager`, `Order Staff`, `Reservation Staff`, `Inventory Manager`, `Menu Manager`), exposed to the frontend via `/api/auth/me`.
 
 - **Deliberate Simplification:** Per-user permission checkboxes/overrides are deferred to future work; assigning or updating a staff member's position determines their exact permissions on that branch.
 - **Manager Scope Boundary:** `Manager` can manage menu, publishing (subject to branch permit & coverage gates), orders, inventory, and reservations on their assigned branch only. `Manager` **cannot** manage staff/invitations, edit business profile/branding, edit operating hours or delivery coverage, create branches, or view/upload branch permits.

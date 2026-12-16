@@ -425,7 +425,12 @@ class RestaurantOrderService
 
             DB::table('orders')->where('order_id', $orderId)->update($updates);
 
-            if ($nextStatus === 'completed') {
+            if ($nextStatus === 'rejected') {
+                $this->ownerInventoryService->restoreStockForOrderIfDeducted(
+                    $orderId,
+                    (int) $user->user_id,
+                );
+            } elseif ($nextStatus === 'completed') {
                 $this->ownerInventoryService->deductStockForOrderIfConfigured($orderId, (int) $user->user_id);
             }
 

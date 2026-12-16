@@ -6,6 +6,7 @@
 import apiClient from './apiClient.js';
 import {
   assertValidWorkspace,
+  assertValidNotificationDestination,
   normalizeNotification,
   normalizeUnreadCounts,
 } from '../utils/notificationUtils.js';
@@ -126,18 +127,29 @@ export async function markNotificationRead(notificationId) {
 }
 
 /**
- * Mark all unread notifications as read, optionally scoped to one workspace.
+ * Mark unread notifications as read, optionally scoped to a workspace destination.
  */
-export async function markAllNotificationsRead({ workspace = null } = {}) {
+export async function markAllNotificationsRead({ workspace = null, destination = null } = {}) {
   const payload = {};
   if (workspace !== null && workspace !== undefined && workspace !== '') {
     assertValidWorkspace(workspace);
     payload.workspace = workspace;
   }
+  if (destination !== null && destination !== undefined && destination !== '') {
+    if (!payload.workspace) {
+      throw new Error('A workspace is required when marking a notification destination as read.');
+    }
+    payload.destination = assertValidNotificationDestination(payload.workspace, destination);
+  }
 
   const response = await apiClient.post('/notifications/read-all', payload);
   const updatedCount = Number(response?.data?.updated_count || 0);
-  emitNotificationsUpdated({ action: 'read_all', workspace: payload.workspace || null, updatedCount });
+  emitNotificationsUpdated({
+    action: destination ? 'read_destination' : 'read_all',
+    workspace: payload.workspace || null,
+    destination: payload.destination || null,
+    updatedCount,
+  });
 
   return {
     updated_count: updatedCount,

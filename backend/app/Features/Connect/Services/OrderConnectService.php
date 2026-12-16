@@ -12,6 +12,7 @@ use App\Features\Connect\Jobs\CheckOrderUnreachableCancellationJob;
 use App\Features\Connect\Jobs\ResolveCallTimeoutJob;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderTimestampFormatter;
+use App\Features\Restaurants\Services\OwnerInventoryService;
 use App\Features\Riders\Exceptions\BatchAssociationChangedException;
 use App\Models\User;
 use App\Support\AuditLogService;
@@ -32,6 +33,7 @@ class OrderConnectService
         private readonly NotificationService $notificationService,
         private readonly AuditLogService $auditLogService,
         private readonly OrderRealtimeEventDispatcher $orderRealtimeEventDispatcher,
+        private readonly OwnerInventoryService $ownerInventoryService,
     ) {}
 
     /**
@@ -808,6 +810,7 @@ class OrderConnectService
                 'cancellation_reason' => 'customer_unreachable',
                 'updated_at' => $now->toDateTimeString(),
             ]);
+        $this->ownerInventoryService->restoreStockForOrderIfDeducted($orderId);
 
         $delivery = DB::table('deliveries')
             ->where('order_id', $orderId)

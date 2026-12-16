@@ -483,9 +483,7 @@ export default function RiderMapPage() {
       });
       if (res?.route) setRoute(res.route);
       await loadDelivery({ silent: true });
-      setConnectToast(res?.handoff_status === 'completed'
-        ? 'Restaurant confirmed the handoff. Order is out for delivery.'
-        : 'Pickup confirmed. Waiting for restaurant staff to confirm the handoff.');
+      setConnectToast('Pickup confirmed! Order is now out for delivery.');
       window.dispatchEvent(new Event('salo:riderUpdated'));
     } catch (err) {
       if (isRouteVersionChangedError(err)) {
@@ -901,7 +899,7 @@ export default function RiderMapPage() {
 
                   {delivery.delivery_status === 'accepted' && deriveRouteStops(route).isPickupArrived && !deriveRouteStops(route).currentStop?.rider_pickup_confirmed_at && (
                     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <p role="status" style={{ margin: 0, fontSize: 'var(--font-size-xs)' }}>Confirm pickup after staff hands over the order. Restaurant staff must also confirm.</p>
+                      <p role="status" style={{ margin: 0, fontSize: 'var(--font-size-xs)' }}>Confirm pickup once you have received the order from the restaurant.</p>
                       <Button
                         type="button"
                         variant="primary"
@@ -913,9 +911,6 @@ export default function RiderMapPage() {
                         {connectBusy ? 'Confirming…' : 'I’ve received the order'}
                       </Button>
                     </div>
-                  )}
-                  {delivery.delivery_status === 'accepted' && deriveRouteStops(route).currentStop?.rider_pickup_confirmed_at && !deriveRouteStops(route).currentStop?.restaurant_handoff_confirmed_at && (
-                    <p role="status" style={{ fontSize: 'var(--font-size-xs)' }}>Pickup confirmed. Waiting for restaurant staff to confirm the handoff.</p>
                   )}
 
                   {['ready', 'out_for_delivery'].includes(orderStatus) && simulation.canSimulate && (

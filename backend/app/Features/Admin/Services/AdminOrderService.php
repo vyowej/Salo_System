@@ -7,6 +7,7 @@ use App\Features\Orders\Support\OrderPaymentSnapshotLoader;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\RefundService;
 use App\Features\Riders\Exceptions\BatchAssociationChangedException;
+use App\Features\Restaurants\Services\OwnerInventoryService;
 use App\Models\User;
 use App\Support\AuditLogService;
 use App\Support\SqlLike;
@@ -35,6 +36,7 @@ class AdminOrderService
         private readonly RefundService $refundService,
         private readonly AuditLogService $auditLogService,
         private readonly NotificationService $notificationService,
+        private readonly OwnerInventoryService $ownerInventoryService,
     ) {}
     public const ORDER_STATUSES = [
         'pending',
@@ -631,6 +633,10 @@ class AdminOrderService
                             'cancellation_reason' => $cleanReason,
                             'updated_at' => $now,
                         ]);
+                    $this->ownerInventoryService->restoreStockForOrderIfDeducted(
+                        $orderId,
+                        (int) $admin->user_id,
+                    );
 
                     if ($delivery) {
                         DB::table('deliveries')

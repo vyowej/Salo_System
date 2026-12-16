@@ -8,6 +8,7 @@ use App\Support\WorkspaceAccessResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class OwnerInventoryService
 {
@@ -51,7 +52,7 @@ class OwnerInventoryService
         $targetId = (int) $restaurant->restaurant_id;
 
         $normalizedMode = trim($deductionMode);
-        $allowedModes = (array) config('salo.inventory.deduction_modes', ['manual', 'on_completion']);
+        $allowedModes = (array) config('salo.inventory.deduction_modes', ['manual', 'on_completion', 'on_checkout']);
 
         if (! in_array($normalizedMode, $allowedModes, true)) {
             throw ValidationException::withMessages([
@@ -206,6 +207,24 @@ class OwnerInventoryService
     }
 
     /**
+     * Deduct tracked stock when a new order is placed.
+     */
+    public function deductStockForOrderAtCheckoutIfConfigured(int $orderId, ?int $actorUserId = null): void
+    {
+        $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
+        if (! $order || $order->inventory_deducted_at !== null) {
+            return;
+        }
+
+        $restaurant = DB::table('restaurants')->where('restaurant_id', $order->restaurant_id)->first();
+        if (! $restaurant || ($restaurant->inventory_deduction_mode ?? 'manual') !== 'on_checkout') {
+            return;
+        }
+
+        $this->deductTrackedStockForOrder($orderId, $actorUserId, requireAvailableStock: true);
+    }
+
+    /**
      * Deduct tracked menu item stock for an order once (idempotent via orders.inventory_deducted_at).
      */
     public function deductStockForOrderIfConfigured(int $orderId, ?int $actorUserId = null): void
@@ -220,23 +239,114 @@ class OwnerInventoryService
             return;
         }
 
+        $this->deductTrackedStockForOrder($orderId, $actorUserId, requireAvailableStock: false);
+    }
+
+    /**
+     * Restore tracked stock for an order after it is cancelled or rejected.
+     */
+    public function restoreStockForOrderIfDeducted(int $orderId, ?int $actorUserId = null): void
+    {
+        $order = DB::table('orders')->where('order_id', $orderId)->lockForUpdate()->first();
+        if (! $order || $order->inventory_deducted_at === null) {
+            return;
+        }
+
         $orderItems = DB::table('order_items')
             ->where('order_id', $orderId)
-            ->get(['menu_item_id', 'quantity']);
+            ->whereNotNull('menu_item_id')
+            ->select('menu_item_id')
+            ->selectRaw('SUM(quantity) as quantity')
+            ->groupBy('menu_item_id')
+            ->orderBy('menu_item_id')
+            ->get();
 
-        $deductions = [];
-        foreach ($orderItems as $oi) {
-            $menuItem = DB::table('menu_items')
-                ->where('menu_item_id', $oi->menu_item_id)
-                ->lockForUpdate()
-                ->first();
+        $menuItems = DB::table('menu_items')
+            ->whereIn('menu_item_id', $orderItems->pluck('menu_item_id'))
+            ->orderBy('menu_item_id')
+            ->lockForUpdate()
+            ->get(['menu_item_id', 'stock_quantity', 'availability_status'])
+            ->keyBy('menu_item_id');
 
+        $restorations = [];
+        foreach ($orderItems as $item) {
+            $menuItem = $menuItems->get($item->menu_item_id);
             if (! $menuItem || $menuItem->stock_quantity === null) {
                 continue;
             }
 
             $before = (int) $menuItem->stock_quantity;
-            $after = max(0, $before - (int) $oi->quantity);
+            $after = $before + (int) $item->quantity;
+            $nextStatus = $menuItem->availability_status === 'sold_out' ? 'available' : $menuItem->availability_status;
+
+            DB::table('menu_items')
+                ->where('menu_item_id', $menuItem->menu_item_id)
+                ->update([
+                    'stock_quantity' => $after,
+                    'availability_status' => $nextStatus,
+                    'updated_at' => now(),
+                ]);
+
+            $restorations[] = [
+                'menu_item_id' => (int) $menuItem->menu_item_id,
+                'before' => $before,
+                'after' => $after,
+            ];
+        }
+
+        DB::table('orders')
+            ->where('order_id', $orderId)
+            ->update(['inventory_deducted_at' => null]);
+
+        if ($restorations !== []) {
+            $this->auditLogService->record(
+                actorUserId: $actorUserId,
+                action: 'order_inventory_restored',
+                entityType: 'orders',
+                entityId: $orderId,
+                oldValues: null,
+                newValues: ['restorations' => $restorations],
+            );
+        }
+    }
+
+    private function deductTrackedStockForOrder(
+        int $orderId,
+        ?int $actorUserId,
+        bool $requireAvailableStock,
+    ): void {
+        $orderItems = DB::table('order_items')
+            ->where('order_id', $orderId)
+            ->whereNotNull('menu_item_id')
+            ->select('menu_item_id')
+            ->selectRaw('SUM(quantity) as quantity')
+            ->groupBy('menu_item_id')
+            ->orderBy('menu_item_id')
+            ->get();
+
+        $menuItems = DB::table('menu_items')
+            ->whereIn('menu_item_id', $orderItems->pluck('menu_item_id'))
+            ->orderBy('menu_item_id')
+            ->lockForUpdate()
+            ->get(['menu_item_id', 'stock_quantity', 'availability_status'])
+            ->keyBy('menu_item_id');
+
+        $deductions = [];
+        foreach ($orderItems as $item) {
+            $menuItem = $menuItems->get($item->menu_item_id);
+            if (! $menuItem || $menuItem->stock_quantity === null) {
+                continue;
+            }
+
+            $before = (int) $menuItem->stock_quantity;
+            $quantity = (int) $item->quantity;
+            if ($requireAvailableStock && ($menuItem->availability_status !== 'available' || $before < $quantity)) {
+                throw new ConflictHttpException('Stock changed while you were checking out. Please review your cart and try again.');
+            }
+
+            $after = $requireAvailableStock
+                ? $before - $quantity
+                : max(0, $before - $quantity);
             $nextStatus = $after === 0 ? 'sold_out' : $menuItem->availability_status;
 
             DB::table('menu_items')

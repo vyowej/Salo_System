@@ -24,6 +24,12 @@ const STAFF_STATUS_BADGE = {
   inactive: { label: 'Inactive', variant: 'default' },
 };
 
+const normalizeLegacyStaffPosition = (position) => {
+  if (position === 'Order Handler') return 'Order Staff';
+  if (position === 'Reservation Handler') return 'Reservation Staff';
+  return position;
+};
+
 export default function TeamAndStaffPage() {
   const access = useRestaurantAccess();
   const selectedRestaurant = access.selectedRestaurant;
@@ -35,7 +41,12 @@ export default function TeamAndStaffPage() {
 
   const availablePositions = useMemo(() => {
     const serverPositions = access.user?.staff_positions;
-    return Array.isArray(serverPositions) && serverPositions.length > 0 ? serverPositions : STAFF_POSITIONS;
+    const positions = Array.isArray(serverPositions) && serverPositions.length > 0
+      ? serverPositions
+      : STAFF_POSITIONS;
+    return positions.filter(
+      (position) => position !== 'Order Handler' && position !== 'Reservation Handler',
+    );
   }, [access.user?.staff_positions]);
 
   const [allBranches, setAllBranches] = useState(false);
@@ -620,7 +631,9 @@ export default function TeamAndStaffPage() {
                   const isActiveMember = member.status === 'accepted' || member.status === 'active';
                   const canMutateRow = !allBranches || member.restaurant_id === restaurantId;
                   const fullName = `${member.first_name} ${member.last_name}`.trim() || member.username;
-                  const draftPosition = editingPositions[member.id] ?? member.staff_position;
+                  const draftPosition = normalizeLegacyStaffPosition(
+                    editingPositions[member.id] ?? member.staff_position,
+                  );
 
                   return (
                     <Card key={member.id}>

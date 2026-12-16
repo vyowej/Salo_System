@@ -11,6 +11,12 @@ import { isValidWorkspace } from '../utils/notificationUtils';
 const EMPTY_COUNTS = {
   total: 0,
   by_workspace: { customer: 0, restaurant: 0, rider: 0, admin: 0 },
+  by_destination: {
+    customer: { orders: 0, reservations: 0 },
+    restaurant: { orders: 0, reservations: 0, team: 0 },
+    rider: { deliveries: 0, dashboard: 0 },
+    admin: { applications: 0, orders: 0, reservations: 0 },
+  },
 };
 
 /**
@@ -24,6 +30,7 @@ export function useWorkspaceNotifications({
   perPage = 20,
   enabled = true,
   fetchList = true,
+  pollIntervalMs = 0,
 } = {}) {
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({
@@ -94,6 +101,21 @@ export function useWorkspaceNotifications({
     }
   }, [enabled, fetchList, workspace, unreadOnly, page, perPage]);
 
+  const refreshUnreadCounts = useCallback(async () => {
+    if (!enabled) return;
+
+    try {
+      const countsResult = await fetchUnreadCounts();
+      if (mountedRef.current) {
+        setUnreadCounts(countsResult);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err : new Error('Unable to load notification counts.'));
+      }
+    }
+  }, [enabled]);
+
   useEffect(() => {
     hasLoadedListRef.current = false;
     setItems([]);
@@ -115,6 +137,23 @@ export function useWorkspaceNotifications({
       window.removeEventListener(NOTIFICATION_UPDATED_EVENT, handleSync);
     };
   }, [enabled, load]);
+
+  useEffect(() => {
+    if (!enabled || pollIntervalMs <= 0 || typeof window === 'undefined') return undefined;
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshUnreadCounts();
+      }
+    };
+    const intervalId = window.setInterval(refreshUnreadCounts, pollIntervalMs);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [enabled, pollIntervalMs, refreshUnreadCounts]);
 
   const markAsRead = useCallback(async (notificationId) => {
     const id = Number(notificationId);
@@ -159,6 +198,9 @@ export function useWorkspaceNotifications({
   const workspaceUnreadCount = isValidWorkspace(workspace)
     ? unreadCounts.by_workspace[workspace] || 0
     : 0;
+  const workspaceDestinationCounts = isValidWorkspace(workspace)
+    ? unreadCounts.by_destination[workspace] || {}
+    : {};
 
   const refresh = useCallback(() => load({ forceList: true }), [load]);
 
@@ -167,6 +209,7 @@ export function useWorkspaceNotifications({
     pagination,
     unreadCounts,
     workspaceUnreadCount,
+    workspaceDestinationCounts,
     loading,
     error,
     markingAll,

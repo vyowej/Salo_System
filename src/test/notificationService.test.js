@@ -148,7 +148,7 @@ test('getNotificationRoute maps all 4 workspaces and falls back safely for unkno
   );
 });
 
-test('normalizeUnreadCounts maps total and all 4 workspaces', () => {
+test('normalizeUnreadCounts maps workspace and navigation destination counts', () => {
   const counts = normalizeUnreadCounts({
     total: 6,
     by_workspace: {
@@ -157,11 +157,23 @@ test('normalizeUnreadCounts maps total and all 4 workspaces', () => {
       rider: 1,
       admin: 0,
     },
+    by_destination: {
+      customer: { orders: 1, reservations: 1 },
+      restaurant: { orders: 2, reservations: 1, team: 0 },
+      rider: { deliveries: 1, dashboard: 0 },
+      admin: { applications: 0, orders: 0, reservations: 0 },
+    },
   });
 
   assert.deepEqual(counts, {
     total: 6,
     by_workspace: { customer: 2, restaurant: 3, rider: 1, admin: 0 },
+    by_destination: {
+      customer: { orders: 1, reservations: 1 },
+      restaurant: { orders: 2, reservations: 1, team: 0 },
+      rider: { deliveries: 1, dashboard: 0 },
+      admin: { applications: 0, orders: 0, reservations: 0 },
+    },
   });
 });
 
@@ -235,7 +247,16 @@ test('fetchUnreadCounts, markNotificationRead, and markAllNotificationsRead call
     if (String(url).endsWith('/notifications/unread-count')) {
       return mockJsonResponse({
         success: true,
-        data: { total: 4, by_workspace: { customer: 1, restaurant: 2, rider: 1, admin: 0 } },
+        data: {
+          total: 4,
+          by_workspace: { customer: 1, restaurant: 2, rider: 1, admin: 0 },
+          by_destination: {
+            customer: { orders: 1, reservations: 0 },
+            restaurant: { orders: 2, reservations: 0, team: 0 },
+            rider: { deliveries: 1, dashboard: 0 },
+            admin: { applications: 0, orders: 0, reservations: 0 },
+          },
+        },
       });
     }
     if (String(url).endsWith('/notifications/77/read')) {
@@ -271,7 +292,24 @@ test('fetchUnreadCounts, markNotificationRead, and markAllNotificationsRead call
   const readAllRes = await notificationService.markAllNotificationsRead({ workspace: 'restaurant' });
   assert.equal(readAllRes.updated_count, 2);
 
-  const readAllCall = calls.find((c) => c.url.endsWith('/notifications/read-all'));
-  assert.equal(readAllCall.method, 'POST');
-  assert.equal(readAllCall.body, JSON.stringify({ workspace: 'restaurant' }));
+  const destinationReadRes = await notificationService.markAllNotificationsRead({
+    workspace: 'restaurant',
+    destination: 'orders',
+  });
+  assert.equal(destinationReadRes.updated_count, 2);
+
+  const readAllCalls = calls.filter((c) => c.url.endsWith('/notifications/read-all'));
+  assert.equal(readAllCalls.length, 2);
+  assert.equal(readAllCalls[0].method, 'POST');
+  assert.equal(readAllCalls[0].body, JSON.stringify({ workspace: 'restaurant' }));
+  assert.equal(readAllCalls[1].body, JSON.stringify({ workspace: 'restaurant', destination: 'orders' }));
+
+  await assert.rejects(
+    () => notificationService.markAllNotificationsRead({ workspace: 'restaurant', destination: 'deliveries' }),
+    /Invalid notification destination/,
+  );
+  await assert.rejects(
+    () => notificationService.markAllNotificationsRead({ destination: 'orders' }),
+    /workspace is required/,
+  );
 });

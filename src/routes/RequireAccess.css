@@ -1,0 +1,81 @@
+.owner-access-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6, 24px);
+  background: transparent;
+}
+
+.owner-access-card {
+  width: min(100%, 480px);
+  padding: var(--space-8, 32px);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-xl, 16px);
+  background: var(--surface-primary);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.owner-access-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto var(--space-4, 16px);
+  border-radius: 50%;
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.owner-access-card h1 {
+  margin: 0 0 var(--space-2, 8px);
+  color: var(--text-primary);
+  font-size: var(--font-size-2xl, 1.5rem);
+}
+
+.owner-access-card p {
+  margin: 0 0 var(--space-6, 24px);
+  color: var(--text-secondary);
+  line-height: var(--line-height-normal, 1.5);
+}
+
+.owner-access-actions {
+  display: flex;
+  gap: var(--space-3, 12px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.owner-access-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 18px;
+  border-radius: var(--radius-lg, 10px);
+  font-size: var(--font-size-sm, 0.875rem);
+  font-weight: var(--font-weight-semibold, 600);
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+.owner-access-btn--primary {
+  background: var(--accent);
+  color: #ffffff;
+  border: 1px solid var(--accent);
+}
+
+.owner-access-btn--primary:hover {
+  opacity: 0.92;
+}
+
+.owner-access-btn--secondary {
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-primary);
+}
+
+.owner-access-btn--secondary:hover {
+  background: var(--surface-secondary, rgba(255, 255, 255, 0.06));
+}

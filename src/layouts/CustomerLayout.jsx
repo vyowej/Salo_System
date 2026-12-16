@@ -20,6 +20,7 @@ import {
 } from '../components/navigation/customerNavConfig';
 import { buildProfileMenuItems, ROLE_META } from '../config/navigationConfig';
 import customerService from '../services/customerService';
+import { markAllNotificationsRead } from '../services/notificationService';
 import '../components/navigation/NavigationShell.css';
 import './CustomerLayout.css';
 
@@ -68,9 +69,10 @@ export default function CustomerLayout({ children, fullScreen = false }) {
   const [supportOpen, setSupportOpen] = useState(false);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
 
-  const [hasActiveOrder, setHasActiveOrder] = useState(false);
-  const [hasReservationUpdate, setHasReservationUpdate] = useState(false);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [notificationDestinationCounts, setNotificationDestinationCounts] = useState({
+    orders: 0,
+    reservations: 0,
+  });
 
   const {
     addresses: addressOptions,
@@ -90,43 +92,6 @@ export default function CustomerLayout({ children, fullScreen = false }) {
   useEffect(() => {
     setRecentSearches(customerService.getRecentSearches(user?.id));
   }, [location.pathname, user?.id]);
-
-  useEffect(() => {
-    const syncAttentionState = () => {
-      const notifications = customerService.getNotifications();
-      const unread = notifications.filter((item) => !item.read);
-      setUnreadNotifCount(unread.length);
-
-      const orders = customerService.getOrders();
-      setHasActiveOrder(
-        orders.some(
-          (o) => !['Completed', 'Cancelled', 'Rejected', 'Partially Completed'].includes(o.overallStatus)
-        )
-      );
-
-      const unreadReservationNote = unread.some((n) => n.type === 'reservation' || String(n.type || '').startsWith('reservation_'));
-      Promise.resolve(customerService.getReservations({ tab: 'upcoming', perPage: 10 }))
-        .then((res) => {
-          const list = Array.isArray(res) ? res : (res?.items || []);
-          const activeReservation = list.some((r) =>
-            ['Pending', 'Approved', 'Confirmed', 'Arrived', 'Seated'].includes(r.status)
-          );
-          setHasReservationUpdate(unreadReservationNote || activeReservation);
-        })
-        .catch(() => {
-          setHasReservationUpdate(unreadReservationNote);
-        });
-    };
-
-    syncAttentionState();
-    window.addEventListener('salo:notificationsUpdated', syncAttentionState);
-    window.addEventListener('salo:reservationsUpdated', syncAttentionState);
-
-    return () => {
-      window.removeEventListener('salo:notificationsUpdated', syncAttentionState);
-      window.removeEventListener('salo:reservationsUpdated', syncAttentionState);
-    };
-  }, []);
 
   useEffect(() => {
     if (!addressMenuOpen) return undefined;
@@ -168,15 +133,29 @@ export default function CustomerLayout({ children, fullScreen = false }) {
     () =>
       CUSTOMER_NAV_CONFIG.map((item) => {
         if (item.id === 'orders') {
-          return { ...item, dot: hasActiveOrder };
+          return {
+            ...item,
+            badge: notificationDestinationCounts.orders,
+            badgeLabel: 'unread notifications',
+          };
         }
         if (item.id === 'reservations') {
-          return { ...item, dot: hasReservationUpdate };
+          return {
+            ...item,
+            badge: notificationDestinationCounts.reservations,
+            badgeLabel: 'unread notifications',
+          };
         }
         return item;
       }),
-    [hasActiveOrder, hasReservationUpdate]
+    [notificationDestinationCounts]
   );
+
+  const markMenuNotificationsRead = (destination) => {
+    markAllNotificationsRead({ workspace: 'customer', destination }).catch((error) => {
+      console.error(`Unable to mark customer ${destination} notifications as read.`, error);
+    });
+  };
 
   const profileName = user?.name || user?.username || 'Customer';
   const profileEmail = user?.email || user?.username || '';
@@ -371,6 +350,9 @@ export default function CustomerLayout({ children, fullScreen = false }) {
           logoHref="/customer"
           onLogout={requestLogout}
           onItemClick={(item) => {
+            if (item.id === 'orders' || item.id === 'reservations') {
+              markMenuNotificationsRead(item.id);
+            }
             if (item.action === 'support') {
               setSupportOpen(true);
             }
@@ -453,7 +435,7 @@ export default function CustomerLayout({ children, fullScreen = false }) {
               </Link>
 
               <span className="customer-topbar-notif-slot">
-                <CustomerNotificationsMenu />
+                <CustomerNotificationsMenu onUnreadCountsChange={setNotificationDestinationCounts} />
               </span>
             </>
           }
@@ -500,22 +482,24 @@ export default function CustomerLayout({ children, fullScreen = false }) {
             </Link>
 
             <Link
-              to="/customer/notifications"
-              className={`navigation-mobile-nav-item ${location.pathname === '/customer/notifications' ? 'active' : ''}`}
-              aria-current={location.pathname === '/customer/notifications' ? 'page' : undefined}
+              to="/customer/orders"
+              className={`navigation-mobile-nav-item ${location.pathname.startsWith('/customer/orders') ? 'active' : ''}`}
+              aria-current={location.pathname.startsWith('/customer/orders') ? 'page' : undefined}
+              onClick={() => markMenuNotificationsRead('orders')}
             >
               <span className="navigation-mobile-nav-icon" aria-hidden="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                  <path d="M13.73 21a2 2 0 01-3.46 0" />
+                  <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2" />
+                  <rect x="9" y="3" width="6" height="4" rx="1" />
+                  <path d="M9 12h6M9 16h4" />
                 </svg>
               </span>
-              {unreadNotifCount > 0 && (
-                <span className="navigation-mobile-nav-badge" aria-label={`${unreadNotifCount} unread notifications`}>
-                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+              {notificationDestinationCounts.orders > 0 && (
+                <span className="navigation-mobile-nav-badge" aria-label={`${notificationDestinationCounts.orders} unread order notifications`}>
+                  {notificationDestinationCounts.orders > 99 ? '99+' : notificationDestinationCounts.orders}
                 </span>
               )}
-              <span>Notification</span>
+              <span>Orders</span>
             </Link>
 
             <ProfileMenu

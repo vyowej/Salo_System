@@ -102,12 +102,22 @@ test('Customer notification components & pages are wired to customer workspace a
   const menuSrc = fs.readFileSync(path.resolve('src/features/customer/components/CustomerNotificationsMenu.jsx'), 'utf8');
   const pageSrc = fs.readFileSync(path.resolve('src/features/customer/pages/NotificationsPage.jsx'), 'utf8');
   const inboxSrc = fs.readFileSync(path.resolve('src/features/customer/pages/InvitationsInboxPage.jsx'), 'utf8');
+  const layoutSrc = fs.readFileSync(path.resolve('src/layouts/CustomerLayout.jsx'), 'utf8');
+  const navSrc = fs.readFileSync(path.resolve('src/components/navigation/customerNavConfig.jsx'), 'utf8');
 
   assert.match(menuSrc, /useWorkspaceNotifications\(/);
   assert.match(menuSrc, /workspace:\s*'customer'/);
+  assert.match(menuSrc, /pollIntervalMs:\s*30000/);
+  assert.match(menuSrc, /onUnreadCountsChange\?\.\(workspaceDestinationCounts\)/);
   assert.match(menuSrc, /markAsRead\(/);
   assert.match(menuSrc, /onMarkAllAsRead=\{markAllAsRead\}/);
   assert.doesNotMatch(menuSrc, /customerService\.markAllNotificationsRead/);
+  assert.match(layoutSrc, /CustomerNotificationsMenu onUnreadCountsChange=\{setNotificationDestinationCounts\}/);
+  assert.match(layoutSrc, /badge: notificationDestinationCounts\.orders/);
+  assert.match(layoutSrc, /badge: notificationDestinationCounts\.reservations/);
+  assert.match(layoutSrc, /markMenuNotificationsRead\(item\.id\)/);
+  assert.match(layoutSrc, /markMenuNotificationsRead\('orders'\)/);
+  assert.doesNotMatch(navSrc, /id:\s*'notifications'/);
 
   assert.match(pageSrc, /useWorkspaceNotifications\(/);
   assert.match(pageSrc, /workspace:\s*'customer'/);

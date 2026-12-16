@@ -7,6 +7,7 @@ use App\Features\Locations\Services\ServiceAreaValidationService;
 use App\Features\Notifications\Services\NotificationService;
 use App\Features\Orders\Support\OrderTimestampFormatter;
 use App\Features\Payments\Services\PaymentService;
+use App\Features\Restaurants\Services\OwnerInventoryService;
 use Carbon\CarbonImmutable;
 use App\Features\Restaurants\Services\AvailabilityService;
 use App\Features\Reviews\Services\PlatformSettingsService;
@@ -36,6 +37,7 @@ class CheckoutService
         private readonly PaymentService $paymentService,
         private readonly PlatformSettingsService $platformSettingsService,
         private readonly DeliveryFeeCalculator $deliveryFeeCalculator,
+        private readonly OwnerInventoryService $ownerInventoryService,
     ) {}
 
     /**
@@ -145,6 +147,31 @@ class CheckoutService
 
             if ((int) $restaurant->accepting_orders !== 1) {
                 $groupErrors["groups.{$gIdx}.restaurant_id"][] = "{$displayName} is not accepting orders right now.";
+            }
+
+            $operatingHours = DB::table('operating_hours')
+                ->where('restaurant_id', $restaurantId)
+                ->get([
+                    'day_of_week',
+                    'opening_time',
+                    'closing_time',
+                    'closes_next_day',
+                    'is_closed',
+                ]);
+            $closures = DB::table('restaurant_closures')
+                ->where('restaurant_id', $restaurantId)
+                ->get([
+                    'closure_date',
+                    'reason',
+                ]);
+            $availability = $this->availabilityService->compute(
+                $restaurant,
+                $operatingHours,
+                $closures,
+            );
+
+            if (! (bool) ($availability['is_open'] ?? false)) {
+                $groupErrors["groups.{$gIdx}.restaurant_id"][] = "{$displayName} is currently closed and can only accept reservations.";
             }
 
             if ($fulfillment === 'delivery' && (int) $restaurant->offers_delivery !== 1) {
@@ -660,6 +687,11 @@ class CheckoutService
                         ]);
                     }
                 }
+
+                $this->ownerInventoryService->deductStockForOrderAtCheckoutIfConfigured(
+                    $orderId,
+                    (int) $user->user_id,
+                );
 
                 if ($paymentChannel === 'cod') {
                     $paymentRef = $this->generateUniqueReference('payments', 'payment_reference', 'SALO-PAY');

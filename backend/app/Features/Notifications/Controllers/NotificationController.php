@@ -47,10 +47,20 @@ class NotificationController extends Controller
 
     public function markAllRead(Request $request): JsonResponse
     {
-        $workspace = $request->input('workspace') ?? $request->query('workspace');
+        $validated = $request->validate([
+            'workspace' => ['nullable', 'string'],
+            'destination' => ['nullable', 'string'],
+        ]);
+        $workspace = $validated['workspace'] ?? null;
         $workspaceStr = is_string($workspace) ? trim($workspace) : null;
+        $destination = $validated['destination'] ?? null;
+        $destinationStr = is_string($destination) ? trim($destination) : null;
 
-        $updatedCount = $this->notificationService->markAllRead($request->user(), $workspaceStr);
+        $updatedCount = $this->notificationService->markAllRead(
+            $request->user(),
+            $workspaceStr,
+            $destinationStr,
+        );
 
         return ApiResponse::success(
             ['updated_count' => $updatedCount],

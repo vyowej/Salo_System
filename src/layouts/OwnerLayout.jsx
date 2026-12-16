@@ -34,6 +34,7 @@ import RoleOnboardingModal from '../components/onboarding/RoleOnboardingModal';
 import OwnerNotificationsMenu from '../features/restaurant/components/OwnerNotificationsMenu';
 import { useRoleOnboarding } from '../hooks/useRoleOnboarding';
 import ownerService from '../services/ownerService';
+import { markAllNotificationsRead } from '../services/notificationService';
 import '../components/navigation/NavigationShell.css';
 import './OwnerLayout.css';
 
@@ -56,8 +57,11 @@ export default function OwnerLayout({ children }) {
   const [addBranchOpen, setAddBranchOpen] = useState(false);
   const [branchNotice, setBranchNotice] = useState('');
   const branchSwitcherRef = useRef(null);
-  const [pendingOrdersCount] = useState(0);
-  const [pendingReservationsCount] = useState(0);
+  const [notificationDestinationCounts, setNotificationDestinationCounts] = useState({
+    orders: 0,
+    reservations: 0,
+    team: 0,
+  });
 
   useEffect(() => {
     if (!branchMenuOpen) return undefined;
@@ -91,16 +95,23 @@ export default function OwnerLayout({ children }) {
       OWNER_NAV_CONFIG
         .filter((item) => access.canAccessNavigationItem(item.id))
         .map((item) => {
-          if (item.id === 'orders') {
-            return { ...item, badge: pendingOrdersCount };
-          }
-          if (item.id === 'reservations') {
-            return { ...item, badge: pendingReservationsCount };
+          if (['orders', 'reservations', 'team'].includes(item.id)) {
+            return {
+              ...item,
+              badge: notificationDestinationCounts[item.id] || 0,
+              badgeLabel: 'unread notifications',
+            };
           }
           return item;
         }),
-    [access, pendingOrdersCount, pendingReservationsCount]
+    [access, notificationDestinationCounts]
   );
+
+  const markMenuNotificationsRead = (destination) => {
+    markAllNotificationsRead({ workspace: 'restaurant', destination }).catch((error) => {
+      console.error(`Unable to mark restaurant ${destination} notifications as read.`, error);
+    });
+  };
 
   const activeItem =
     navItems.find((item) =>
@@ -413,6 +424,11 @@ export default function OwnerLayout({ children }) {
           onToggleCollapse={toggleCollapsed}
           mobileOpen={mobileOpen}
           onMobileClose={() => setMobileOpen(false)}
+          onItemClick={(item) => {
+            if (['orders', 'reservations', 'team'].includes(item.id)) {
+              markMenuNotificationsRead(item.id);
+            }
+          }}
           logoHref={defaultRestaurantHref}
           onLogout={requestLogout}
         />
@@ -422,7 +438,7 @@ export default function OwnerLayout({ children }) {
         <TopBar
           mobileMenuOpen={mobileOpen}
           onMenuToggle={() => setMobileOpen((value) => !value)}
-          notificationsSlot={<OwnerNotificationsMenu />}
+          notificationsSlot={<OwnerNotificationsMenu onUnreadCountsChange={setNotificationDestinationCounts} />}
           roleLabel={ROLE_META.restaurant.label}
           roleTone={ROLE_META.restaurant.tone}
           showMobileBrand={false}
@@ -519,12 +535,20 @@ export default function OwnerLayout({ children }) {
                     to={item.href}
                     className={`navigation-mobile-nav-item ${isActive ? 'active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                      if (['orders', 'reservations'].includes(item.id)) {
+                        markMenuNotificationsRead(item.id);
+                      }
+                    }}
                   >
                     <span className="navigation-mobile-nav-icon" aria-hidden="true">
                       {item.icon}
                     </span>
                     {typeof item.badge === 'number' && item.badge > 0 && (
-                      <span className="navigation-mobile-nav-badge" aria-label={`${item.badge} pending`}>
+                      <span
+                        className="navigation-mobile-nav-badge"
+                        aria-label={`${item.badge} ${item.badgeLabel || 'pending'}`}
+                      >
                         {item.badge > 99 ? '99+' : item.badge}
                       </span>
                     )}

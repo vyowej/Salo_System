@@ -138,6 +138,14 @@ class SettingsSystemTest extends TestCase
             ->assertJsonPath('data.profile.reservation_max_party_size', 12)
             ->assertJsonPath('data.profile.inventory_deduction_mode', 'on_completion');
 
+        $this->actingAs($owner)
+            ->patchJson('/api/restaurant/settings', [
+                'restaurant_id' => $restaurantId,
+                'inventory_deduction_mode' => 'on_checkout',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.profile.inventory_deduction_mode', 'on_checkout');
+
         // Unauthorized user cannot submit change request
         $this->actingAs($otherUser)
             ->postJson('/api/restaurant/change-requests', [

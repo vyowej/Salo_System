@@ -39,6 +39,34 @@ class ReservationPreOrderTest extends TestCase
         $this->assertSame(0, DB::table('orders')->where('reservation_id', $res->json('data.reservation.reservation_id'))->count());
     }
 
+    public function test_on_checkout_mode_deducts_stock_for_reservation_preorder(): void
+    {
+        $now = $this->freezeNow();
+        $env = $this->seedEnvironment($now);
+        DB::table('restaurants')
+            ->where('restaurant_id', $env['restaurantId'])
+            ->update(['inventory_deduction_mode' => 'on_checkout']);
+        DB::table('menu_items')
+            ->where('menu_item_id', $env['item2Id'])
+            ->update(['stock_quantity' => 5]);
+
+        $response = $this->actingAs($env['customer'])
+            ->postJson('/api/customer/reservations', [
+                'restaurant_id' => $env['restaurantId'],
+                'start' => '2026-11-28T18:00',
+                'party_size' => 2,
+                'idempotency_key' => 'pre-stock-'.random_int(1000, 9999),
+                'pre_order' => [
+                    'items' => [['menu_item_id' => $env['item2Id'], 'quantity' => 2]],
+                ],
+            ])
+            ->assertStatus(201);
+
+        $orderId = (int) $response->json('data.reservation.pre_order.order_id');
+        $this->assertSame(3, (int) DB::table('menu_items')->where('menu_item_id', $env['item2Id'])->value('stock_quantity'));
+        $this->assertNotNull(DB::table('orders')->where('order_id', $orderId)->value('inventory_deducted_at'));
+    }
+
     public function test_customer_can_reserve_with_preorder_addons_notes_and_zero_delivery_fee(): void
     {
         $now = $this->freezeNow();
@@ -635,6 +663,7 @@ class ReservationPreOrderTest extends TestCase
             'user_role' => $role,
             'account_status' => 'active',
         ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
 
         if ($role !== 'customer') {
             $user->forceFill(['user_role' => $role])->save();

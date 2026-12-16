@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenterPopover from '../../../components/common/NotificationCenterPopover';
 import { useWorkspaceNotifications } from '../../../hooks/useWorkspaceNotifications';
 import { getNotificationRoute } from '../../../utils/notificationUtils';
 
-export default function CustomerNotificationsMenu() {
+export default function CustomerNotificationsMenu({ onUnreadCountsChange }) {
   const navigate = useNavigate();
   const bellRef = useRef(null);
   const [open, setOpen] = useState(false);
@@ -12,6 +12,7 @@ export default function CustomerNotificationsMenu() {
   const {
     items,
     workspaceUnreadCount,
+    workspaceDestinationCounts,
     loading,
     error,
     markingAll,
@@ -22,7 +23,12 @@ export default function CustomerNotificationsMenu() {
     workspace: 'customer',
     perPage: 8,
     fetchList: open,
+    pollIntervalMs: 30000,
   });
+
+  useEffect(() => {
+    onUnreadCountsChange?.(workspaceDestinationCounts);
+  }, [onUnreadCountsChange, workspaceDestinationCounts]);
 
   const latestEight = items.slice(0, 8);
 

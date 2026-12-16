@@ -1339,6 +1339,13 @@ When an item becomes unavailable:
 - Preserve already confirmed orders.
 - Notify affected customers if an existing order cannot be fulfilled.
 
+For tracked menu stock, the restaurant's deduction mode controls automatic deductions:
+
+- `manual`: orders do not automatically change stock.
+- `on_checkout`: deduct stock when the order is placed and restore it if the order is cancelled or rejected.
+- `on_completion`: deduct stock when the order is completed.
+- Untracked items (`stock_quantity` is `NULL`) are not automatically deducted.
+
 ## 43. Price Changes
 
 If a restaurant changes an item's price after a customer has placed an order:

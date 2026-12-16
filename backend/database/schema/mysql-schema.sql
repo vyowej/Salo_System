@@ -1784,7 +1784,7 @@ CREATE TABLE `restaurants` (
   `accepts_reservations` tinyint(1) NOT NULL DEFAULT 0,
   `accepting_orders` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Manual pause; delivery/pickup/dine-in flags are the capabilities',
   `accepting_reservations` tinyint(1) NOT NULL DEFAULT 1 COMMENT 'Manual pause; accepts_reservations is the capability',
-  `inventory_deduction_mode` enum('manual','on_completion') NOT NULL DEFAULT 'manual',
+  `inventory_deduction_mode` enum('manual','on_completion','on_checkout') NOT NULL DEFAULT 'manual',
   `reservation_min_notice_hours` smallint(5) unsigned NOT NULL DEFAULT 2,
   `reservation_max_party_size` smallint(5) unsigned NOT NULL DEFAULT 8,
   `reservation_duration_minutes` smallint(5) unsigned NOT NULL DEFAULT 90,

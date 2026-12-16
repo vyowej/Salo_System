@@ -1,11 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import NotificationCenterPopover from '../../../components/common/NotificationCenterPopover';
 import { useWorkspaceNotifications } from '../../../hooks/useWorkspaceNotifications';
 import { useRestaurantAccess } from '../access/useRestaurantAccess';
 import { getNotificationRoute, resolveNotificationRestaurantId } from '../../../utils/notificationUtils';
 
-export default function OwnerNotificationsMenu() {
+export default function OwnerNotificationsMenu({ onUnreadCountsChange }) {
   const navigate = useNavigate();
   const access = useRestaurantAccess();
   const bellRef = useRef(null);
@@ -14,6 +14,7 @@ export default function OwnerNotificationsMenu() {
   const {
     items,
     workspaceUnreadCount,
+    workspaceDestinationCounts,
     loading,
     error,
     markingAll,
@@ -24,7 +25,12 @@ export default function OwnerNotificationsMenu() {
     workspace: 'restaurant',
     perPage: 8,
     fetchList: open,
+    pollIntervalMs: 30000,
   });
+
+  useEffect(() => {
+    onUnreadCountsChange?.(workspaceDestinationCounts);
+  }, [onUnreadCountsChange, workspaceDestinationCounts]);
 
   const latestEight = items.slice(0, 8);
 

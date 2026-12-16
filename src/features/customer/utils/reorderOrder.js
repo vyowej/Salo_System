@@ -113,7 +113,8 @@ export function resolveReorderItems(orderItems = [], restaurant = null) {
 
   if (
     restaurant.availability?.temporarily_unavailable ||
-    restaurant.operatingSchedule?.acceptingOrders === false
+    restaurant.operatingSchedule?.acceptingOrders === false ||
+    restaurant.isOpen === false
   ) {
     return {
       cartItems: [],

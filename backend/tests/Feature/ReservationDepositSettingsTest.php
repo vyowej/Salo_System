@@ -444,7 +444,7 @@ class ReservationDepositSettingsTest extends TestCase
         DB::table('restaurant_staff')->insert([
             'restaurant_id' => $restaurantId,
             'user_id' => $staff->user_id,
-            'staff_position' => 'Reservation Handler',
+            'staff_position' => 'Reservation Staff',
             'staff_status' => 'active',
         ]);
 

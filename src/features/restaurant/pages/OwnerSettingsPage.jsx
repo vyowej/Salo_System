@@ -81,14 +81,14 @@ export default function OwnerSettingsPage() {
     () => getSettingsSectionsForRole(isOwner ? 'restaurant' : 'restaurant_staff'),
     [isOwner],
   );
-  const visibleSection = sections.some((section) => section.id === activeSection)
-    ? activeSection
-    : sections[0]?.id || 'account';
 
   const canEditBusiness = isOwner && (can?.('business.profile.edit') ?? true);
   const canManagePhotos = isOwner && (can?.('business.photos.manage') ?? true);
 
   const [activeSection, setActiveSection] = useState(sections[0]?.id || 'business');
+  const visibleSection = sections.some((section) => section.id === activeSection)
+    ? activeSection
+    : sections[0]?.id || 'account';
   const [loadingState, setLoadingState] = useState('loading');
   const [restaurant, setRestaurant] = useState(null);
   const [payoutAccount, setPayoutAccount] = useState(null);
@@ -566,7 +566,7 @@ export default function OwnerSettingsPage() {
         return (
           <SettingsCard
             title="Order Acceptance & Inventory"
-            description="Control live order intake and how stock is deducted when orders progress."
+            description="Control live order intake and when tracked menu stock is deducted."
           >
             <div className="salo-settings-toggle-list">
               <SettingsToggleRow
@@ -589,6 +589,7 @@ export default function OwnerSettingsPage() {
                 >
                   <option value="manual">Manual deduction</option>
                   <option value="on_completion">Automatic on order completion</option>
+                  <option value="on_checkout">Automatic when order is placed</option>
                 </select>
               </SettingsField>
             </div>

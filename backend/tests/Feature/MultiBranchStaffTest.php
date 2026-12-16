@@ -107,14 +107,14 @@ class MultiBranchStaffTest extends TestCase
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'restaurant_id' => $rootId,
             'username' => $candidate->username,
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertStatus(422);
 
-        // Invite same candidate to sibling branch as Order Handler -> OK
+        // Invite same candidate to sibling branch as Order Staff -> OK
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'restaurant_id' => $siblingId,
             'username' => $candidate->username,
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertOk();
 
         // Notification text includes branch display name
@@ -157,7 +157,7 @@ class MultiBranchStaffTest extends TestCase
         $outsider = $this->createUser('isoout');
         [$rootId, $siblingId] = $this->createBrandWithTwoBranches($owner);
 
-        // Invite + activate staffA on root (Manager), staffB on sibling (Order Handler)
+        // Invite + activate staffA on root (Manager), staffB on sibling (Order Staff)
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'restaurant_id' => $rootId,
             'username' => $staffA->username,
@@ -169,7 +169,7 @@ class MultiBranchStaffTest extends TestCase
         $this->actingAs($owner)->postJson('/api/restaurant/staff/invitations', [
             'restaurant_id' => $siblingId,
             'username' => $staffB->username,
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertOk();
         $staffBId = (int) DB::table('restaurant_staff')->where('user_id', $staffB->user_id)->value('staff_id');
 
@@ -179,7 +179,7 @@ class MultiBranchStaffTest extends TestCase
         $this->actingAs($staffA)->postJson('/api/restaurant/staff/invitations', [
             'restaurant_id' => $rootId,
             'username' => $outsider->username,
-            'staff_position' => 'Order Handler',
+            'staff_position' => 'Order Staff',
         ])->assertStatus(403);
         $this->actingAs($outsider)->getJson('/api/restaurant/staff', ['X-Restaurant-Id' => (string) $rootId])->assertStatus(403);
 
@@ -218,13 +218,13 @@ class MultiBranchStaffTest extends TestCase
         $staff = $this->createUser('deactst');
         [$rootId, $siblingId] = $this->createBrandWithTwoBranches($owner);
 
-        // Assign staff to both branches as Order Handler
+        // Assign staff to both branches as Order Staff
         foreach ([$rootId, $siblingId] as $branchId) {
             DB::table('restaurant_staff')->insert([
                 'restaurant_id' => $branchId,
                 'user_id' => $staff->user_id,
                 'invited_by' => $owner->user_id,
-                'staff_position' => 'Order Handler',
+                'staff_position' => 'Order Staff',
                 'staff_status' => 'active',
                 'invited_at' => now(),
                 'joined_at' => now(),

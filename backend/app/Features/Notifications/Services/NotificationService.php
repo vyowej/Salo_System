@@ -17,6 +17,13 @@ class NotificationService
      */
     public const WORKSPACES = ['customer', 'restaurant', 'rider', 'admin'];
 
+    private const NAVIGATION_DESTINATIONS = [
+        'customer' => ['orders', 'reservations'],
+        'restaurant' => ['orders', 'reservations', 'team'],
+        'rider' => ['deliveries', 'dashboard'],
+        'admin' => ['applications', 'orders', 'reservations'],
+    ];
+
     /**
      * Create a single in-app notification for one SALO user account.
      * Intended to be called inside the caller's DB transaction.
@@ -269,8 +276,8 @@ class NotificationService
         $rows = DB::table('notifications')
             ->where('user_id', $user->user_id)
             ->whereNull('read_at')
-            ->select('workspace', DB::raw('COUNT(*) as cnt'))
-            ->groupBy('workspace')
+            ->select('workspace', 'related_entity_type', 'type', DB::raw('COUNT(*) as cnt'))
+            ->groupBy('workspace', 'related_entity_type', 'type')
             ->get();
 
         $byWorkspace = [
@@ -279,21 +286,91 @@ class NotificationService
             'rider' => 0,
             'admin' => 0,
         ];
+        $byDestination = array_map(
+            static fn (array $destinations): array => array_fill_keys($destinations, 0),
+            self::NAVIGATION_DESTINATIONS,
+        );
 
         $total = 0;
         foreach ($rows as $row) {
             $ws = (string) $row->workspace;
             $count = (int) $row->cnt;
             if (array_key_exists($ws, $byWorkspace)) {
-                $byWorkspace[$ws] = $count;
+                $byWorkspace[$ws] += $count;
             }
             $total += $count;
+
+            $destination = $this->resolveUnreadDestination(
+                $ws,
+                (string) ($row->related_entity_type ?? ''),
+                (string) $row->type,
+            );
+            if ($destination !== null && isset($byDestination[$ws][$destination])) {
+                $byDestination[$ws][$destination] += $count;
+            }
         }
 
         return [
             'total' => $total,
             'by_workspace' => $byWorkspace,
+            'by_destination' => $byDestination,
         ];
+    }
+
+    private function resolveUnreadDestination(string $workspace, string $entityType, string $type): ?string
+    {
+        $entityType = strtolower(trim($entityType));
+        $type = strtolower(trim($type));
+        $isOrder = $entityType === 'order' || str_starts_with($type, 'order_');
+        $isReservation = in_array($entityType, ['reservation', 'reservations'], true)
+            || str_starts_with($type, 'reservation_');
+
+        if ($workspace === 'customer') {
+            if ($isOrder) {
+                return 'orders';
+            }
+            if ($isReservation) {
+                return 'reservations';
+            }
+        }
+
+        if ($workspace === 'restaurant') {
+            if ($isOrder) {
+                return 'orders';
+            }
+            if ($isReservation) {
+                return 'reservations';
+            }
+            if ($entityType === 'staff_invitation' || str_starts_with($type, 'staff_invitation_')) {
+                return 'team';
+            }
+        }
+
+        if ($workspace === 'rider') {
+            if ($isOrder || $entityType === 'delivery' || str_starts_with($type, 'delivery_')) {
+                return 'deliveries';
+            }
+            if ($entityType === 'rider' || $type === 'rider_activated') {
+                return 'dashboard';
+            }
+        }
+
+        if ($workspace === 'admin') {
+            if ($isOrder) {
+                return 'orders';
+            }
+            if ($isReservation) {
+                return 'reservations';
+            }
+            if (
+                in_array($entityType, ['restaurant_applications', 'rider_applications'], true)
+                || str_contains($type, '_application_')
+            ) {
+                return 'applications';
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -329,12 +406,32 @@ class NotificationService
         return $this->formatNotification($row, $branchPermitContextMap);
     }
 
-    public function markAllRead(User $user, ?string $workspace = null): int
+    public function markAllRead(
+        User $user,
+        ?string $workspace = null,
+        ?string $destination = null,
+    ): int
     {
         if ($workspace !== null && $workspace !== '') {
             $this->assertValidWorkspace($workspace);
         } else {
             $workspace = null;
+        }
+
+        if ($destination !== null && $destination !== '') {
+            if ($workspace === null) {
+                throw ValidationException::withMessages([
+                    'workspace' => ['A workspace is required when marking a navigation destination as read.'],
+                ]);
+            }
+
+            if (! in_array($destination, self::NAVIGATION_DESTINATIONS[$workspace], true)) {
+                throw ValidationException::withMessages([
+                    'destination' => ['The selected notification destination is invalid for this workspace.'],
+                ]);
+            }
+
+            return $this->markDestinationRead($user, $workspace, $destination);
         }
 
         $query = DB::table('notifications')
@@ -346,6 +443,44 @@ class NotificationService
         }
 
         return (int) $query->update(['read_at' => now()]);
+    }
+
+    private function markDestinationRead(User $user, string $workspace, string $destination): int
+    {
+        $updatedCount = 0;
+
+        DB::table('notifications')
+            ->where('user_id', $user->user_id)
+            ->where('workspace', $workspace)
+            ->whereNull('read_at')
+            ->select('notification_id', 'related_entity_type', 'type')
+            ->orderBy('notification_id')
+            ->chunkById(200, function ($notifications) use ($user, $workspace, $destination, &$updatedCount): void {
+                $notificationIds = [];
+
+                foreach ($notifications as $notification) {
+                    if ($this->resolveUnreadDestination(
+                        $workspace,
+                        (string) ($notification->related_entity_type ?? ''),
+                        (string) $notification->type,
+                    ) === $destination) {
+                        $notificationIds[] = (int) $notification->notification_id;
+                    }
+                }
+
+                if ($notificationIds === []) {
+                    return;
+                }
+
+                $updatedCount += DB::table('notifications')
+                    ->where('user_id', $user->user_id)
+                    ->where('workspace', $workspace)
+                    ->whereNull('read_at')
+                    ->whereIn('notification_id', $notificationIds)
+                    ->update(['read_at' => now()]);
+            }, 'notification_id');
+
+        return $updatedCount;
     }
 
     /**

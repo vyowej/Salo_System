@@ -27,6 +27,10 @@ test('permission map grants owners all access and filters staff navigation', asy
       OWNER_NAV_CONFIG.some((item) => item.id === 'team' && item.href === '/owner/team'),
       true,
     );
+    assert.equal(
+      OWNER_NAV_CONFIG.some((item) => item.id === 'inventory' && item.href === '/owner/inventory'),
+      true,
+    );
     const restaurant = { id: 'restaurant-1' };
     const owner = buildRestaurantAccess(
       { id: 1 },

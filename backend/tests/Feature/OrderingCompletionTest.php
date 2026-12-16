@@ -21,6 +21,7 @@ class OrderingCompletionTest extends TestCase
             'last_name' => 'Tester',
             'phone_number' => '+639171234567',
             'email' => "{$prefix}_".random_int(10000, 99999).'@example.com',
+            'email_verified_at' => now(),
             'password_hash' => Hash::make('SecretPass123!'),
             'user_role' => $role,
             'account_status' => 'active',
@@ -146,7 +147,7 @@ class OrderingCompletionTest extends TestCase
             ])
             ->assertStatus(422);
 
-        // 3. Customer orders qty 2 -> succeeds, stock stays 3 until completion
+        // 3. The on-completion setting leaves stock unchanged until completion.
         $checkoutRes = $this->actingAs($customer)
             ->postJson('/api/customer/checkout', [
                 'payment_method' => 'cod',
@@ -160,6 +161,7 @@ class OrderingCompletionTest extends TestCase
             ->assertStatus(201);
 
         $orderId = (int) $checkoutRes->json('data.checkout.orders.0.order_id');
+        $this->assertSame(3, (int) DB::table('menu_items')->where('menu_item_id', $itemId)->value('stock_quantity'));
 
         $this->actingAs($owner)->postJson("/api/restaurant/orders/{$orderId}/accept")->assertOk();
         $this->actingAs($owner)->postJson("/api/restaurant/orders/{$orderId}/prepare")->assertOk();
@@ -169,6 +171,57 @@ class OrderingCompletionTest extends TestCase
         $itemRow = DB::table('menu_items')->where('menu_item_id', $itemId)->first();
         $this->assertSame(1, (int) $itemRow->stock_quantity);
         $this->assertNotNull(DB::table('orders')->where('order_id', $orderId)->value('inventory_deducted_at'));
+    }
+
+    public function test_on_checkout_mode_deducts_once_and_restores_stock_when_cancelled_or_rejected(): void
+    {
+        $owner = $this->createUser('customer', 'checkoutinvown');
+        $customer = $this->createUser('customer', 'checkoutinvcust');
+        $restId = $this->createRestaurant($owner, 'on_checkout');
+        $itemId = $this->createPublishedItem($restId, 'Chicken Inasal', '180.00', 8);
+
+        $checkoutPayload = static fn (string $key): array => [
+            'payment_method' => 'cod',
+            'idempotency_key' => $key,
+            'groups' => [[
+                'restaurant_id' => $restId,
+                'fulfillment' => 'pickup',
+                'items' => [['menu_item_id' => $itemId, 'quantity' => 2]],
+            ]],
+        ];
+
+        $firstPayload = $checkoutPayload('idem-stock-cancel-'.random_int(10000, 99999));
+        $firstCheckout = $this->actingAs($customer)
+            ->postJson('/api/customer/checkout', $firstPayload)
+            ->assertStatus(201);
+        $firstOrderId = (int) $firstCheckout->json('data.checkout.orders.0.order_id');
+
+        $this->assertSame(6, (int) DB::table('menu_items')->where('menu_item_id', $itemId)->value('stock_quantity'));
+        $this->assertNotNull(DB::table('orders')->where('order_id', $firstOrderId)->value('inventory_deducted_at'));
+        $this->actingAs($customer)
+            ->postJson('/api/customer/checkout', $firstPayload)
+            ->assertStatus(201)
+            ->assertJsonPath('data.checkout.orders.0.order_id', $firstOrderId);
+        $this->assertSame(6, (int) DB::table('menu_items')->where('menu_item_id', $itemId)->value('stock_quantity'));
+
+        $this->actingAs($customer)
+            ->postJson("/api/customer/orders/{$firstOrderId}/cancel", ['reason' => 'Changed my mind'])
+            ->assertOk();
+        $this->assertSame(8, (int) DB::table('menu_items')->where('menu_item_id', $itemId)->value('stock_quantity'));
+        $this->assertNull(DB::table('orders')->where('order_id', $firstOrderId)->value('inventory_deducted_at'));
+
+        $secondCheckout = $this->actingAs($customer)
+            ->postJson('/api/customer/checkout', $checkoutPayload('idem-stock-reject-'.random_int(10000, 99999)))
+            ->assertStatus(201);
+        $secondOrderId = (int) $secondCheckout->json('data.checkout.orders.0.order_id');
+
+        $this->assertSame(6, (int) DB::table('menu_items')->where('menu_item_id', $itemId)->value('stock_quantity'));
+
+        $this->actingAs($owner)
+            ->postJson("/api/restaurant/orders/{$secondOrderId}/reject", ['reason' => 'Item unavailable'])
+            ->assertOk();
+        $this->assertSame(8, (int) DB::table('menu_items')->where('menu_item_id', $itemId)->value('stock_quantity'));
+        $this->assertNull(DB::table('orders')->where('order_id', $secondOrderId)->value('inventory_deducted_at'));
     }
 
     public function test_owner_promo_crud_and_checkout_promo_redemption(): void

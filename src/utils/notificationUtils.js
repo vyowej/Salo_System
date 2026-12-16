@@ -4,6 +4,12 @@
  */
 
 export const NOTIFICATION_WORKSPACES = ['customer', 'restaurant', 'rider', 'admin'];
+export const NOTIFICATION_DESTINATIONS = {
+  customer: ['orders', 'reservations'],
+  restaurant: ['orders', 'reservations', 'team'],
+  rider: ['deliveries', 'dashboard'],
+  admin: ['applications', 'orders', 'reservations'],
+};
 
 const WORKSPACE_FALLBACK_ROUTES = {
   customer: '/customer',
@@ -52,6 +58,14 @@ export function assertValidWorkspace(workspace) {
     throw new Error(`Invalid notification workspace "${workspace}". Expected one of: ${NOTIFICATION_WORKSPACES.join(', ')}.`);
   }
   return workspace;
+}
+
+export function assertValidNotificationDestination(workspace, destination) {
+  assertValidWorkspace(workspace);
+  if (!NOTIFICATION_DESTINATIONS[workspace].includes(destination)) {
+    throw new Error(`Invalid notification destination "${destination}" for workspace "${workspace}".`);
+  }
+  return destination;
 }
 
 export function getNotificationCategory(type) {
@@ -254,11 +268,32 @@ export function normalizeNotification(raw) {
 
 export function normalizeUnreadCounts(raw) {
   const byWorkspace = raw?.by_workspace || {};
+  const rawDestinations = raw?.by_destination || {};
   const counts = {
     customer: Number(byWorkspace.customer || 0),
     restaurant: Number(byWorkspace.restaurant || 0),
     rider: Number(byWorkspace.rider || 0),
     admin: Number(byWorkspace.admin || 0),
+  };
+  const destinations = {
+    customer: {
+      orders: Number(rawDestinations.customer?.orders || 0),
+      reservations: Number(rawDestinations.customer?.reservations || 0),
+    },
+    restaurant: {
+      orders: Number(rawDestinations.restaurant?.orders || 0),
+      reservations: Number(rawDestinations.restaurant?.reservations || 0),
+      team: Number(rawDestinations.restaurant?.team || 0),
+    },
+    rider: {
+      deliveries: Number(rawDestinations.rider?.deliveries || 0),
+      dashboard: Number(rawDestinations.rider?.dashboard || 0),
+    },
+    admin: {
+      applications: Number(rawDestinations.admin?.applications || 0),
+      orders: Number(rawDestinations.admin?.orders || 0),
+      reservations: Number(rawDestinations.admin?.reservations || 0),
+    },
   };
 
   const computedTotal = counts.customer + counts.restaurant + counts.rider + counts.admin;
@@ -266,6 +301,7 @@ export function normalizeUnreadCounts(raw) {
   return {
     total: raw?.total != null ? Number(raw.total) : computedTotal,
     by_workspace: counts,
+    by_destination: destinations,
   };
 }
 

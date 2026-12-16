@@ -316,6 +316,9 @@ function SideBarItem({
 }) {
   const hasCountBadge = typeof item.badge === 'number' && item.badge > 0;
   const hasDot = Boolean(item.dot) && !hasCountBadge;
+  const ariaLabel = hasCountBadge && item.badgeLabel
+    ? `${item.label}, ${item.badge} ${item.badgeLabel}`
+    : item.label;
 
   const content = (
     <>
@@ -347,7 +350,7 @@ function SideBarItem({
         onMouseLeave={onHideTooltip}
         onFocus={(e) => onShowTooltip(item.label, e)}
         onBlur={onHideTooltip}
-        aria-label={item.label}
+        aria-label={ariaLabel}
         className={({ isActive }) => {
           const matchedExtra = Array.isArray(item.matchPaths)
             && item.matchPaths.includes(pathname);
@@ -368,7 +371,7 @@ function SideBarItem({
       onMouseLeave={onHideTooltip}
       onFocus={(e) => onShowTooltip(item.label, e)}
       onBlur={onHideTooltip}
-      aria-label={item.label}
+      aria-label={ariaLabel}
       className={`sidebar-item ${fallbackActive ? 'active' : ''}`}
     >
       {content}

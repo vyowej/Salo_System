@@ -205,7 +205,7 @@ test('no active frontend source file calls legacy /picked-up and route UI preser
   assert.match(activeSrc, /arriveAtStop/);
   assert.match(activeSrc, /confirmPickup/);
   assert.doesNotMatch(activeSrc, /pickupCode|pickup_code|Verify Pickup Code/);
-  assert.match(activeSrc, /Waiting for restaurant staff to confirm the handoff/);
+  assert.match(activeSrc, /Confirm pickup once you have received the order from the restaurant/);
   assert.doesNotMatch(serviceSrc, /verifyDeliveryPin|verify-pin/);
   assert.doesNotMatch(activeSrc, /deliveryPin|delivery_pin|Verify Delivery PIN/);
   assert.match(activeSrc, /customer accepts your call/);

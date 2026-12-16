@@ -41,9 +41,13 @@ test('AdminNotificationsContext and AdminTopbar are wired to workspace admin wit
   const contextSrc = fs.readFileSync(path.resolve('src/features/admin/contexts/AdminNotificationsContext.jsx'), 'utf8');
   const topbarSrc = fs.readFileSync(path.resolve('src/features/admin/components/AdminTopbar.jsx'), 'utf8');
   const popoverSrc = fs.readFileSync(path.resolve('src/components/common/NotificationCenterPopover.jsx'), 'utf8');
+  const sidebarSrc = fs.readFileSync(path.resolve('src/features/admin/components/AdminSidebar.jsx'), 'utf8');
+  const navSrc = fs.readFileSync(path.resolve('src/features/admin/constants/navItems.js'), 'utf8');
+  const layoutSrc = fs.readFileSync(path.resolve('src/layouts/AdminLayout.jsx'), 'utf8');
 
   assert.match(contextSrc, /useWorkspaceNotifications\(/);
   assert.match(contextSrc, /workspace:\s*'admin'/);
+  assert.match(contextSrc, /pollIntervalMs:\s*30000/);
   assert.match(contextSrc, /Asia\/Manila/);
   assert.doesNotMatch(contextSrc, /getAdminNotifications/);
   assert.doesNotMatch(contextSrc, /hasAdminPermission/);
@@ -56,4 +60,9 @@ test('AdminNotificationsContext and AdminTopbar are wired to workspace admin wit
   assert.match(popoverSrc, /Loading notifications/);
   assert.match(popoverSrc, /onMarkAllAsRead/);
   assert.match(topbarSrc, /No notifications right now/);
+  assert.match(sidebarSrc, /workspaceDestinationCounts\[item\.id\]/);
+  assert.match(sidebarSrc, /'applications', 'orders', 'reservations'/);
+  assert.match(layoutSrc, /workspaceDestinationCounts\[item\.id\]/);
+  assert.match(layoutSrc, /markMenuNotificationsRead\(item\.id\)/);
+  assert.doesNotMatch(navSrc, /id:\s*'notifications'/);
 });

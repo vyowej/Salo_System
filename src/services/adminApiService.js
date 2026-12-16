@@ -492,12 +492,15 @@ export const adminApiService = {
     return response?.data ?? null;
   },
 
-  async exportReportCsv(params = {}) {
-    const query = toQueryString(params);
+  async exportReport(params = {}) {
+    const format = params.format || 'csv';
+    const query = toQueryString({ ...params, format });
     const res = await fetch(`${apiClient.getApiBaseUrl?.() || '/api'}/admin/reports/export${query}`, {
       method: 'GET',
       credentials: 'include',
-      headers: { Accept: 'text/csv' },
+      headers: {
+        Accept: format === 'spreadsheet' ? 'application/vnd.ms-excel, text/xml' : 'text/csv',
+      },
     });
     if (!res.ok) {
       let msg = 'Failed to export report.';
@@ -513,10 +516,15 @@ export const adminApiService = {
     }
     const disposition = res.headers.get('Content-Disposition') || '';
     const match = disposition.match(/filename="?([^"]+)"?/i);
+    const defaultExt = format === 'spreadsheet' ? 'xls' : 'csv';
     return {
-      filename: match ? match[1] : 'salo-report.csv',
+      filename: match ? match[1] : `salo-report.${defaultExt}`,
       blob: await res.blob(),
     };
+  },
+
+  async exportReportCsv(params = {}) {
+    return this.exportReport({ ...params, format: params.format || 'csv' });
   },
 
   async getSupportOverview() {

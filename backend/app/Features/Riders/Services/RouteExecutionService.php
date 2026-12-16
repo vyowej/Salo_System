@@ -244,7 +244,6 @@ class RouteExecutionService
 
             if (
                 $delivery->rider_pickup_confirmed_at !== null
-                && $delivery->restaurant_handoff_confirmed_at !== null
                 && in_array((string) $delivery->delivery_status, ['picked_up', 'delivered'], true)
             ) {
                 return [
@@ -279,10 +278,10 @@ class RouteExecutionService
             }
 
             if ($delivery->rider_pickup_confirmed_at !== null) {
+                $this->completePickupHandoff($user, $batch, $order, $delivery, $request, now());
+
                 return [
-                    'status' => $delivery->restaurant_handoff_confirmed_at !== null
-                        ? 'completed'
-                        : 'waiting_for_restaurant',
+                    'status' => 'completed',
                     'idempotent_replay' => true,
                     'batch_id' => (int) $batch->batch_id,
                 ];
@@ -311,18 +310,10 @@ class RouteExecutionService
                 request: $request,
             );
 
-            if ($delivery->restaurant_handoff_confirmed_at !== null) {
-                $this->completePickupHandoff($user, $batch, $order, $delivery, $request, $now);
-
-                return [
-                    'status' => 'completed',
-                    'idempotent_replay' => false,
-                    'batch_id' => (int) $batch->batch_id,
-                ];
-            }
+            $this->completePickupHandoff($user, $batch, $order, $delivery, $request, $now);
 
             return [
-                'status' => 'waiting_for_restaurant',
+                'status' => 'completed',
                 'idempotent_replay' => false,
                 'batch_id' => (int) $batch->batch_id,
             ];
@@ -484,7 +475,7 @@ class RouteExecutionService
                 'batch_id' => (int) $batch->batch_id,
                 'current_stop_seq' => $nextStopSeq,
                 'rider_pickup_confirmed_at' => $delivery->rider_pickup_confirmed_at ?? $now->toIso8601String(),
-                'restaurant_handoff_confirmed_at' => $delivery->restaurant_handoff_confirmed_at ?? $now->toIso8601String(),
+                'restaurant_handoff_confirmed_at' => $delivery->restaurant_handoff_confirmed_at,
             ],
             request: $request,
         );

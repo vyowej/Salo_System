@@ -15,6 +15,7 @@ import {
 import { buildProfileMenuItems, ROLE_META } from '../config/navigationConfig';
 import { MOBILE_PRIMARY_NAV_KEYS } from '../features/rider/constants/riderConstants';
 import riderService from '../services/riderService';
+import { markAllNotificationsRead } from '../services/notificationService';
 import RoleOnboardingModal from '../components/onboarding/RoleOnboardingModal';
 import RiderNotificationsMenu from '../features/rider/components/RiderNotificationsMenu';
 import useRiderGpsTracker from '../features/rider/hooks/useRiderGpsTracker';
@@ -62,6 +63,10 @@ export default function RiderLayout({ children }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
   const [dashboard, setDashboard] = useState(null);
+  const [notificationDestinationCounts, setNotificationDestinationCounts] = useState({
+    deliveries: 0,
+    dashboard: 0,
+  });
 
   useEffect(() => {
     let active = true;
@@ -94,8 +99,12 @@ export default function RiderLayout({ children }) {
         ...item,
         href: item.path,
         dot: item.id === 'deliveries' && Boolean(activeDelivery),
+        badge: ['deliveries', 'dashboard'].includes(item.id)
+          ? notificationDestinationCounts[item.id] || 0
+          : item.badge,
+        badgeLabel: 'unread notifications',
       })),
-    [activeDelivery]
+    [activeDelivery, notificationDestinationCounts]
   );
 
   const activePath = location.pathname;
@@ -140,6 +149,11 @@ export default function RiderLayout({ children }) {
 
   const primaryNavItems = items.filter((item) => MOBILE_PRIMARY_NAV_KEYS.includes(item.id));
   const moreNavItems = items.filter((item) => !MOBILE_PRIMARY_NAV_KEYS.includes(item.id));
+  const markMenuNotificationsRead = (destination) => {
+    markAllNotificationsRead({ workspace: 'rider', destination }).catch((error) => {
+      console.error(`Unable to mark rider ${destination} notifications as read.`, error);
+    });
+  };
 
   const displayName = user?.name || dashboard?.rider?.name || user?.username || 'Rider';
   const displayEmail = user?.email || dashboard?.rider?.email || '';
@@ -156,6 +170,11 @@ export default function RiderLayout({ children }) {
           onToggleCollapse={toggleCollapsed}
           mobileOpen={mobileOpen}
           onMobileClose={() => setMobileOpen(false)}
+          onItemClick={(item) => {
+            if (['deliveries', 'dashboard'].includes(item.id)) {
+              markMenuNotificationsRead(item.id);
+            }
+          }}
           logoHref="/rider"
           onLogout={requestLogout}
         />
@@ -165,7 +184,7 @@ export default function RiderLayout({ children }) {
         <TopBar
           mobileMenuOpen={mobileOpen}
           onMenuToggle={() => setMobileOpen((value) => !value)}
-          notificationsSlot={<RiderNotificationsMenu />}
+          notificationsSlot={<RiderNotificationsMenu onUnreadCountsChange={setNotificationDestinationCounts} />}
           roleLabel={ROLE_META.rider.label}
           roleTone={ROLE_META.rider.tone}
           showMobileBrand={false}
@@ -213,11 +232,21 @@ export default function RiderLayout({ children }) {
                 to={item.href}
                 className={`rider-mobile-nav-item navigation-mobile-nav-item ${current === item.id ? 'is-active active' : ''}`}
                 aria-current={current === item.id ? 'page' : undefined}
-                onClick={() => setMoreOpen(false)}
+                onClick={() => {
+                  setMoreOpen(false);
+                  if (['deliveries', 'dashboard'].includes(item.id)) {
+                    markMenuNotificationsRead(item.id);
+                  }
+                }}
               >
                 <span className="navigation-mobile-nav-icon" aria-hidden="true">
                   {item.icon}
                 </span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                  <span className="navigation-mobile-nav-badge" aria-label={`${item.badge} ${item.badgeLabel}`}>
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                )}
                 <span>{item.id === 'map' ? 'Map' : item.label === 'Delivery History' ? 'History' : item.label}</span>
               </Link>
             ))}
@@ -242,7 +271,12 @@ export default function RiderLayout({ children }) {
                     key={item.id}
                     to={item.href}
                     className={`rider-mobile-more-item ${current === item.id ? 'is-active' : ''}`}
-                    onClick={() => setMoreOpen(false)}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      if (['deliveries', 'dashboard'].includes(item.id)) {
+                        markMenuNotificationsRead(item.id);
+                      }
+                    }}
                   >
                     {item.icon}
                     <span>{item.label}</span>

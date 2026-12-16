@@ -198,9 +198,9 @@ test('permissionMap derives staff order permissions from backend order_handler_p
     assert.equal(permSrc.includes('Order Handler'), false);
     assert.equal(permSrc.includes('Order Staff'), false);
 
-    const allowedFromBackend = ['Manager', 'Order Handler', 'Order Staff'];
+    const allowedFromBackend = ['Manager', 'Order Staff'];
     assert.equal(canStaffPositionHandleOrders('  manager ', allowedFromBackend), true);
-    assert.equal(canStaffPositionHandleOrders('Order Handler', allowedFromBackend), true);
+    assert.equal(canStaffPositionHandleOrders('Order Staff', allowedFromBackend), true);
     assert.equal(canStaffPositionHandleOrders('Reservation Handler', allowedFromBackend), false);
     assert.equal(canStaffPositionHandleOrders('Reservation Handler', allowedFromBackend, true), true);
     assert.ok(ORDER_HANDLER_PERMISSIONS.includes('orders.view'));

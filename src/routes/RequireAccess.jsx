@@ -8,6 +8,7 @@ import {
 } from '../features/restaurant/access/permissionMap';
 import { LoadingSpinner } from '../components/feedback';
 import { resolveAccessDecision } from './accessDecision';
+import './RequireAccess.css';
 
 export function RequireRole({ children, allowedRoles = [] }) {
   const { isAuthenticated, role, loading } = useAuth();
@@ -63,11 +64,15 @@ export function NoAccessPage({ workspaceFallbackHref = null }) {
         <span className="owner-access-icon" aria-hidden="true">!</span>
         <h1>No access</h1>
         <p>Your SALO account is not an active owner or staff member for this restaurant workspace, or you do not have permission for this section.</p>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
+        <div className="owner-access-actions">
           {workspaceFallbackHref && workspaceFallbackHref !== '/customer' && (
-            <Link to={workspaceFallbackHref}>Return to restaurant workspace</Link>
+            <Link to={workspaceFallbackHref} className="owner-access-btn owner-access-btn--primary">
+              Return to restaurant workspace
+            </Link>
           )}
-          <Link to="/customer">Return to customer side</Link>
+          <Link to="/customer" className="owner-access-btn owner-access-btn--secondary">
+            Return to customer side
+          </Link>
         </div>
       </section>
     </main>

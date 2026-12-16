@@ -25,16 +25,22 @@ class AdminReportController extends Controller
 
     public function export(Request $request): Response
     {
-        $type = trim((string) $request->query('type', 'orders'));
-        $result = $this->reportService->exportCsv(
+        $type = trim((string) $request->query('type', 'all'));
+        $format = strtolower(trim((string) $request->query('format', 'csv')));
+        if ($format === 'xls') {
+            $format = 'spreadsheet';
+        }
+
+        $result = $this->reportService->exportReport(
             type: $type,
+            format: $format,
             filters: $request->query(),
             admin: $request->user(),
             request: $request,
         );
 
-        return response($result['csv'], 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        return response($result['content'], 200, [
+            'Content-Type' => $result['content_type'],
             'Content-Disposition' => 'attachment; filename="'.$result['filename'].'"',
         ]);
     }

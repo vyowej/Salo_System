@@ -145,7 +145,10 @@ class NotificationsTest extends TestCase
             ->assertJsonPath('data.by_workspace.customer', 1)
             ->assertJsonPath('data.by_workspace.restaurant', 1)
             ->assertJsonPath('data.by_workspace.rider', 1)
-            ->assertJsonPath('data.by_workspace.admin', 0);
+            ->assertJsonPath('data.by_workspace.admin', 0)
+            ->assertJsonPath('data.by_destination.customer.orders', 1)
+            ->assertJsonPath('data.by_destination.restaurant.orders', 1)
+            ->assertJsonPath('data.by_destination.rider.dashboard', 1);
 
         // Workspace filter
         $this->actingAs($userA)
@@ -185,7 +188,8 @@ class NotificationsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.by_workspace.restaurant', 1)
-            ->assertJsonPath('data.by_workspace.rider', 0);
+            ->assertJsonPath('data.by_workspace.rider', 0)
+            ->assertJsonPath('data.by_destination.restaurant.orders', 1);
 
         // read-all without workspace marks remaining unread
         $this->actingAs($userA)
@@ -194,6 +198,78 @@ class NotificationsTest extends TestCase
             ->assertJsonPath('data.updated_count', 1);
 
         $this->assertNotNull(DB::table('notifications')->where('notification_id', $n3)->value('read_at'));
+    }
+
+    public function test_unread_counts_are_grouped_by_navigation_destination(): void
+    {
+        $user = $this->createUser('customer', 'dest');
+        /** @var NotificationService $service */
+        $service = app(NotificationService::class);
+
+        $service->notifyUser($user->user_id, 'customer', 'order_delivered', 'Order update', 'Delivered', 'order', 21);
+        $service->notifyUser($user->user_id, 'customer', 'reservation_confirmed', 'Reservation update', 'Confirmed', 'reservation', 22);
+        $service->notifyUser($user->user_id, 'restaurant', 'order_received', 'New order', 'Received', 'order', 23);
+        $service->notifyUser($user->user_id, 'restaurant', 'reservation_requested', 'New reservation', 'Requested', 'reservation', 24);
+        $service->notifyUser($user->user_id, 'restaurant', 'staff_invitation_accepted', 'Team update', 'Accepted', 'staff_invitation', 25);
+        $service->notifyUser($user->user_id, 'rider', 'delivery_offer', 'Delivery update', 'Offer', 'order', 26);
+        $service->notifyUser($user->user_id, 'rider', 'rider_activated', 'Rider update', 'Activated', 'rider', 27);
+        $service->notifyUser($user->user_id, 'admin', 'restaurant_application_submitted', 'Application', 'Submitted', 'restaurant_applications', 28);
+        $service->notifyUser($user->user_id, 'admin', 'order_update', 'Order update', 'Updated', 'order', 29);
+        $service->notifyUser($user->user_id, 'admin', 'reservation_update', 'Reservation update', 'Updated', 'reservation', 30);
+
+        $this->actingAs($user)
+            ->getJson('/api/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('data.total', 10)
+            ->assertJsonPath('data.by_workspace.customer', 2)
+            ->assertJsonPath('data.by_workspace.restaurant', 3)
+            ->assertJsonPath('data.by_workspace.rider', 2)
+            ->assertJsonPath('data.by_workspace.admin', 3)
+            ->assertJsonPath('data.by_destination.customer.orders', 1)
+            ->assertJsonPath('data.by_destination.customer.reservations', 1)
+            ->assertJsonPath('data.by_destination.restaurant.orders', 1)
+            ->assertJsonPath('data.by_destination.restaurant.reservations', 1)
+            ->assertJsonPath('data.by_destination.restaurant.team', 1)
+            ->assertJsonPath('data.by_destination.rider.deliveries', 1)
+            ->assertJsonPath('data.by_destination.rider.dashboard', 1)
+            ->assertJsonPath('data.by_destination.admin.applications', 1)
+            ->assertJsonPath('data.by_destination.admin.orders', 1)
+            ->assertJsonPath('data.by_destination.admin.reservations', 1);
+
+        $this->actingAs($user)
+            ->postJson('/api/notifications/read-all', [
+                'workspace' => 'customer',
+                'destination' => 'orders',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.updated_count', 1);
+
+        $this->actingAs($user)
+            ->getJson('/api/notifications/unread-count')
+            ->assertOk()
+            ->assertJsonPath('data.total', 9)
+            ->assertJsonPath('data.by_workspace.customer', 1)
+            ->assertJsonPath('data.by_destination.customer.orders', 0)
+            ->assertJsonPath('data.by_destination.customer.reservations', 1)
+            ->assertJsonPath('data.by_destination.restaurant.orders', 1);
+    }
+
+    public function test_read_all_validates_destination_scope(): void
+    {
+        $user = $this->createUser('customer', 'destvalidation');
+
+        $this->actingAs($user)
+            ->postJson('/api/notifications/read-all', ['destination' => 'orders'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('workspace');
+
+        $this->actingAs($user)
+            ->postJson('/api/notifications/read-all', [
+                'workspace' => 'customer',
+                'destination' => 'deliveries',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('destination');
     }
 
     public function test_restaurant_order_transitions_notify_customer_once_per_valid_transition_and_not_on_invalid(): void
@@ -254,7 +330,7 @@ class NotificationsTest extends TestCase
                 'restaurant_id' => $restaurantId,
                 'user_id' => $handlerStaff->user_id,
                 'invited_by' => $owner->user_id,
-                'staff_position' => 'Order Handler',
+                'staff_position' => 'Order Staff',
                 'staff_status' => 'active',
                 'joined_at' => now(),
                 'created_at' => now(),
@@ -274,7 +350,7 @@ class NotificationsTest extends TestCase
                 'restaurant_id' => $restaurantId,
                 'user_id' => $inactiveStaff->user_id,
                 'invited_by' => $owner->user_id,
-                'staff_position' => 'Order Handler',
+                'staff_position' => 'Order Staff',
                 'staff_status' => 'inactive',
                 'joined_at' => now(),
                 'created_at' => now(),
@@ -489,7 +565,7 @@ class NotificationsTest extends TestCase
                 'restaurant_id' => $restaurantId,
                 'user_id' => $handlerStaff->user_id,
                 'invited_by' => $owner->user_id,
-                'staff_position' => 'Order Handler',
+                'staff_position' => 'Order Staff',
                 'staff_status' => 'active',
                 'joined_at' => now(),
                 'created_at' => now(),

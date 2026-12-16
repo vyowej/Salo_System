@@ -345,8 +345,8 @@ $this->auditLogService->record(
 ### 4.1 Endpoints (`backend/routes/api.php` lines 110–115, `NotificationController`)
 All under `Route::prefix('notifications')->middleware(['auth', 'throttle:120,1'])`:
 - `GET /api/notifications` — query params: `workspace` (`customer`|`restaurant`|`rider`|`admin`), `unread_only` (bool), `page`, `per_page` (default 20, max 100). Returns `data: { items: [...], pagination: { current_page, per_page, total, last_page } }`.
-- `GET /api/notifications/unread-count` — returns `data: { total: int, by_workspace: { customer, restaurant, rider, admin } }`.
-- `POST /api/notifications/read-all` — optional `workspace` in body/query. Returns `data: { updated_count: int }`.
+- `GET /api/notifications/unread-count` — returns `data: { total: int, by_workspace: { customer, restaurant, rider, admin }, by_destination: { customer: { orders, reservations }, restaurant: { orders, reservations, team }, rider: { deliveries, dashboard }, admin: { applications, orders, reservations } } }`.
+- `POST /api/notifications/read-all` — optional `workspace` in body/query; optional `destination` requires `workspace` and marks only unread notifications matching that workspace menu. Returns `data: { updated_count: int }`.
 - `POST /api/notifications/{id}/read` — marks single notification owned by `$request->user()` as read (`404` if owned by another user).
 
 ### 4.2 Creation Helper (`App\Features\Notifications\Services\NotificationService`)

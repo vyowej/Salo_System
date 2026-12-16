@@ -98,11 +98,11 @@ class StaffPermissionMatrixTest extends TestCase
         $map = config('salo.staff.position_permissions');
         $this->assertIsArray($map);
         $this->assertSame(array_keys($map), config('salo.staff.positions'));
-        $this->assertSame(['Manager', 'Order Handler', 'Order Staff'], config('salo.orders.handler_positions'));
+        $this->assertSame(['Manager', 'Order Staff'], config('salo.orders.handler_positions'));
         $this->assertSame(['Manager', 'Inventory Manager'], config('salo.inventory.manager_positions'));
         $this->assertSame(['Manager'], config('salo.menu.publisher_positions'));
 
-        $this->assertContains('reservations.view', $map['Reservation Handler']);
+        $this->assertContains('reservations.view', $map['Reservation Staff']);
         $this->assertContains('tables.view', $map['Reservation Staff']);
         $this->assertContains('menu.view', $map['Inventory Manager']);
         $this->assertNotContains('menu.categories.manage', $map['Inventory Manager']);
@@ -118,7 +118,7 @@ class StaffPermissionMatrixTest extends TestCase
         $this->assignStaff($rootId, $menuMgr, $owner, 'Menu Manager');
 
         $resHandler = $this->createUser('reshandler');
-        $this->assignStaff($rootId, $resHandler, $owner, 'Reservation Handler');
+        $this->assignStaff($rootId, $resHandler, $owner, 'Reservation Staff');
 
         $ownerResp = $this->actingAs($owner)->getJson('/api/auth/me')->assertOk();
         $ownerPerms = $ownerResp->json('data.user.restaurant_ownerships.0.permissions');
@@ -157,9 +157,9 @@ class StaffPermissionMatrixTest extends TestCase
 
         $this->assignStaff($rootId, $manager, $owner, 'Manager');
         $this->assignStaff($rootId, $menuManager, $owner, 'Menu Manager');
-        $this->assignStaff($rootId, $orderHandler, $owner, 'Order Handler');
+        $this->assignStaff($rootId, $orderHandler, $owner, 'Order Staff');
         $this->assignStaff($rootId, $inventoryManager, $owner, 'Inventory Manager');
-        $this->assignStaff($rootId, $reservationHandler, $owner, 'Reservation Handler');
+        $this->assignStaff($rootId, $reservationHandler, $owner, 'Reservation Staff');
 
         $headersRoot = ['X-Restaurant-Id' => (string) $rootId];
         $headersSibling = ['X-Restaurant-Id' => (string) $siblingId];
@@ -208,7 +208,7 @@ class StaffPermissionMatrixTest extends TestCase
         $this->actingAs($menuManager)->getJson('/api/restaurant/profile', $headersRoot)->assertStatus(403);
         $this->actingAs($menuManager)->getJson('/api/restaurant/menu/categories', $headersSibling)->assertStatus(403);
 
-        // 4. Order Handler: orders OK; menu read/CRUD, publish, preview, inventory, reviews, activity, owner-only 403; sibling 403
+        // 4. Order Staff: orders OK; menu read/CRUD, publish, preview, inventory, reviews, activity, owner-only 403; sibling 403
         $this->actingAs($orderHandler)->getJson('/api/restaurant/orders', $headersRoot)->assertOk();
         $this->actingAs($orderHandler)->getJson('/api/restaurant/menu/categories', $headersRoot)->assertStatus(403);
         $this->actingAs($orderHandler)->postJson('/api/restaurant/menu/categories', ['category_name' => 'Ord Cat'], $headersRoot)->assertStatus(403);
@@ -231,7 +231,7 @@ class StaffPermissionMatrixTest extends TestCase
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/reviews', $headersRoot)->assertStatus(403);
         $this->actingAs($inventoryManager)->getJson('/api/restaurant/inventory/config', $headersSibling)->assertStatus(403);
 
-        // 6. Reservation Handler: denied on all current operational endpoints (403)
+        // 6. Reservation Staff: denied on all current operational endpoints (403)
         $this->actingAs($reservationHandler)->getJson('/api/restaurant/orders', $headersRoot)->assertStatus(403);
         $this->actingAs($reservationHandler)->getJson('/api/restaurant/menu/categories', $headersRoot)->assertStatus(403);
         $this->actingAs($reservationHandler)->getJson('/api/restaurant/inventory/config', $headersRoot)->assertStatus(403);
@@ -249,10 +249,10 @@ class StaffPermissionMatrixTest extends TestCase
         [$rootId] = $this->createBrandWithTwoBranches($owner);
 
         $staff = $this->createUser('dynstaff');
-        $staffId = $this->assignStaff($rootId, $staff, $owner, 'Order Handler', 'active');
+        $staffId = $this->assignStaff($rootId, $staff, $owner, 'Order Staff', 'active');
         $headers = ['X-Restaurant-Id' => (string) $rootId];
 
-        // Initially Order Handler: orders OK, menu CRUD 403
+        // Initially Order Staff: orders OK, menu CRUD 403
         $this->actingAs($staff)->getJson('/api/restaurant/orders', $headers)->assertOk();
         $this->actingAs($staff)->postJson('/api/restaurant/menu/categories', ['category_name' => 'Before Promote'], $headers)->assertStatus(403);
 
@@ -310,7 +310,7 @@ class StaffPermissionMatrixTest extends TestCase
             'joined_at' => now(),
         ]);
 
-        $this->assignStaff($activeStaffRestId, $dualUser, $owner, 'Order Handler', 'active');
+        $this->assignStaff($activeStaffRestId, $dualUser, $owner, 'Order Staff', 'active');
 
         // Without explicit restaurant_id, resolves the active staff branch instead of failing on the pending owned branch
         $this->actingAs($dualUser)->getJson('/api/restaurant/orders')->assertOk();

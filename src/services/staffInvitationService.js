@@ -7,9 +7,7 @@ import apiClient from './apiClient.js';
 
 export const STAFF_POSITIONS = [
   'Manager',
-  'Order Handler',
   'Order Staff',
-  'Reservation Handler',
   'Reservation Staff',
   'Inventory Manager',
   'Menu Manager',

@@ -406,8 +406,8 @@ class OwnerTableTest extends TestCase
             ->postJson("/api/restaurant/tables/{$tableA}/reactivate")
             ->assertStatus(404);
 
-        // Staff with Reservation Handler / Manager position can view, add, edit, archive, reactivate
-        $resHandler = $this->createStaffUser($restaurantA, 'res-handler@salo.local', 'Reservation Handler');
+        // Staff with Reservation Staff / Manager position can view, add, edit, archive, reactivate
+        $resHandler = $this->createStaffUser($restaurantA, 'res-handler@salo.local', 'Reservation Staff');
         $this->actingAs($resHandler)
             ->withHeader('X-Restaurant-Id', (string) $restaurantA)
             ->getJson('/api/restaurant/tables')

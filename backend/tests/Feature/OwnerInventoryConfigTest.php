@@ -175,6 +175,20 @@ class OwnerInventoryConfigTest extends TestCase
             'restaurant_id' => $restaurantId,
             'inventory_deduction_mode' => 'manual',
         ]);
+
+        $checkoutModeResponse = $this->actingAs($owner)
+            ->patchJson('/api/restaurant/inventory/config', [
+                'restaurant_id' => $restaurantId,
+                'deduction_mode' => 'on_checkout',
+            ]);
+
+        $checkoutModeResponse->assertOk()
+            ->assertJsonPath('data.config.deduction_mode', 'on_checkout');
+
+        $this->assertDatabaseHas('restaurants', [
+            'restaurant_id' => $restaurantId,
+            'inventory_deduction_mode' => 'on_checkout',
+        ]);
     }
 
     public function test_rejects_invalid_deduction_mode(): void
@@ -261,7 +275,7 @@ class OwnerInventoryConfigTest extends TestCase
 
         $this->attachStaff($restaurantId, $inventoryManager, 'Inventory Manager', 'active');
         $this->attachStaff($restaurantId, $manager, 'Manager', 'active');
-        $this->attachStaff($restaurantId, $reservationStaff, 'Reservation Handler', 'active');
+        $this->attachStaff($restaurantId, $reservationStaff, 'Reservation Staff', 'active');
         $this->attachStaff($restaurantId, $invitedManager, 'Inventory Manager', 'invited');
 
         // Active Inventory Manager can view & update their assigned restaurant

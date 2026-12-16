@@ -17,9 +17,26 @@ All notification endpoints require cookie-session authentication (`auth` middlew
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/notifications` | Paginated list (`page`, `per_page`, optional `workspace`, optional `unread_only`), newest first. |
-| `GET` | `/api/notifications/unread-count` | Unread `total` plus `by_workspace` (`customer`, `restaurant`, `rider`, `admin`). |
+| `GET` | `/api/notifications/unread-count` | Unread `total`, `by_workspace` totals, and `by_destination` counts for relevant navigation menus. |
 | `POST` | `/api/notifications/{id}/read` | Mark a single notification as read (`404` if not owned by the authenticated user). |
-| `POST` | `/api/notifications/read-all` | Mark all unread notifications as read (optional `workspace` filter). |
+| `POST` | `/api/notifications/read-all` | Mark unread notifications as read (optional `workspace`; optional `destination` requires a workspace and clears only that menu's notifications). |
+
+### Unread-count badges
+
+The top-bar notification bell shows the total unread count for the active workspace. Navigation badges are destination-specific so the count points to the relevant work area rather than duplicating the bell:
+
+- Customer: `orders`, `reservations`.
+- Restaurant: `orders`, `reservations`, `team`.
+- Rider: `deliveries`, `dashboard`.
+- Admin: `applications`, `orders`, `reservations`.
+
+The API keeps the existing `total` and `by_workspace` fields and adds `by_destination`, keyed first by workspace and then by menu destination. Notifications without a matching destination remain visible through the top-bar bell but do not inflate an unrelated menu badge. Existing admin queue badges remain in place.
+
+On mobile, customer navigation uses the Orders shortcut for order counts; reservation counts remain in the navigation drawer. Other mobile workspaces show counts on matching menu items, not on the generic More control.
+
+Destination counts refresh on initial load, after notification read actions, when the tab becomes visible, and every 30 seconds while the workspace is open.
+
+Opening a destination menu marks unread notifications for that workspace and destination as read. Other destination counts are unchanged. If marking the notifications as read fails, the unread count remains visible.
 
 ---
 

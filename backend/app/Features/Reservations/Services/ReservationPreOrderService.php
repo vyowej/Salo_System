@@ -349,6 +349,7 @@ class ReservationPreOrderService
         ]);
 
         $this->insertOrderItems($orderId, $prepared['items'], $now);
+        $this->ownerInventoryService->deductStockForOrderAtCheckoutIfConfigured($orderId, $customerId);
 
         return $orderId;
     }
@@ -564,6 +565,10 @@ class ReservationPreOrderService
 
             if ($prepared === null) {
                 if ($orderLocked && ! in_array((string) $orderLocked->order_status, ['cancelled', 'rejected', 'completed'], true)) {
+                    $this->ownerInventoryService->restoreStockForOrderIfDeducted(
+                        (int) $orderLocked->order_id,
+                        (int) $user->user_id,
+                    );
                     DB::table('orders')
                         ->where('order_id', (int) $orderLocked->order_id)
                         ->update([
@@ -619,6 +624,11 @@ class ReservationPreOrderService
                     $orderUpdates['accepted_at'] = null;
                 }
 
+                $this->ownerInventoryService->restoreStockForOrderIfDeducted(
+                    $orderId,
+                    (int) $user->user_id,
+                );
+
                 DB::table('orders')
                     ->where('order_id', $orderId)
                     ->update($orderUpdates);
@@ -640,6 +650,10 @@ class ReservationPreOrderService
                 }
 
                 $this->insertOrderItems($orderId, $prepared['items'], $manilaNow);
+                $this->ownerInventoryService->deductStockForOrderAtCheckoutIfConfigured(
+                    $orderId,
+                    (int) $user->user_id,
+                );
 
                 $this->syncReservationCheckoutTotals(
                     reservation: $resLocked,
@@ -807,6 +821,11 @@ class ReservationPreOrderService
 
             if ($nextStatus === 'completed') {
                 $this->ownerInventoryService->deductStockForOrderIfConfigured((int) $order->order_id, (int) $user->user_id);
+            } elseif (in_array($nextStatus, ['rejected', 'cancelled'], true)) {
+                $this->ownerInventoryService->restoreStockForOrderIfDeducted(
+                    (int) $order->order_id,
+                    (int) $user->user_id,
+                );
             }
 
             $this->auditLogService->record(
@@ -886,6 +905,7 @@ class ReservationPreOrderService
                 'cancellation_reason' => $cleanReason,
                 'updated_at' => $manilaNow,
             ]);
+        $this->ownerInventoryService->restoreStockForOrderIfDeducted((int) $order->order_id, $actorUserId);
 
         $this->auditLogService->record(
             actorUserId: $actorUserId,

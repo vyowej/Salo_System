@@ -108,9 +108,7 @@ $positionPermissions = [
         $inventoryManagerPermissions,
         $reservationHandlerPermissions,
     ))),
-    'Order Handler' => $orderHandlerPermissions,
     'Order Staff' => $orderHandlerPermissions,
-    'Reservation Handler' => $reservationHandlerPermissions,
     'Reservation Staff' => $reservationHandlerPermissions,
     'Inventory Manager' => array_values(array_unique(array_merge(
         $inventoryManagerPermissions,
@@ -241,6 +239,7 @@ return [
         'deduction_modes' => [
             'manual',
             'on_completion',
+            'on_checkout',
         ],
         // Derived from staff.position_permissions (single source of truth).
         'manager_positions' => $positionsWithPermission('inventory.view'),

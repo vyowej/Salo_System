@@ -39,8 +39,16 @@
 
 ### Inventory — Menu Item Stock
 - `GET|PATCH /api/restaurant/inventory/config` reads and updates the restaurant's stock-deduction mode.
+- `manual` does not automatically deduct stock; `on_completion` deducts on completion; `on_checkout` deducts tracked stock when a standard or reservation pre-order is placed. Checkout deduction is restored when the order is cancelled or rejected.
 - `PATCH /api/restaurant/inventory/items/{menu_item_id}` updates a menu item's availability, tracked stock quantity, or low-stock threshold. The item must belong to the authorized restaurant.
 - The owner Inventory page lists backend menu items and uses this endpoint for stock updates. Raw ingredient/supply CRUD, supplier and expiry tracking, and stock-movement history do not have backend persistence or APIs; the page does not present those unsupported controls.
+
+#### Inventory deduction-mode database change
+- Migration: `backend/database/migrations/2026_12_16_000002_add_on_checkout_inventory_deduction_mode.php`.
+- Table/column: adds the `on_checkout` enum value to `restaurants.inventory_deduction_mode`; the existing `manual` default is preserved.
+- Data impact: the migration does not update existing restaurant settings. Owners can opt into checkout-time deduction through Inventory or Settings.
+- Rollback: existing `on_checkout` settings are mapped to `manual` before the enum value is removed; other restaurant settings and stock quantities are preserved.
+- Verification: applied to the approved app-configured database and confirmed as `Ran`; no existing settings or stock records were changed. Inventory configuration and ordering feature tests pass. Do not run the migration against another database without reviewing and approving the target.
 
 ---
 

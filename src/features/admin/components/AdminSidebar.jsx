@@ -44,15 +44,25 @@ export default function AdminSidebar({
   onMobileClose,
   onLogout,
   profile,
+  onItemClick,
 }) {
-  const { pendingApplicationsCount, openSupportCount } = useAdminNotifications();
+  const {
+    pendingApplicationsCount,
+    openSupportCount,
+    workspaceDestinationCounts = {},
+  } = useAdminNotifications();
 
   const allItems = getAdminNavItems(role).map((item) => {
     let badge;
+    let badgeLabel;
     if (item.id === 'applications' && pendingApplicationsCount > 0) {
       badge = pendingApplicationsCount;
+      badgeLabel = 'pending applications';
     } else if (item.id === 'support' && openSupportCount > 0) {
       badge = openSupportCount;
+    } else if (['applications', 'orders', 'reservations'].includes(item.id)) {
+      badge = workspaceDestinationCounts[item.id] || 0;
+      badgeLabel = 'unread notifications';
     }
     return {
       ...item,
@@ -62,6 +72,7 @@ export default function AdminSidebar({
         ? <SettingsGearIcon />
         : renderNavIcon(ICON_PATHS[item.id] || ICON_PATHS.dashboard),
       badge,
+      badgeLabel,
     };
   });
 
@@ -78,7 +89,7 @@ export default function AdminSidebar({
         collapsed={collapsed}
         onToggleCollapse={onToggleCollapse}
         mobileOpen={mobileOpen}
-        onItemClick={onMobileClose}
+        onItemClick={onItemClick}
         onMobileClose={onMobileClose}
         logoHref="/admin"
         onLogout={onLogout}

@@ -491,12 +491,22 @@ class AdminCompletionTest extends TestCase
             ->assertStatus(422);
         $this->actingAs($admin)->getJson('/api/admin/reports/summary')
             ->assertOk()
-            ->assertJsonStructure(['data' => ['range', 'orders', 'reservations', 'refunds', 'top_restaurants']]);
+            ->assertJsonStructure(['data' => ['range', 'orders', 'reservations', 'refunds', 'budget_and_finance', 'top_restaurants', 'top_riders']]);
 
         $csvRes = $this->actingAs($admin)->get('/api/admin/reports/export?type=orders')->assertOk();
         $this->assertStringContainsString('text/csv', (string) $csvRes->headers->get('Content-Type'));
         $this->assertStringNotContainsString('Phone', $csvRes->getContent());
         $this->assertDatabaseHas('audit_logs', ['action' => 'admin_report.exported', 'entity_id' => 'orders']);
+
+        $allCsvRes = $this->actingAs($admin)->get('/api/admin/reports/export?type=all&format=csv')->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $allCsvRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('SALO PLATFORM - OFFICIAL ADMIN REPORT', $allCsvRes->getContent());
+        $this->assertStringContainsString('BUDGET & FINANCIAL SUMMARY', $allCsvRes->getContent());
+
+        $xlsRes = $this->actingAs($admin)->get('/api/admin/reports/export?type=all&format=spreadsheet')->assertOk();
+        $this->assertStringContainsString('application/vnd.ms-excel', (string) $xlsRes->headers->get('Content-Type'));
+        $this->assertStringContainsString('<Workbook', $xlsRes->getContent());
+        $this->assertStringContainsString('Budget &amp; Summary', $xlsRes->getContent());
 
         // Support overview
         $this->actingAs($admin)->getJson('/api/admin/support/overview')
